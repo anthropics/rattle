@@ -1,0 +1,46 @@
+#![targets("aarch64-windows")]
+use pool::{Agenda, Pool, Started};
+
+// Finishing a job makes the next one ready. A scheduled job can itself
+// call map without holding the agenda lock.
+#[derive(Drop)]
+struct Jobs {
+    next: Option<usize>,
+    sum: usize,
+}
+
+impl Agenda for Jobs {
+    type Job = usize;
+    type Done = usize;
+
+    fn ready(&self) -> usize { if self.next.is_some() { 1 } else { 0 } }
+    fn take(&mut self) -> Option<usize> { self.next.take() }
+    fn run(n: usize, pool: &Pool) -> usize {
+        let values = pool.map(&[n, n + 1], |x| *x + 1);
+        values[0] + values[1]
+    }
+    fn finish(&mut self, done: usize) {
+        self.sum += done;
+        if done < 13 { self.next = Some((done - 1) / 2); }
+    }
+}
+
+fn main() -> u8 {
+    let started = Started::new();
+    let pool = Pool::noting(1, &started);
+    pool.grow(4, &started);
+    pool.set_brief(false);
+    if pool.threads() != 1 || pool.frees_sooner() { return 1; }
+    let empty: &[usize] = &[];
+    if !pool.map(empty, |x| *x).is_empty() { return 2; }
+    let results = pool.alone().map_aside(&[4usize, 1, 2], |x| *x * 3);
+    if results[0] != 12 || results[1] != 3 || results[2] != 6 { return 3; }
+    let jobs = pool.work_off(Jobs { next: Some(0), sum: 0 }, 6);
+    if jobs.next.is_some() || jobs.sum != 48 { return 4; }
+    let done = pool.work_off(jobs, 0);
+    if done.sum != 48 { return 5; }
+    pool.dismiss_workers();
+    let answer = pool.map(&[41usize], |x| *x + 1);
+    pool.end(started);
+    answer[0] as u8
+}

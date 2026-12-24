@@ -100,6 +100,10 @@ pub mod hash {
         fn hash<H: Hasher>(&self, state: &mut H);
     }
 
+    // The reference derive hashes an enum discriminant as isize.
+    impl Hash for isize {
+        fn hash<H: Hasher>(&self, state: &mut H) { state.write(&(*self as u64).to_le_bytes()); }
+    }
     impl Hash for usize {
         fn hash<H: Hasher>(&self, state: &mut H) { state.write(&self.to_le_bytes()); }
     }

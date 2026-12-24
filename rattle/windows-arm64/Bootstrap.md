@@ -1,7 +1,7 @@
 # Can Rattle build itself on Windows ARM64?
 
-**No.** The Windows Stage 0 driver can build `compiler/base` and
-`compiler/encoding` together and run programs that use both. The entry points exclude
+**No.** The Windows Stage 0 driver can compile and exercise the full
+`compiler/mir` crate together with `base`, `stack` and `encoding`. The entry points exclude
 Windows, and changing their target declarations exposes further dependencies.
 No Windows Stage 1 compiler has been built.
 
@@ -18,7 +18,7 @@ The inventory needs only the checkout. The full run executes trusted test
 programs on Windows ARM64. It uses [Stage0.ps1](Stage0.ps1) with the
 [LLVM backend](README.md#llvm-backend-for-reference-mir), the Windows
 runtime and a release AnTT checker. The checker limit is 4 GiB per
-evaluation for most probes and 6 GiB for `stack`, `walk` and `encoding`.
+evaluation for most probes, 6 GiB for `stack`, `walk`, `pool_single` and `encoding`, and 8 GiB for `mir`.
 Use `-Checker` for another checker path. Use `-Probe file_header` or
 `-Probe 'derive-*'` to rerun selected cases.
 
@@ -93,7 +93,7 @@ The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
 Use `-Staged` to pass the direct dependencies from the inventory. The `base`,
-`walk` and `encoding` probes always use stages to stay within the checker budget. The 22
+`walk`, `encoding` and `mir` probes always use stages to stay within the checker budget. The 24
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -114,6 +114,8 @@ native controls run generated code. The other probes request MIR only.
 | [encoding](../compiler/encoding/src/lib.rt) | Windows target, complete crate with file codec, catalog and text compression | Native exit 42 |
 | [stack](../compiler/base/stack/src/lib.rt) | Windows target, shared frames and a 100,000-step state machine | Native exit 42 |
 | [walk](../compiler/base/walk/src/lib.rt) | Windows target, membership and traversal of 1,024 leaves | Native exit 42 |
+| [mir](../compiler/mir/src/lib.rt) | Windows target, packed function, deferred validation, traversal and type hashing | Native exit 42 |
+| [pool_single](stage0/bootstrap/pool/lib.rt) | Calling-thread pool with upstream agenda and ordered map | Native exit 42 |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -292,6 +294,41 @@ assuming a log order. Calling `start_claims` again must preserve the log
 and drop the rejected value. Only the two buffers owned by the global
 log may remain allocated when the program exits.
 
+## Calling-thread pool
+
+```powershell
+./rattle/windows-arm64/stage0/TestPool.ps1
+```
+
+[The Windows adapter](stage0/bootstrap/pool/lib.rt) caps the compiler
+pool at one thread. It uses [agenda.rt](../compiler/pool/src/agenda.rt)
+and the original `chunk::map_in_order` function. Jobs can enqueue more work
+and run nested maps. The Windows runtime provides a spin lock for short
+critical sections. The job itself runs after the guard releases the lock.
+
+This profile omits the upstream worker queue and thread startup. Requests
+to grow the pool leave the thread count at one. The native test checks the
+empty, ordered, nested and dismissed cases. It does not test contention.
+
+## Compiler MIR storage
+
+```powershell
+./rattle/windows-arm64/stage0/TestMir.ps1 -StageCache ./rattle/windows-arm64/build/mir-cache
+```
+
+[The MIR test](stage0/bootstrap/mir.rt) builds all 20 files of
+[compiler/mir](../compiler/mir/src/lib.rt) and their dependencies with
+Windows Stage 0 core and std. It packs a function with a nested block and
+a constant exceeding 64 bits, reloads it and walks the statements in
+preorder. The same damaged payload must fail immediately as a packed
+function and only at load time as a stored function. A hash map
+distinguishes signed and unsigned 128-bit types.
+
+The reference compiler resolves 903 items and translates them in three
+batches. The test uses `-StackReserveMiB 32` for large unoptimized frames.
+Windows commits stack pages on demand. The executable exercises the compiler's representation of MIR.
+It does not compile another source program or prove an ARM64 theorem.
+
 ## Compiler stack
 
 ```powershell
@@ -415,7 +452,7 @@ with the actual upstream module.
 
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Support the single-threaded pool path and
+1. **Bring up the bootstrap CLI.** Integrate the calling-thread pool and
    [compiler version checks](../compiler/cli/src/header.rt). Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
 2. **Scale to the Stage 1 graph.** Build the remaining dependencies.

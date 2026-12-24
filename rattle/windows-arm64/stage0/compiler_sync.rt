@@ -1,3 +1,8 @@
+#[lang = "deref_mut"]
+pub trait DerefMut: Deref {
+    fn deref_mut(&mut self) -> &mut Self::Target;
+}
+
 // Shared by core::sync::SetOnce and the compiler's keyed memo cells.
 pub mod sync {
     #[intrinsic = "atomic_load"]
@@ -54,6 +59,53 @@ pub mod sync {
                 atomic_store(state, FULL);
                 Ok(())
             }
+        }
+    }
+
+    // Short critical sections in the compiler's agenda. A successful CAS
+    // acquires the previous guard's release. Jobs run outside the guard.
+    #[derive(Drop)]
+    pub struct Mutex<T> {
+        held: UnsafeCell<u32>,
+        value: UnsafeCell<T>,
+    }
+
+    unsafe impl<T: crate::Send> crate::Sync for Mutex<T> {}
+    unsafe impl<T: crate::Send> crate::Send for Mutex<T> {}
+
+    pub struct MutexGuard<'a, T> { mutex: &'a Mutex<T> }
+
+    impl<T> Mutex<T> {
+        pub const fn new(value: T) -> Self {
+            Mutex { held: UnsafeCell(0), value: UnsafeCell(value) }
+        }
+
+        pub fn lock(&self) -> MutexGuard<'_, T> {
+            let state = &raw const self.held.0 as *mut u32;
+            while unsafe { compare_exchange(state, 0, 1) } != 0 {}
+            MutexGuard { mutex: self }
+        }
+
+        pub fn into_inner(self) -> T {
+            let Mutex { held: _, value: UnsafeCell(value) } = self;
+            value
+        }
+    }
+
+    impl<T> crate::Deref for MutexGuard<'_, T> {
+        type Target = T;
+        fn deref(&self) -> &T { unsafe { &*(&raw const self.mutex.value.0) } }
+    }
+
+    impl<T> crate::DerefMut for MutexGuard<'_, T> {
+        fn deref_mut(&mut self) -> &mut T {
+            unsafe { &mut *(&raw const self.mutex.value.0 as *mut T) }
+        }
+    }
+
+    impl<T> crate::Drop for MutexGuard<'_, T> {
+        fn drop(&mut self) {
+            unsafe { atomic_store(&raw const self.mutex.held.0 as *mut u32, 0); }
         }
     }
 

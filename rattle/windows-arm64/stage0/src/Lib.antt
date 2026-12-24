@@ -15,7 +15,7 @@ from Rattle.syntax.specs.Characters use has_forbidden
 from RattleReference.Checks.Layouts use check_layouts
 from RattleReference.Program.Definitions use define
 from RattleReference.Program.Linking use link
-from RattleReference.Prelude use for_each, take, try_flat_map, ◌-◌
+from RattleReference.Prelude use for_each, map, take, try_flat_map, ◌-◌
 from RattleReference.Names.Queries use result_of
 from RattleReference.Traits use normalize_fully, param_env
 from RattleReference.Types use leaf, of_named, same
@@ -281,10 +281,11 @@ abbrev selected : Platform → List Definition → Code
 selected arm64_windows definitions = flat_map select definitions
 selected x64_linux _ = []
 
-abbrev output : (Platform → List Definition → Code) → Result Front → Output
-output emit result = elim (result tt) [
+abbrev report : {A : Type 0} → (Code → Platform → List Definition → List A) → Result Front
+    → String × List A × String × Functions
+report emit result = elim (result tt) [
   | accepted ((actual, main, imports, definitions), _) ↦
-      ("ok", ("entry", main.0, main.1) ∷ (imports ++ emit actual definitions), platform_name actual,
+      ("ok", emit (("entry", main.0, main.1) ∷ imports) actual definitions, platform_name actual,
        filter_map (elim [ of_code id f ↦ some (id, f) | _ ↦ none ]) definitions)
   | refused (Failure.invalid why) ↦ ("invalid", [], why, [])
   | refused (Failure.undecided why) ↦ ("undecided", [], why, [])
@@ -292,12 +293,25 @@ output emit result = elim (result tt) [
   | refused (Failure.internal_error why) ↦ ("internal_error", [], why, [])
 ]
 
+abbrev output : (Platform → List Definition → Code) → Result Front → Output
+output emit = report (λ prefix actual definitions. prefix ++ emit actual definitions)
+
 abbrev pub compile : Platform → Text → Files → Libraries → Files → Output
 compile platform marker runtime deps files = output selected (front platform marker runtime deps files)
 
 abbrev pub compile_llvm : Platform → Text → Files → Libraries → Files → Output
 compile_llvm platform marker runtime deps files = output LLVM.selected (front platform marker runtime deps files)
 
-abbrev pub resume_llvm : Stage → List Text → Files → Output
+-- Keep the printer's recursion depth proportional to the longest definition,
+-- instead of the total length of the instruction stream.
+abbrev pub StageOutput : Type 0
+StageOutput = String × List Code × String × Functions
+
+abbrev blocks : Code → Platform → List Definition → List Code
+blocks prefix arm64_windows definitions =
+    prefix ∷ map (λ d. LLVM.selected arm64_windows [ d ]) definitions
+blocks prefix x64_linux _ = [ prefix ]
+
+abbrev pub resume_llvm : Stage → List Text → Files → StageOutput
 resume_llvm stage dependencies files =
-    output LLVM.selected (finish (record stage { names = dependencies }) [] files)
+    report blocks (finish (record stage { names = dependencies }) [] files)

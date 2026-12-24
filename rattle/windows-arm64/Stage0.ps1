@@ -7,6 +7,7 @@ param(
     [string]$Target = 'aarch64-windows',
     [ValidateSet('Direct','LLVM')][string]$Backend = 'Direct',
     [ValidateRange(0,3)][int]$Optimization = 2,
+    [ValidateRange(1,1024)][int]$StackReserveMiB,
     [string[]]$Library = @(),
     [switch]$Runtime,
     [switch]$StreamOnly,
@@ -29,6 +30,7 @@ Set-StrictMode -Version Latest
 if ($StreamOnly -and !$Runtime) { throw '-StreamOnly requires -Runtime.' }
 if ($Collections -and (!$Runtime -or $StreamOnly)) { throw '-Collections requires the full -Runtime profile.' }
 if ($Staged -and $Backend -ne 'LLVM') { throw '-Staged requires -Backend LLVM.' }
+if ($StackReserveMiB -and $Backend -ne 'LLVM') { throw '-StackReserveMiB requires -Backend LLVM.' }
 if ($Dependencies.Count -and !$Staged) { throw '-Dependencies requires -Staged.' }
 if ($BatchSize.Count -and !$Staged) { throw '-BatchSize requires -Staged.' }
 if ($StageCache -and !$Staged) { throw '-StageCache requires -Staged.' }
@@ -181,6 +183,15 @@ if ("$answer" -cnotmatch '^\("ok", (.+), "([a-z0-9_-]+)", (.+)\)$') {
     throw "Reference front end rejected the source: $answer"
 }
 $code = $Matches[1]
+if ($Staged) {
+    # resume_llvm emits a nonempty prefix and one nonempty list per
+    # definition. Rejoin them in order for the same flat emitter input.
+    $end = ') ∷ []'
+    if (!$code.StartsWith('((') -or !$code.EndsWith(" ∷ []$end")) {
+        throw 'Malformed staged instruction stream.'
+    }
+    $code = $code.Substring(1, $code.Length - 1 - $end.Length).Replace(' ∷ []) ∷ (', ' ∷ ')
+}
 if ($Matches[2] -cne $Target) { throw "Reference returned $($Matches[2]) for $Target." }
 $mir = "$dir/$name.mir"
 [IO.File]::WriteAllText($mir, "-- target $Target`n"+$Matches[3]+"`n")
@@ -218,8 +229,10 @@ if ($Backend -eq 'LLVM') {
         & clang --target=aarch64-w64-windows-gnu -O2 -ffreestanding -Wall -Werror -c "$PSScriptRoot/stage0/runtime.c" -o "$dir/runtime.obj"
         if ($LASTEXITCODE) { throw 'Failed to compile the Windows runtime.' }
     }
+    $stackFlags = @()
+    if ($StackReserveMiB) { $stackFlags += "-Wl,--stack,$($StackReserveMiB * 1MB)" }
     try {
-        & clang --target=aarch64-w64-windows-gnu "-O$Optimization" -nostdlib `
+        & clang --target=aarch64-w64-windows-gnu "-O$Optimization" -nostdlib @stackFlags `
             '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' $llvm @objects $builtins -lkernel32 -o $candidate
         if ($LASTEXITCODE) { throw 'Failed to link LLVM IR for ARM64.' }
         # Trusted inputs only. There is no model check or fuel limit for LLVM.
@@ -245,7 +258,7 @@ if ($Backend -eq 'LLVM') {
     } finally {
         if (Test-Path -LiteralPath $candidate) { Remove-Item -LiteralPath $candidate }
     }
-    return [pscustomobject]@{ Target=$Target; Backend='LLVM'; NativeExit=$native; Executable=$exe; Mir=$mir; LLVM=$llvm; LinkInputs=($objects + $builtins) }
+    return [pscustomobject]@{ Target=$Target; Backend='LLVM'; NativeExit=$native; Executable=$exe; Mir=$mir; LLVM=$llvm; LinkInputs=($objects + $builtins); StackFlags=$stackFlags }
 }
 
 . "$PSScriptRoot/stage0/Emit.ps1"

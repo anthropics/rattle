@@ -1,0 +1,47 @@
+#![targets("aarch64-windows")]
+use std::collections::HashMap;
+use mir::{
+    AllStatements, BodyBuf, Entry, Function, Generics, IntTy, List, Operand, PackedFunction,
+    Statement, StoredFunction, Ty,
+};
+
+fn main() -> u8 {
+    // Pack a nested body and preserve all the bits of a wide constant.
+    let ty = Ty::Int(IntTy::U128);
+    let value = Operand::constant(ty, (1u128 << 99) + 42);
+    let mut inner = BodyBuf::new();
+    inner.push(&Statement::Return(value));
+    let mut outer = BodyBuf::new();
+    outer.push_block(&mut inner);
+    let function = Function {
+        generics: Generics { parameter_count: 0, terms: List::empty() },
+        parameters: List::empty(),
+        result: ty,
+        variables: List::empty(),
+        entry: Entry::Start,
+        body: outer.as_body(),
+    };
+    let packed = PackedFunction::new(&function);
+    let bytes = encoding::to_bytes(&packed);
+    let Ok(decoded) = encoding::from_bytes::<PackedFunction>(&bytes) else { return 1; };
+    if !decoded.is_same(&packed) { return 2; }
+    let Ok(stored) = encoding::from_bytes::<StoredFunction>(&bytes) else { return 3; };
+    let Ok(loaded) = stored.load() else { return 4; };
+    if !loaded.is_same(&packed) { return 5; }
+    let mut walk = AllStatements::new(loaded.get().body);
+    let Some(Statement::Block(_)) = walk.next() else { return 6; };
+    let Some(Statement::Return(found)) = walk.next() else { return 7; };
+    if found != value || walk.next().is_some() { return 8; }
+
+    // Stored functions defer validation until the body is loaded.
+    let bad = [1u8, 0, 0, 0, 255];
+    let Err(_) = encoding::from_payload::<PackedFunction>(&bad) else { return 9; };
+    let Ok(damaged) = encoding::from_payload::<StoredFunction>(&bad) else { return 10; };
+    let Err(_) = damaged.load() else { return 11; };
+    // Hash both the outer and inner enum discriminants.
+    let mut keys: HashMap<Ty, usize> = HashMap::new();
+    *keys.entry(ty).or_default() = 42;
+    *keys.entry(Ty::Int(IntTy::I128)).or_default() = 12;
+    let Some(answer) = keys.get(&ty) else { return 13; };
+    *answer as u8
+}

@@ -5,7 +5,7 @@ pub trait Suits<K> {
     ghost suits: { K → Self → Type 0 };
 }
 
-pub use core::sync::{SetOnce, atomic};
+pub use core::sync::{Mutex, MutexGuard, SetOnce, atomic};
 
 #[derive(Drop)]
 #[keyed_by(Suits)]

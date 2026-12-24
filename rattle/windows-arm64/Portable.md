@@ -23,6 +23,8 @@ Set-Location rattle/windows-arm64
 ./stage0/TestEncoding.ps1
 ./stage0/TestStack.ps1
 ./stage0/TestWalk.ps1
+./stage0/TestMir.ps1
+./stage0/TestPool.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -152,6 +154,14 @@ after repeated initialization.
 
 Run `./stage0/TestStack.ps1` to test the compiler stack, including 50,000
 saved frames and allocation checks at `-O0` and `-O2`.
+
+Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
+the upstream agenda and ordered map with a Windows pool adapter.
+
+Run `./stage0/TestMir.ps1` for the compiler's packed MIR, validation
+and nested body traversal. It allows 8 GiB per checker stage. MIR, walk
+and encoding tests accept `-StageCache ./build/cache` to reuse completed
+libraries. Use a trusted local directory. Run one large build at a time.
 
 Run `./stage0/TestEncoding.ps1` to compile the entire compiler encoding
 crate and run the native tests at `-O0` and `-O2`. This test enables

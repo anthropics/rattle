@@ -114,3 +114,12 @@ function New-StackGraph([string]$Directory) {
     $graph.Dependencies.app = @('stack','std')
     $graph
 }
+
+function New-SingleThreadPool([string]$Destination) {
+    $chunk = Get-CompilerDefinitions 'pool/src/chunk.rt' @('^pub fn map_in_order<.*?^\}')
+    [void][IO.Directory]::CreateDirectory($Destination)
+    Copy-Item -LiteralPath "$PSScriptRoot/bootstrap/pool/lib.rt" -Destination $Destination
+    Copy-Item -LiteralPath "$PSScriptRoot/../../compiler/pool/src/agenda.rt" -Destination $Destination
+    [IO.File]::WriteAllText("$Destination/chunk.rt", $chunk + "`n")
+    $Destination
+}

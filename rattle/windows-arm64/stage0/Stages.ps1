@@ -163,12 +163,12 @@ result = checkpoint ($Expression)
     }
     @"
 $prefix
-from WinStage0 use resume_llvm, Output
+from WinStage0 use resume_llvm, StageOutput
 from RattleIeee.Float use binary32, binary64
 from RattleReference.Prelude use [], flat_map, text, ◌∷◌
 use RattleLanguage.Syntax as M
 
-pub result : Output
+pub result : StageOutput
 result = resume_llvm Layer$($Crates.Count).saved ($visible) ($AppText)
 "@
 }

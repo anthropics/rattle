@@ -4,6 +4,7 @@
 param(
     [switch]$InventoryOnly,
     [switch]$Staged,
+    [string]$StageCache,
     [string]$Probe = '*',
     [string]$Checker,
     [string]$Directory
@@ -51,13 +52,18 @@ function Invoke-Probe {
           $Entry, [switch]$Original, [string[]]$Module, [switch]$Native, [string[]]$ArgumentList)
     if ($Name -notlike $Probe) { return }
     # Resolve the larger graphs one crate at a time.
-    $useStages = $Staged -or $Name -in 'base','encoding','walk'
+    $useStages = $Staged -or $Name -in 'base','encoding','walk','mir'
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
     $libs = @()
     $edges = @{}
     $changed = @()
-    if ($Entry) {
+    if ($Name -eq 'pool_single') {
+        [void][IO.Directory]::CreateDirectory($app)
+        Set-Content -LiteralPath "$app/main.rt" -Value $Main
+        $libs = @(New-SingleThreadPool "$base/pool")
+        if ($useStages) { $edges = @{ pool=@('std'); app=@('std','pool') } }
+    } elseif ($Entry) {
         # Entry probes deliberately omit the compiler graph to isolate target selection.
         if ($Original) { $app = Split-Path "$rattle/$($Entry.Root)" }
         else {
@@ -91,10 +97,19 @@ function Invoke-Probe {
         Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
     }
     if ($Name -eq 'encoding') { $edges.app = @('std','base','encoding') }
-    if ($Name -in 'stack','encoding','walk') {
+    if ($Name -in 'stack','encoding','walk','pool_single') {
         $options.Collections = $true
         $options.MemoryGiB = 6
     }
+    if ($Name -eq 'mir') {
+        $edges.app = @('std','encoding','mir')
+        $options.Collections = $true
+        $options.MemoryGiB = 8
+        $options.BatchSize = @{ mir=320 }
+        $options.StackReserveMiB = 32
+        $options.Optimization = 0
+    }
+    if ($useStages) { $options.StageCache = $StageCache }
     if ($ArgumentList) { $options.ArgumentList = $ArgumentList }
     $detail = ''
     try {
@@ -151,6 +166,8 @@ fn main() -> u8 {
     Invoke-Probe walk -Library compiler/base/walk -Main $walkTest -Native
     $encodingTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/encoding.rt" -Raw
     Invoke-Probe encoding -Library compiler/encoding -Main $encodingTest -Native
+    $mirTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/mir.rt" -Raw
+    Invoke-Probe mir -Library compiler/mir -Main $mirTest -Native
     Invoke-Probe base_item -Library compiler/limits -Module @(
         'compiler/base/src/id.rt','compiler/base/src/name.rt',
         'compiler/base/src/item_index.rt','compiler/base/src/item_index',
@@ -205,6 +222,8 @@ fn main() -> u8 {
     Invoke-Probe bootstrap_files -Library compiler/cli/header:file_header -Main $fileTest -Native `
         -ArgumentList "$win/examples/stage0.rt","$work/bootstrap_files/source.bin"
     . "$PSScriptRoot/BootstrapSources.ps1"
+    $poolTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/pool.rt" -Raw
+    Invoke-Probe pool_single -Main $poolTest -Native
     if ('base_index' -like $Probe) {
         Invoke-Probe base_index -Native -Main (Get-IndexProbe) `
             -Module compiler/base/src/item_index.rt,compiler/base/src/item_index,compiler/base/src/occurrences.rt

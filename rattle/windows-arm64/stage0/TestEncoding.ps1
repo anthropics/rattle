@@ -1,6 +1,6 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([string]$Checker, [ValidateRange(1,64)][int]$MemoryGiB = 6)
+param([string]$Checker, [ValidateRange(1,64)][int]$MemoryGiB = 6, [string]$StageCache)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
@@ -13,5 +13,5 @@ $graph.Library += Copy-CompilerCrate 'encoding' "$root/encoding"
 $graph.Dependencies.encoding = @('base','goal_lemmas','std_lemmas','limits','std')
 $graph.Dependencies.app = @('std','base','encoding')
 $built = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/encoding.rt" @graph -Backend LLVM -Runtime `
-    -Collections -Directory "$root/out" -Checker $Checker -MemoryGiB $MemoryGiB -Run
+    -Collections -Directory "$root/out" -Checker $Checker -MemoryGiB $MemoryGiB -Run -StageCache $StageCache
 Test-BootstrapProgram $built encoding $root
