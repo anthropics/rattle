@@ -18,8 +18,11 @@ function Test-BaseProgram([string]$Name, [string]$Main, [string[]]$Modules, [has
     }
     $built = & "$win/Stage0.ps1" $app @Graph -Backend LLVM -Runtime -Checker $Checker -MemoryGiB 4 -Run -Directory "$dir/out"
     if ($built.NativeExit -ne 42) { throw "Compiler base $Name returned $($built.NativeExit)." }
+    # The global claims log owns two buffers for the lifetime of the process.
+    $flags = @()
+    if ($Name -eq 'claims') { $flags += '-DEXPECTED_LIVE=2' }
     foreach ($level in 0,2) {
-        New-BootstrapTestExecutable $built 'huffman/checked.c' checked_entry $level "$dir/check$level.exe"
+        New-BootstrapTestExecutable $built 'huffman/checked.c' checked_entry $level "$dir/check$level.exe" $flags
         & "$dir/check$level.exe"
         if ($LASTEXITCODE -ne 42) { throw "Checked base $Name returned $LASTEXITCODE at -O$level." }
         if ($Name -eq 'filter') {
@@ -54,3 +57,5 @@ Test-BaseProgram source $source @('span.rt','source.rt') @{ Library=$limits.Libr
 Test-BaseProgram values (Get-BaseProbe) @(
     'id.rt','checked.rt','small_vec.rt','boxed.rt','snapshot.rt','name.rt','buckets.rt'
 ) $limits
+$claims = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/claims.rt" -Raw
+Test-BaseProgram claims $claims @() (New-BaseGraph $root $limits)

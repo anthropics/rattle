@@ -1,9 +1,9 @@
 # Can Rattle build itself on Windows ARM64?
 
-**No.** The Windows Stage 0 driver can build and run small parts of the
-compiler. Both upstream entry points exclude Windows, and changing their
-target declarations exposes further dependencies. No Windows Stage 1
-compiler has been built.
+**No.** The Windows Stage 0 driver can build the complete `compiler/base`
+crate and run a program that uses it. Both upstream entry points exclude
+Windows, and changing their target declarations exposes further dependencies.
+No Windows Stage 1 compiler has been built.
 
 ## Reproduce the readiness check
 
@@ -66,7 +66,8 @@ The diagnostic does not identify a particular missing import.
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
-Use `-Staged` to pass the direct dependencies from the inventory. The seventeen
+Use `-Staged` to pass the direct dependencies from the inventory. The `base`
+probe always uses stages to stay within the checker budget. The nineteen
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -82,8 +83,8 @@ native controls run generated code. The other probes request MIR only.
 | [base_source](../compiler/base/src/source.rt) | UTF-8 snippets, lines and columns | Native exit 42 |
 | [base_index](stage0/bootstrap/index.rt) | Index collisions, removal, resizing and repeated IDs | Native exit 42 |
 | [base_filter](stage0/bootstrap/filter.rt) | Record IDs and check both bits through shared filters | Native exit 42 |
-| [base_item](../compiler/base/src/item.rt) | Build a path and compare its ID with the ID computed from its components | No such method |
-| [base](../compiler/base/src/lib.rt) | Windows target, complete crate | No such method |
+| [base_item](../compiler/base/src/item.rt) | Build a path and compare its ID with the ID computed from its components | Native exit 42 |
+| [base](../compiler/base/src/lib.rt) | Windows target, complete crate with item paths and claims | Native exit 42 |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -212,7 +213,7 @@ checks default settings, minimum search depth, saturating multiplication,
 LLVM at `-O0` and `-O2`.
 
 The separate `base_span` test exercises named and tuple fields.
-[TestBase.ps1](stage0/TestBase.ps1) runs five programs with allocation
+[TestBase.ps1](stage0/TestBase.ps1) runs six programs with allocation
 checks at both optimization levels.
 
 * The [key filter test](stage0/bootstrap/filter.rt) uses the complete
@@ -248,11 +249,19 @@ checks at both optimization levels.
 The filter, index and base values tests extract the `ItemId` definition,
 model and bit conversions from [item.rt](../compiler/base/src/item.rt)
 and omit the claim log. Stage 0 erases the ghost members of `Owns` and
-`Model`. These programs cover 13 of the 14 top-level modules in `base`.
-The staged build of the complete crate reports `no such method` without
-identifying the call. The `base_item` probe includes the remaining
-`item` module and its claim log. Missing operations include `fold` and
-`enumerate` for item paths and `split_first_chunk` for reading claims.
+`Model`.
+
+The [claims test](stage0/bootstrap/claims.rt) builds all 14 top-level
+modules together as the `base` library, including the original
+[claim log](../compiler/base/src/item/claims.rt). The staged build uses
+the direct dependencies from `BUILD.bazel`. Only the target declarations
+of the temporary `limits` and `base` copies change. The program imports
+the library through its public API. It checks known root and child IDs,
+formats `app::main`, and compares paths built two ways. It reads back
+empty, eight-byte and nine-byte names, including binary data, without
+assuming a log order. Calling `start_claims` again must preserve the log
+and drop the rejected value. Only the two buffers owned by the global
+log may remain allocated when the program exits.
 
 ## Compiler memoization
 

@@ -77,20 +77,32 @@ function Get-IndexProbe {
     @($main, (Get-ItemIdSource), $full) -join "`n"
 }
 
+function Copy-CompilerCrate([string]$Source, [string]$Destination) {
+    Copy-Item -LiteralPath "$PSScriptRoot/../../compiler/$Source/src" -Destination $Destination -Recurse
+    $file = "$Destination/lib.rt"
+    $sourceText = [IO.File]::ReadAllText($file)
+    $windows = $sourceText.Replace('#![targets("x86_64-linux")]','#![targets("aarch64-windows")]')
+    if ($windows -cne $sourceText) { [IO.File]::WriteAllText($file, $windows) }
+    $Destination
+}
+
 function New-LimitsGraph([string]$Directory) {
     # Use the complete upstream sources and the same direct dependencies as BUILD.bazel.
     $crates = [ordered]@{ std_lemmas='lemmas/std'; goal_lemmas='lemmas/goals'; limits='limits' }
     $libs = foreach ($name in $crates.Keys) {
-        $lib = "$Directory/$name"
-        Copy-Item -LiteralPath "$PSScriptRoot/../../compiler/$($crates[$name])/src" -Destination $lib -Recurse
-        $lib
+        Copy-CompilerCrate $crates[$name] "$Directory/$name"
     }
-    $file = "$Directory/limits/lib.rt"
-    $source = [IO.File]::ReadAllText($file)
-    [IO.File]::WriteAllText($file, $source.Replace('#![targets("x86_64-linux")]','#![targets("aarch64-windows")]'))
     $deps = @{
         std_lemmas=@('std'); goal_lemmas=@('std_lemmas','std')
         limits=@('goal_lemmas','std'); app=@('limits','std')
     }
     @{ Library=$libs; Dependencies=$deps; Staged=$true }
+}
+
+function New-BaseGraph([string]$Directory, [hashtable]$Limits) {
+    $lib = Copy-CompilerCrate 'base' "$Directory/base"
+    $deps = $Limits.Dependencies.Clone()
+    $deps.base = @('goal_lemmas','std_lemmas','limits','std')
+    $deps.app = @('std','base')
+    @{ Library=@($Limits.Library) + $lib; Dependencies=$deps; Staged=$true }
 }

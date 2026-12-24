@@ -1,6 +1,6 @@
-function New-BootstrapTestExecutable($Build, [string]$Adapter, [string]$Entry, [int]$Level, [string]$Path) {
+function New-BootstrapTestExecutable($Build, [string]$Adapter, [string]$Entry, [int]$Level, [string]$Path, [string[]]$Flags = @()) {
     $objects = @($Build.LinkInputs | Where-Object { (Split-Path -Leaf $_) -ne 'runtime.obj' })
-    & clang --target=aarch64-w64-windows-gnu "-O$Level" -ffreestanding -nostdlib -Wall -Werror `
+    & clang --target=aarch64-w64-windows-gnu "-O$Level" @Flags -ffreestanding -nostdlib -Wall -Werror `
         "-Wl,--entry,$Entry,--subsystem,console" $Build.LLVM "$PSScriptRoot/$Adapter" @objects -lkernel32 -o $Path
     if ($LASTEXITCODE) { throw "Failed to link $Adapter at -O$Level." }
 }

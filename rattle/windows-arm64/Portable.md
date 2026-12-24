@@ -141,7 +141,10 @@ The index test covers collisions, removal, resizing, full tables and repeated ID
 The suite checks allocation balance at both optimization levels and tracks shared
 owners across vector growth, truncation and reuse. The source test checks
 UTF-8 snippets, line and column numbers and invalid ranges. The table test uses the
-staged limits crate. The complete base crate still fails type checking.
+staged limits crate. The claims test builds the complete compiler base crate
+in stages, checks path formatting and ID values, and reads back binary names.
+It checks that only the two buffers owned by the global log remain live
+after repeated initialization.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
 `./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0

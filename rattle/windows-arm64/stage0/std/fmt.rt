@@ -124,7 +124,8 @@ pub mod eager {
         }
 
         pub fn display<T: Display>(mut self, value: &T, after: &str) -> Self {
-            value.append_to(&mut self.shown);
+            let mut f = Formatter { out: &mut self.shown };
+            if let Err(_) = Display::fmt(value, &mut f) { core::abort(); }
             self.shown.push_str(after);
             self
         }
@@ -134,7 +135,7 @@ pub mod eager {
 }
 
 pub trait Display {
-    fn append_to(&self, out: &mut String);
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
 }
 
 // Copy UTF-8 runs intact. ASCII escapes always start and end at character boundaries.
@@ -174,23 +175,23 @@ impl Debug for core::RefStr<'_> {
 }
 
 impl Display for core::RefStr<'_> {
-    fn append_to(&self, out: &mut String) { out.push_str(*self); }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_str(*self) }
 }
 
 impl Debug for String {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { self.as_str().fmt(f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Debug::fmt(&self.as_str(), f) }
 }
 
 impl Display for String {
-    fn append_to(&self, out: &mut String) { out.push_str(self.as_str()); }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_str(self.as_str()) }
 }
 
 impl<T: Display> Display for &T {
-    fn append_to(&self, out: &mut String) { (*self).append_to(out); }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Display::fmt(*self, f) }
 }
 
 impl Display for crate::io::Error {
-    fn append_to(&self, out: &mut String) {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         let message = match self.kind() {
             ErrorKind::NotFound => "file or path not found",
             ErrorKind::AlreadyExists => "file already exists",
@@ -200,10 +201,12 @@ impl Display for crate::io::Error {
             ErrorKind::UnexpectedEof => "unexpected end of file",
             ErrorKind::Other => "I/O failure",
         };
+        let out = &mut *f.out;
         out.push_str(message);
         out.push_str(" (Windows error ");
         decimal(self.code as u64, out);
         out.push_str(")");
+        Ok(())
     }
 }
 
@@ -225,12 +228,14 @@ macro_rules! unsigned {
     ($ty:ty) => {
         impl Debug for $ty {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                self.append_to(f.out);
-                Ok(())
+                Display::fmt(self, f)
             }
         }
         impl Display for $ty {
-            fn append_to(&self, out: &mut String) { decimal(*self as u64, out); }
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                decimal(*self as u64, f.out);
+                Ok(())
+            }
         }
     };
 }
@@ -239,12 +244,12 @@ macro_rules! signed {
     ($ty:ty) => {
         impl Debug for $ty {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                self.append_to(f.out);
-                Ok(())
+                Display::fmt(self, f)
             }
         }
         impl Display for $ty {
-            fn append_to(&self, out: &mut String) {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                let out = &mut *f.out;
                 let value = *self as i64;
                 if value < 0 {
                     out.push_str("-");
@@ -253,6 +258,7 @@ macro_rules! signed {
                 } else {
                     decimal(value as u64, out);
                 }
+                Ok(())
             }
         }
     };

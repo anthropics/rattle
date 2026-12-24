@@ -1,0 +1,44 @@
+#![targets("aarch64-windows")]
+use base::{Claim, ItemId, ItemPath, Name, NoClaims, claims, start_claims};
+
+fn contains(all: &[Claim], id: ItemId, parent: ItemId, name: &[u8]) -> bool {
+    for entry in all {
+        let (key, (from, bytes)) = entry;
+        if *key == id && *from == parent && bytes.as_slice() == name { return true; }
+    }
+    false
+}
+
+fn main() -> u8 {
+    // Creating an ID before logging starts must leave no trace.
+    let root = ItemId::root("app");
+    if root.to_bits() != 0x76dc628433fd5c69 { return 1; }
+    match claims() {
+        Err(NoClaims::NotStarted) => {}
+        _ => return 2,
+    }
+    start_claims();
+    let Ok(empty) = claims() else { return 3; };
+    if !empty.is_empty() { return 4; }
+
+    let path = ItemPath::root("app").child("main");
+    let id = root.child("main");
+    if path.id() != id || id.to_bits() != 0xb372076835feb519 { return 5; }
+    if path.names().len() != 2 || format!("{}", path).as_str() != "app::main" { return 6; }
+    if path != ItemPath::new(vec![Name::new("app"), Name::new("main")]) { return 7; }
+
+    // Exercise zero bytes, exact words, partial final words and non-UTF-8 data.
+    let blank = id.child("");
+    let exact = id.child("abcdefgh");
+    let name: &[u8] = &[255, 0, 1, 2, 3, 4, 5, 6, 7];
+    let long = id.child_by_bytes(name);
+    // A second initialization must discard its buffers and preserve the log.
+    start_claims();
+    let Ok(all) = claims() else { return 8; };
+    if all.len() != 5 { return 9; }
+    let basis = ItemId::from_bits(0xcbf29ce484222325);
+    if !contains(&all, root, basis, b"app") || !contains(&all, id, root, b"main") { return 10; }
+    if !contains(&all, blank, id, b"") || !contains(&all, exact, id, b"abcdefgh") { return 11; }
+    if !contains(&all, long, id, name) { return 12; }
+    42
+}

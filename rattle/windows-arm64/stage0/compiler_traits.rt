@@ -95,6 +95,20 @@ pub mod iter {
         type Item;
         fn next(&mut self) -> Option<Self::Item>;
 
+        final fn fold<B, F: FnMut(B, Self::Item) -> B + Drop>(mut self, mut value: B, mut function: F) -> B
+        where
+            Self: Drop,
+        {
+            while let Some(item) = self.next() {
+                value = function(value, item);
+            }
+            value
+        }
+
+        final fn enumerate(self) -> Enumerate<Self> {
+            Enumerate { iter: self, next: 0 }
+        }
+
         final fn map<B, F: FnMut(Self::Item) -> B>(self, function: F) -> Map<Self, F> {
             Map { iter: self, function }
         }
@@ -154,6 +168,19 @@ pub mod iter {
         fn next(&mut self) -> Option<B> {
             let item = self.iter.next()?;
             Some((self.function)(item))
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct Enumerate<I> { iter: I, next: usize }
+
+    impl<T, I: Iterator<Item = T>> Iterator for Enumerate<I> {
+        type Item = (usize, T);
+        fn next(&mut self) -> Option<Self::Item> {
+            let item = self.iter.next()?;
+            let at = self.next;
+            self.next += 1;
+            Some((at, item))
         }
     }
 
@@ -307,6 +334,15 @@ pub mod convert {
 }
 
 impl usize {
+    pub fn checked_sub(self, right: usize) -> Option<usize> {
+        if self < right { None } else { Some(self - right) }
+    }
+
+    pub fn div_ceil(self, divisor: usize) -> usize {
+        let quotient = self / divisor;
+        if self % divisor == 0 { quotient } else { quotient + 1 }
+    }
+
     pub fn saturating_mul(self, right: usize) -> usize {
         if right != 0 && self > usize::MAX / right { return usize::MAX; }
         self * right
@@ -335,6 +371,10 @@ impl<T: Clone> Clone for Option<T> {
 }
 
 impl<T> Option<T> {
+    pub fn ok_or<E: Drop>(self, error: E) -> Result<T, E> {
+        match self { Some(value) => Ok(value), None => Err(error) }
+    }
+
     pub fn is_some(&self) -> bool {
         match self { Some(_) => true, None => false }
     }

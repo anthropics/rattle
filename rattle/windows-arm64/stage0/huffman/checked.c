@@ -10,6 +10,10 @@
 #undef rt_file_open
 #undef rt_file_close
 
+#ifndef EXPECTED_LIVE
+#define EXPECTED_LIVE 0
+#endif
+
 static size_t live, files;
 
 uint8_t *rt_allocate(size_t size) {
@@ -41,5 +45,5 @@ extern int entry(void);
 int checked_entry(void) {
     int code = entry();
     if (files) return 263;
-    return live ? 261 : code;
+    return live != EXPECTED_LIVE ? 261 : code;
 }

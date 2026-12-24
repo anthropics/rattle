@@ -87,6 +87,8 @@ function Invoke-Probe {
     param([string]$Name, [string]$Main = 'fn main() -> u8 { 42 }', [string]$Library,
           $Entry, [switch]$Original, [string[]]$Module, [switch]$Native, [string[]]$ArgumentList)
     if ($Name -notlike $Probe) { return }
+    # The complete base graph exceeds the checker budget in a single evaluation.
+    $useStages = $Staged -or $Name -eq 'base'
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
     $libs = @()
@@ -110,7 +112,7 @@ function Invoke-Probe {
                 $dir = "$base/$($crate.Name)"
                 Copy-Crate $crate $dir
                 $libs += $dir
-                if ($Staged) {
+                if ($useStages) {
                     $edges[$crate.Name] = @($crate.Dependencies | ForEach-Object {
                         if ($_ -notlike 'library/*' -or $_ -eq 'library/std') { ($_ -split '[:/]')[-1] }
                     })
@@ -118,11 +120,11 @@ function Invoke-Probe {
                 if ($crate.Targets -ceq $linux) { $changed += $crate.Label }
             }
         }
-        if ($Staged -and $Library) { $edges.app = @('std', ($Library -split '[:/]')[-1]) }
+        if ($useStages -and $Library) { $edges.app = @('std', ($Library -split '[:/]')[-1]) }
     }
     $options = @{
         Source=$app; Library=$libs; Backend='LLVM'; Runtime=$true; Checker=$Checker
-        Staged=$Staged; Dependencies=$edges
+        Staged=$useStages; Dependencies=$edges
         Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
     }
     if ($ArgumentList) { $options.ArgumentList = $ArgumentList }
@@ -173,12 +175,13 @@ fn main() -> u8 {
     Invoke-Probe os -Library library/os
     $limitsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/limits.rt" -Raw
     Invoke-Probe limits -Library compiler/limits -Native -Main $limitsTest
-    Invoke-Probe base -Library compiler/base
+    $claimsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/claims.rt" -Raw
+    Invoke-Probe base -Library compiler/base -Main $claimsTest -Native
     Invoke-Probe base_item -Library compiler/limits -Module @(
         'compiler/base/src/id.rt','compiler/base/src/name.rt',
         'compiler/base/src/item_index.rt','compiler/base/src/item_index',
         'compiler/base/src/item.rt','compiler/base/src/item'
-    ) -Main @'
+    ) -Native -Main @'
 mod id;
 mod name;
 mod item_index;

@@ -1,4 +1,10 @@
 impl<'a, T> RefSlice<'a, T> {
+    pub fn split_first_chunk<const N: usize>(self) -> Option<(&'a [T; N], &'a [T])> {
+        let (head, rest) = self.split_at_checked(N)?;
+        // The checked prefix has exactly N elements and the array has T's alignment.
+        Some((unsafe { &*(head.start as *const [T; N]) }, rest))
+    }
+
     pub fn first(self) -> Option<&'a T> { self.get(0usize) }
 
     pub fn get<U, I: SliceGet<'a, T, U>>(self, index: I) -> Option<U> {

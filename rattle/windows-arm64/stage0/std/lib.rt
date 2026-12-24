@@ -148,5 +148,11 @@ mod macros {
     #[macro_export]
     macro_rules! vec {
         ($value:expr; $len:expr) => { $crate::from_elem($value, $len) };
+        () => { $crate::Vec::new() };
+        ($($value:expr),+ $(,)?) => {{
+            let mut values = $crate::Vec::new();
+            $(values.push($value);)+
+            values
+        }};
     }
 }

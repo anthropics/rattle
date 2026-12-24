@@ -539,6 +539,13 @@ copyable elements. The `all` method stops at the first failed predicate
 and leaves subsequent items available. Cloning the filter shares the
 atomic words through `Option<Arc<Vec<AtomicU64>>>`.
 
+The [claims test](stage0/bootstrap/claims.rt) links the full upstream
+`compiler/base` crate using the staged driver. Item paths use `fold`
+for hashing and `enumerate` with `Display::fmt` for formatting. The
+log uses `split_first_chunk` to read fixed-size headers and `div_ceil`
+to count packed words. Dropping a `Result` releases any owned payload,
+including a second log rejected by `SetOnce`.
+
 The [diagnostics test](stage0/bootstrap/reports.rt) stores owned messages
 in `Vec<(Span, String)>` and checks equality and debug formatting. The
 full runtime can clone vectors of cloneable elements. Truncation, clearing
