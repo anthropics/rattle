@@ -50,12 +50,17 @@ function Add-StageList([Text.StringBuilder]$Text, [string]$Items) {
 function Get-FragmentSignatures([string]$Work, [int]$Size) {
     $remaining = New-ItemSnapshot "$dir/src/$Work.antt" "$dir/src/Snapshot.antt"
     $total = $remaining
+    $cacheFlags = @('--no-cache')
+    if ($ModuleCache) {
+        [void][IO.Directory]::CreateDirectory($ModuleCache)
+        $cacheFlags = @()
+    }
     if ($StageCache) {
         # The parent key covers the checker and preceding libraries. Hash
         # the resolved table too, including the final library's visibility.
         $sourceHash = (Get-FileHash -LiteralPath "$dir/src/Snapshot.antt").Hash
         $readerHash = (Get-FileHash -LiteralPath $PSCommandPath).Hash
-        $fragmentKey = Get-StageKey "fragment $key $readerHash $sourceHash $Size"
+        $fragmentKey = Get-StageKey "fragment $key $readerHash $sourceHash $Size $ModuleCache"
         $cacheDir = [IO.Directory]::CreateDirectory("$cacheDir/fragments").FullName
     }
     # Search all batch sizes that a previous build could have used. A
@@ -120,7 +125,15 @@ $resultName = checkpoint (translate_fragment Snapshot.items $left $count)
                 $left -= $count
             }
             [IO.File]::WriteAllText($file, $inputText.ReplaceLineEndings("`n")+"`n")
-            $printed = @(& $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file @namesToPrint 2> "$part.log")
+            # Only repeated fragment checks need the same parsed snapshot.
+            # Keep name resolution and final assembly independent of this cache.
+            $priorCache = $env:ANTT_CACHE_DIR
+            try {
+                if ($ModuleCache) { $env:ANTT_CACHE_DIR = $ModuleCache }
+                $printed = @(& $Checker nf -j 1 @cacheFlags --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file @namesToPrint 2> "$part.log")
+            } finally {
+                if ($ModuleCache) { $env:ANTT_CACHE_DIR = $priorCache }
+            }
             if ($LASTEXITCODE) {
                 if ([IO.File]::ReadAllText("$part.log").Contains('not printed [ResourceLimit]')) {
                     # Discard partial output. Retry each batch alone before

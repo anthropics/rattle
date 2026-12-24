@@ -122,5 +122,23 @@ if ($Grouped) {
             }
         }
     }
+    # Reuse elaborated modules across separate checker invocations.
+    # A changed snapshot must invalidate them even with the same crate name.
+    $options.StageCache = ''
+    $options.BatchesPerCheck = 1
+    $options.SplitNames = @()
+    $options.ModuleCache = "$dir/module cache"
+    $beforeCache = $env:ANTT_CACHE_DIR
+    Test-Run modules 43 5
+    if ($env:ANTT_CACHE_DIR -cne $beforeCache) { throw 'Changed the caller module cache.' }
+    $artifacts = @(Get-ChildItem -LiteralPath $options.ModuleCache -Filter '*.oantt' -Recurse)
+    if (!$artifacts.Count) { throw 'No AnTT module artifacts.' }
+    foreach ($file in 'app.mir','selection.txt','program.ll') {
+        if ((Get-FileHash "$dir/edits/$file").Hash -ne (Get-FileHash "$dir/modules/$file").Hash) {
+            throw "$file changed with module caching."
+        }
+    }
+    Set-Content "$lib/lib.rt" 'pub fn value() -> u8 { second() } fn second() -> u8 { 44 }'
+    Test-Run modules_changed 44 5
 }
 Write-Host 'Stage and fragment cache reuse, source invalidation and corruption recovery passed.'

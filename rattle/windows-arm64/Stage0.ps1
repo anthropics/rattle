@@ -14,6 +14,7 @@ param(
     [switch]$Collections,
     [switch]$Staged,
     [switch]$StreamBatches,
+    [string]$ModuleCache,
     [string[]]$SplitNames = @(),
     [ValidateRange(1,16)][int]$BatchesPerCheck = 1,
     [string]$StageCache,
@@ -38,6 +39,8 @@ if ($Collections -and (!$Runtime -or $StreamOnly)) { throw '-Collections require
 if ($Staged -and $Backend -ne 'LLVM') { throw '-Staged requires -Backend LLVM.' }
 if ($StackReserveMiB -and $Backend -ne 'LLVM') { throw '-StackReserveMiB requires -Backend LLVM.' }
 if ($Dependencies.Count -and !$Staged) { throw '-Dependencies requires -Staged.' }
+if ($ModuleCache -and !$StreamBatches) { throw '-ModuleCache requires -StreamBatches.' }
+if ($ModuleCache) { $ModuleCache = [IO.Path]::GetFullPath($ModuleCache, $PWD.Path) }
 if ($SplitNames.Count -and !$StreamBatches) { throw '-SplitNames requires -StreamBatches.' }
 if ($BatchesPerCheck -gt 1 -and !$StreamBatches) { throw '-BatchesPerCheck requires -StreamBatches.' }
 if ($BatchSize.Count -and !$Staged) { throw '-BatchSize requires -Staged.' }
@@ -94,7 +97,8 @@ if ($Staged) {
 
 # Only ASCII bytes that survive a round trip through the reference's
 # text function can be quoted. Preserve all remaining bytes numerically.
-Add-Type -Path "$PSScriptRoot/stage0/SourceText.cs"
+# Key the session's Add-Type cache by content across checkouts and extracted kits.
+Add-Type -TypeDefinition ([IO.File]::ReadAllText("$PSScriptRoot/stage0/SourceText.cs"))
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
 function ConvertTo-Source([string[]]$Paths) {
     $sourceText = $(foreach ($path in $Paths) { [IO.File]::ReadAllText($path,$utf8) }) -join "`n"
