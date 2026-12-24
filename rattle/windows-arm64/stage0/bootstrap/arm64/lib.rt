@@ -1,0 +1,107 @@
+// Windows bootstrap steps for a closed, already selected Direct program.
+// The object contains one code section and one constant for its unwind table.
+// This profile has no external symbols and never invokes the x86 linker.
+use crate::arguments::{Arguments, Level, Step};
+use crate::cli_text::CliText;
+use base::{ItemId, Name};
+use object::{Code, Contents, Data, Declaration, Definition, Object, Rope, Symbol};
+use pool::Pool;
+use sparse_file::write_rope;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+// The parser also serves the full compiler. Reject flags that this smaller
+// backend cannot honor, even when they are valid in the full CLI.
+pub fn check_options(words: &[String]) -> Result<(), String> {
+    let mut i = 1usize;
+    while i < words.len() {
+        let word = words[i].as_str();
+        if word == "--crate-name" || word == "--threads" || word == "--output" {
+            i += 2;
+        } else if word == "--baseline" || word == "--unproved" || !word.starts_with("-") {
+            i += 1;
+        } else {
+            return Err(format!("error: unsupported Windows bootstrap option {word}"));
+        }
+    }
+    Ok(())
+}
+
+fn text_decl(name: &str) -> Declaration {
+    let version: &[u8] = b"aarch64-windows/direct/1";
+    Declaration::new(Symbol::Function(ItemId::from_bits(1)), Name::new(name), version.to_vec())
+}
+
+fn table_decl() -> Declaration {
+    Declaration::new(Symbol::Static(ItemId::from_bits(2)), Name::new(".pdata"), Vec::new())
+}
+
+fn object(name: &str, selection: &[u8], pool: &Pool) -> Result<Rope, String> {
+    let Some((text, unwind)) = emit::compile(selection) else {
+        return Err(String::from("error: unsupported or malformed Direct selection"));
+    };
+    let code = Code::new(text, Vec::new());
+    let table = Data::new(unwind, Vec::new(), 4);
+    let mut definitions = Vec::new();
+    definitions.push(Definition::new(text_decl(name), Contents::Code(code)));
+    definitions.push(Definition::new(table_decl(), Contents::Constant(table)));
+    let output = Object::new(definitions, Vec::new());
+    let Ok(chunks) = output.to_chunks(pool) else {
+        return Err(String::from("error: object too large"));
+    };
+    Ok(Rope::from_chunks(chunks))
+}
+
+fn link(name: &str, bytes: &[u8], pool: &Pool) -> Option<Rope> {
+    let obj = Object::from_bytes(bytes, pool)?;
+    if !obj.imports().is_empty() { return None; }
+    let mut text = None;
+    let mut table = None;
+    for batch in obj.batches() {
+        for item in batch.definitions() {
+            match item.contents() {
+                Contents::Code(code) => {
+                    if text.is_some() || !item.declaration().matches(&text_decl(name))
+                        || !code.relocations().is_empty() { return None; }
+                    text = Some(code.bytes());
+                }
+                Contents::Constant(data) => {
+                    if table.is_some() || !item.declaration().matches(&table_decl())
+                        || data.align() != 4 || !data.pointers().is_empty()
+                        || data.bytes().len() > 0x08000000 { return None; }
+                    table = Some(data.bytes().to_vec());
+                }
+                _ => return None,
+            }
+        }
+    }
+    let unwind = table?;
+    Some(Rope::from_vec(pe::image(text?, &unwind)?))
+}
+
+#[unconfined]
+pub fn compile(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
+    if arguments.inputs.len() != 1 {
+        return Err(String::from("error: expected one input"));
+    }
+    let path = arguments.inputs[0];
+    let output = arguments.output;
+    let name = arguments.crate_name;
+    let build = match arguments.step {
+        Step::Object if matches!(arguments.level(), Level::Baseline)
+            && path.ends_with(".txt") && output.ends_with(".rto") => true,
+        Step::Link if path.ends_with(".rto") && output.ends_with(".exe") => false,
+        _ => return Err(String::from("error: expected object --baseline (.txt to .rto) or link --unproved (.rto to .exe)")),
+    };
+    let input = fs::read(path).map_err(|error| cannot("read", path, &error))?;
+    let result = if build {
+        object(name, &input, pool)?
+    } else {
+        let Some(image) = link(name, &input, pool) else {
+            return Err(format!("error: invalid ARM64 object for {name}"));
+        };
+        image
+    };
+    write_executable(output, &result)
+}

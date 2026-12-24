@@ -1,6 +1,24 @@
 # Compile Rattle programs on Windows ARM64
 
 Extract the entire zip. Open PowerShell 7.4 or newer in the extracted folder.
+To compile the scalar example, run the following commands. The packaged
+Rattle backend runs with PowerShell and the bundled AnTT executable.
+It needs no installed Rust, assembler or linker.
+
+```powershell
+Set-Location rattle/windows-arm64
+./CompileArm64.ps1 examples/stage0.rt -Run
+```
+
+The example calls an addition function in a loop and returns 42. The
+reference front end selects instructions from typed MIR. The native
+Rattle backend encodes them and writes Windows unwind records to a
+single Rattle object. Its link step turns the object into an executable. AnTT evaluates that image before the driver publishes
+it. The returned `Object` and `Executable` paths identify both outputs.
+This path supports the Direct subset described below. The backend
+itself was built with Stage 0 and LLVM.
+
+For the other builds below, start again in the extracted folder.
 Use native ARM64 LLVM MinGW on PATH, including clang, llvm-nm and llvm-readobj.
 The linked-code proofs currently target the output of LLVM MinGW 20261117
 (Clang 23.1.6) with -mcpu=native on Snapdragon X. Different code generation
@@ -25,6 +43,11 @@ Set-Location rattle/windows-arm64
 ./stage0/TestWalk.ps1
 ./stage0/TestMir.ps1
 ./stage0/TestPool.ps1
+./stage0/TestCliArguments.ps1 -StageCache ./build/cache
+./stage0/TestParallel.ps1 -StageCache ./build/cache
+./stage0/TestObject.ps1 -StageCache ./build/cache
+./stage0/TestExecutable.ps1 -StageCache ./build/cache
+./stage0/TestArm64Backend.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -157,6 +180,20 @@ saved frames and allocation checks at `-O0` and `-O2`.
 
 Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
 the upstream agenda and ordered map with a Windows pool adapter.
+The parallel test adds the sharded tables and reachability search.
+The object test round-trips ARM64 bytes using the compiler's object
+format. The executable test checks sparse output, replacement and
+cleanup after a failed write.
+
+`TestArm64Backend.ps1` compares machine code and unwind records with
+Clang. `TestCliArguments.ps1` checks the option parser and diagnostics.
+To rebuild the packaged backend from Rattle with LLVM and no
+installed Rust toolchain, use the commands below.
+
+```powershell
+$backend = ./stage0/BuildArm64Backend.ps1 -StageCache ./build/cache
+./CompileArm64.ps1 examples/stage0.rt -Emitter $backend.Executable -Run
+```
 
 Run `./stage0/TestMir.ps1` for the compiler's packed MIR, validation
 and nested body traversal. It allows 8 GiB per checker stage. MIR, walk

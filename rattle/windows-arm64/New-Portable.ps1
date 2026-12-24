@@ -1,7 +1,7 @@
 #requires -Version 7.4
 # Run once on a developer machine. The extracted kit needs only PowerShell and LLVM MinGW.
 [CmdletBinding()]
-param()
+param([string]$StageCache = "$PSScriptRoot/build/compiler-cache")
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -13,6 +13,8 @@ cargo $toolchain build --release --locked --manifest-path "$frontend/Cargo.toml"
 rustc $toolchain --edition 2024 -O "$PSScriptRoot/frontend/main.rs" -o "$build/control-release.exe"
 rustc $toolchain --edition 2024 -O "$PSScriptRoot/stage0/llvm.rs" -o "$build/mir-llvm-release.exe"
 
+$backend = & "$PSScriptRoot/stage0/BuildArm64Backend.ps1" -StageCache $StageCache
+& "$PSScriptRoot/stage0/TestArm64Backend.ps1" -Emitter $backend.Executable -Smoke
 $win = 'rattle/windows-arm64'
 $archive = "$build/rattle-windows-arm64.zip"
 $temp = "$build/$([guid]::NewGuid()).zip"
@@ -27,12 +29,20 @@ try {
     Add-KitFile "$root/antt/target/release/antt.exe" "$win/tools/antt.exe"
     Add-KitFile "$frontend/target/release/rt-kernel.exe" "$win/tools/rt-kernel.exe"
     Add-KitFile "$build/mir-llvm-release.exe" "$win/tools/mir-llvm.exe"
+    Add-KitFile $backend.Executable "$win/tools/rattle-arm64.exe"
     Add-KitFile "$build/control-release.exe" "$win/tools/frontend.exe"
     Add-KitFile "$PSScriptRoot/Portable.md" 'README.md'
     foreach ($pattern in @(
         'LICENSE','antt/LICENSE','rattle/LICENSE','rattle/third_party/adler2/LICENSE-*',
         'rattle/third_party/lean-zip/LICENSE','antt/lib/antt-project.json','antt/lib/native/antt-project.json',
         "$win/Build.ps1","$win/Control.ps1","$win/Tools.ps1","$win/Test.ps1","$win/TestControl.ps1",
+        "$win/CompileArm64.ps1","$win/stage0/BuildArm64Backend.ps1","$win/stage0/TestArm64Backend.ps1",
+        "$win/stage0/bootstrap/arm64/*.rt",
+        "$win/stage0/TestCliArguments.ps1","$win/stage0/ArgumentSources.ps1",
+        "$win/stage0/bootstrap/cli_arguments.rt","$win/stage0/bootstrap/cli_text.rt",
+        'rattle/compiler/cli/bootstrap/src/main.rt','rattle/compiler/cli/src/arguments.rt',
+        'rattle/compiler/syntax/expand/src/conditions.rt',
+        'rattle/compiler/backend/runtime/src/launch.rt',
         "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/TestLLVM.ps1","$win/stage0/Test.ps1","$win/stage0/TestTargets.ps1",
         "$win/stage0/Zlib.ps1","$win/stage0/TestZlib.ps1",
         "$win/stage0/Inflate.ps1","$win/stage0/TestInflate.ps1",
@@ -52,6 +62,10 @@ try {
         "$win/stage0/TestStack.ps1","$win/stage0/bootstrap/stack.rt",'rattle/compiler/base/stack/src/*.rt',
         "$win/stage0/TestPool.ps1","$win/stage0/bootstrap/pool.rt","$win/stage0/bootstrap/pool/lib.rt",
         'rattle/compiler/pool/src/agenda.rt','rattle/compiler/pool/src/chunk.rt',
+        "$win/stage0/TestParallel.ps1","$win/stage0/bootstrap/parallel.rt",'rattle/compiler/pool/parallel/src/*.rt',
+        "$win/stage0/TestObject.ps1","$win/stage0/bootstrap/object.rt",'rattle/compiler/backend/object/src/*.rt',
+        'rattle/compiler/backend/object/src/stored/*.rt',
+        "$win/stage0/TestExecutable.ps1","$win/stage0/bootstrap/executable.rt",'rattle/compiler/cli/sparse/src/*.rt',
         "$win/stage0/TestMir.ps1","$win/stage0/bootstrap/mir.rt",'rattle/compiler/mir/src/*.rt',
         "$win/stage0/TestWalk.ps1","$win/stage0/bootstrap/walk.rt",'rattle/compiler/base/walk/src/*.rt',
         'rattle/compiler/base/walk/src/third_party/*.rt','rattle/compiler/base/walk/src/third_party/delayed_set/*',

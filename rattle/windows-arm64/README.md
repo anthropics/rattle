@@ -10,6 +10,38 @@ The [bootstrap readiness report](Bootstrap.md) tracks what prevents Rattle
 from compiling itself on Windows ARM64. Its PowerShell script inventories
 both compiler stages and tests selected compiler sources on this machine.
 
+### Compile with a backend written in Rattle
+
+In PowerShell from `rattle/windows-arm64`, build the backend once using
+the Stage 0 LLVM toolchain. The [portable kit](Portable.md) includes the
+compiled backend and accepts the second command without `-Emitter`.
+
+```powershell
+$backend = ./stage0/BuildArm64Backend.ps1 -StageCache ./build/compiler-cache
+./CompileArm64.ps1 examples/stage0.rt -Emitter $backend.Executable -Run
+./stage0/TestArm64Backend.ps1 -StageCache ./build/compiler-cache
+```
+
+[CompileArm64.ps1](CompileArm64.ps1) runs the AnTT reference front end
+and passes its Direct instruction list to a native [Rattle
+backend](stage0/bootstrap/arm64). The backend resolves direct calls and
+block exits, encodes ARM64 instructions and writes a PE32+ image with
+packed unwind records. The adapted bootstrap CLI emits a single Rattle
+object with `object --baseline` and reads it back with `link --unproved`.
+It uses the compiler's `Code`, `Rope` and adapted CLI writer.
+The model runs the resulting file before publication. No
+assembler or linker is invoked during this path.
+
+The Direct subset uses byte arithmetic, comparisons, conditionals,
+loops, at most eight register arguments and up to 120 frame slots.
+Packed unwind records limit each function to 2,047 instructions.
+These executables have no imports. The test compares the code and unwind
+records with the original Clang path and checks rejected programs.
+This is one part of a Windows compiler. The reference front end still
+runs in AnTT and the backend cannot compile its own source.
+
+### Other compilation paths
+
 [Stage0.ps1](#reference-front-end-and-mir) is a second way to compile small
 programs. It uses the upstream Rattle reference front end to produce typed
 MIR and a Windows backend to turn the MIR into a native executable.

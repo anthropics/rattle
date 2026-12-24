@@ -1,9 +1,40 @@
 # Can Rattle build itself on Windows ARM64?
 
-**No.** The Windows Stage 0 driver can compile and exercise the full
-`compiler/mir` crate together with `base`, `stack` and `encoding`. The entry points exclude
-Windows, and changing their target declarations exposes further dependencies.
-No Windows Stage 1 compiler has been built.
+**No.** Stage 0 can build a Windows ARM64 backend written in Rattle.
+It uses an adapted bootstrap entry point, the compiler's option parser,
+the object format and a Windows implementation of the object and link
+steps. The upstream front end, general code generator and other Stage 1
+steps still need porting. No full Windows Stage 1 compiler has been built.
+
+## Native ARM64 object and link steps
+
+```powershell
+Set-Location rattle/windows-arm64
+$backend = ./stage0/BuildArm64Backend.ps1 -StageCache ./build/compiler-cache
+$program = ./CompileArm64.ps1 examples/stage0.rt -Emitter $backend.Executable -Run
+$program | Format-List
+./stage0/TestArm64Backend.ps1 -StageCache ./build/compiler-cache
+```
+
+[BuildArm64Backend.ps1](stage0/BuildArm64Backend.ps1) retargets the
+[bootstrap main](../compiler/cli/bootstrap/src/main.rt). It keeps the
+argument and pool setup, replaces early output deletion with option
+validation and publishes files through the Windows writer. The entry
+point calls the [Windows CLI](stage0/bootstrap/arm64/lib.rt).
+
+The reference front end still selects the instructions in AnTT. The native
+`object --baseline` step consumes its `selection.txt` and writes a single
+`.rto` with a closed program and a constant for its unwind table. The
+declaration names the crate and marks the Direct ARM64 format. The
+`link --unproved` step checks the declarations, the absence of imports
+and relocations and the packed frame records. It creates a PE32+ console
+image. These steps support one input. They cannot link arbitrary upstream
+objects or take upstream bodies as input.
+
+The driver runs the executable model before it publishes the final file.
+The CLI alone does no model check. Only use trusted inputs. The test
+compares code and unwind records with the Clang path and checks failure
+handling on malformed selections and objects.
 
 ## Reproduce the readiness check
 
@@ -513,14 +544,14 @@ with the actual upstream module.
 
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Connect the calling-thread pool and
-   the complete link version graph to the entry point. Integrate the
-   Windows executable writer with the remaining file and import handling.
+1. **Support the other bootstrap steps.** Connect the resolver, type
+   checker and complete link version graph to the entry point. Integrate
+   the Windows writer with the remaining file and import handling.
 2. **Scale to the Stage 1 graph.** Build the remaining dependencies.
    The Windows checkpoints contain reference
    compiler state. Upstream builds interfaces, codegen interfaces and
    objects per crate.
-3. **Emit Windows programs from Rattle.** The [driver](../compiler/driver/src/outputs.rt)
+3. **Generate Windows code for the whole language.** The [driver](../compiler/driver/src/outputs.rt)
    selects `X64Linux` and the [backend](../compiler/backend/codegen/src/program.rt)
    selects Linux startup. Stage 1 needs a Windows ARM64 output path to
    build Stage 2. The full compiler also links a Rust AnTT image through

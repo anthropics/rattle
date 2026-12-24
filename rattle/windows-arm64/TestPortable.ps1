@@ -18,12 +18,20 @@ $env:RUSTUP_HOME = "$PWD/empty/rustup"
 foreach ($tool in 'cargo','rustc','rustup') {
     if (Get-Command $tool -ErrorAction SilentlyContinue) { throw "Unexpected tool $tool" }
 }
-foreach ($name in 'antt','frontend','rt-kernel','mir-llvm') {
+foreach ($name in 'antt','frontend','rt-kernel','mir-llvm','rattle-arm64') {
     $pe = [IO.File]::ReadAllBytes("$PWD/tools/$name.exe")
     if ([BitConverter]::ToUInt16($pe, [BitConverter]::ToInt32($pe, 60) + 4) -ne 0xaa64) {
         throw "$name is not ARM64"
     }
 }
+$tools = $env:PATH
+try {
+    $env:PATH = "$PSHOME;$env:SystemRoot\System32;$env:SystemRoot"
+    foreach ($tool in 'clang','lld','rustc','cargo','rustup') {
+        if (Get-Command $tool -ErrorAction SilentlyContinue) { throw "Unexpected tool $tool" }
+    }
+    ./stage0/TestArm64Backend.ps1 -Smoke
+} finally { $env:PATH = $tools }
 ./Test.ps1
 ./TestControl.ps1
 ./stage0/Test.ps1 -Smoke
