@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory,Position=0)][string]$Checkpoint,
     [ValidateRange(0,10000000)][int]$Skip = 0,
     [ValidateRange(1,10000)][int]$Count = 220,
+    [ValidateRange(1,16)][int]$BatchesPerCheck = 1,
     [ValidateRange(1,64)][int]$MemoryGiB = 8,
     [ValidateRange(1,100000000)][int]$ArenaNodes = 14000000,
     [string]$Checker
@@ -39,25 +40,40 @@ from RattleReference.Names.Items use since
 from RattleReference.Program.Definitions use define
 abbrev items : I.Items
 items = Snapshot.items
-pub result : List (ℕ × Text × ℕ × Failure)
-result = filter_map (λ (it : I.Item). elim (define items it tt) [
+"@
+# Bound each evaluation independently, while elaborating the checkpoint once.
+$names = [Collections.Generic.List[string]]::new()
+$size = [int][Math]::Ceiling($Count / $BatchesPerCheck)
+for ($offset = 0; $offset -lt $Count; $offset += $size) {
+    $from = $Skip + $offset
+    $take = [Math]::Min($size, $Count - $offset)
+    $name = "result_$offset"
+    $names.Add($name)
+    $probe += @"
+
+pub $name : List (ℕ × Text × ℕ × Failure)
+$name = filter_map (λ (it : I.Item). elim (define items it tt) [
     | refused why ↦ some (it.id, it.name, it.parent, why)
     | accepted _ ↦ none
-  ]) (take $Count (skip $Skip (since (items.count - $remaining) items)))
+  ]) (take $take (skip $from (since (items.count - $remaining) items)))
 "@
-[IO.File]::WriteAllText("$dir/src/Lib.antt", $probe.ReplaceLineEndings([char]10))
-$response = & $Checker nf -j 1 --no-cache --whole --arena-nodes $ArenaNodes --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 "$dir/src/Lib.antt" result 2> "$dir/check.log"
-if ($LASTEXITCODE) { throw "Inspector failed. See $dir/check.log." }
-if ($response -ceq '[]') { Write-Host 'No rejected definitions in the selected range.'; return }
-$pattern = '^\(([0-9]+), ((?:[0-9]+ ∷ )*\[\]), ([0-9]+), (?:RattleReference.Prelude.Failures\.)?([a-z_]+)(?: ("(?:[^"\\]|\\.)*"))?\) ∷ '
-$failures = while ($response -cmatch $pattern) {
-    $response = $response.Substring($Matches[0].Length)
-    $bytes = [byte[]]@([regex]::Matches($Matches[2], '[0-9]+') | ForEach-Object Value)
-    [pscustomobject]@{
-        Id=[long]$Matches[1]; Name=[Text.Encoding]::UTF8.GetString($bytes)
-        Parent=[long]$Matches[3]; Kind=$Matches[4]
-        Reason=if ($Matches.ContainsKey(5)) { $Matches[5] | ConvertFrom-Json } else { '' }
-    }
 }
-if ($response -cne '[]') { throw "Unexpected inspector output in $dir. $($response.Substring(0,[Math]::Min(200,$response.Length)))" }
+[IO.File]::WriteAllText("$dir/src/Lib.antt", $probe.ReplaceLineEndings([char]10))
+$answers = @(& $Checker nf -j 1 --no-cache --whole --arena-nodes $ArenaNodes --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 "$dir/src/Lib.antt" @names 2> "$dir/check.log")
+if ($LASTEXITCODE) { throw "Inspector failed. See $dir/check.log." }
+if ($answers.Count -ne $names.Count) { throw "Incomplete inspector output in $dir." }
+$pattern = '^\(([0-9]+), ((?:[0-9]+ ∷ )*\[\]), ([0-9]+), (?:RattleReference.Prelude.Failures\.)?([a-z_]+)(?: ("(?:[^"\\]|\\.)*"))?\) ∷ '
+$failures = foreach ($response in $answers) {
+    while ($response -cmatch $pattern) {
+        $response = $response.Substring($Matches[0].Length)
+        $bytes = [byte[]]@([regex]::Matches($Matches[2], '[0-9]+') | ForEach-Object Value)
+        [pscustomobject]@{
+            Id=[long]$Matches[1]; Name=[Text.Encoding]::UTF8.GetString($bytes)
+            Parent=[long]$Matches[3]; Kind=$Matches[4]
+            Reason=if ($Matches.ContainsKey(5)) { $Matches[5] | ConvertFrom-Json } else { '' }
+        }
+    }
+    if ($response -cne '[]') { throw "Unexpected inspector output in $dir. $($response.Substring(0,[Math]::Min(200,$response.Length)))" }
+}
+if (!$failures) { Write-Host 'No rejected definitions in the selected range.' }
 $failures
