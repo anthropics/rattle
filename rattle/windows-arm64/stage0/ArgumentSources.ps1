@@ -8,17 +8,13 @@ function New-ArgumentSources([string]$Destination) {
     $source = $source.Replace($builder, '').Replace('use driver::Tests;', $tests)
     $source = $source.Replace('use runtime::RuntimeConfig;', "use crate::cli_text::{CliText, digit, identifier_byte};`n$maximum")
     $source = $source.Replace('runtime::MAX_STACK_BYTES', 'MAX_STACK_BYTES')
-    # The Windows bootstrap core has no char pattern or string iterator.
+    # The Windows bootstrap core has no predicate pattern or chars iterator.
     # Match the parser's ASCII literals in UTF-8 and retain the original slices.
     $changes = [ordered]@{
         'for &(option, is_given) in &unused' = 'for (option, is_given) in unused'
         'word.starts_with("-' = 'word.as_str().starts_with("-'
         "word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')" = 'word.as_bytes().iter().all(|c| identifier_byte(*c))'
         'word.starts_with(|c: char| c.is_ascii_digit())' = '(!word.is_empty() && digit(word.as_bytes()[0]))'
-        "split_once('/')" = 'split_once("/")'
-        "split_once('=')" = 'split_once("=")'
-        "rsplit_once('.')" = 'rsplit_once(".")'
-        "contains('=')" = 'contains("=")'
         'self.codegen_output.or(self.export_output)' = '(if self.codegen_output.is_some() { self.codegen_output } else { self.export_output })'
         '.iter().rfind(|it| it.0 == krate)' = '.iter().rev().filter(|it| it.0 == krate).next()'
     }

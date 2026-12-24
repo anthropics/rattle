@@ -43,6 +43,8 @@ Set-Location rattle/windows-arm64
 ./stage0/TestWalk.ps1
 ./stage0/TestMir.ps1
 ./stage0/TestPool.ps1
+./stage0/TestTypeSupport.ps1 -StageCache ./build/cache
+./stage0/TestTypeValues.ps1 -StageCache ./build/cache
 ./stage0/TestCliArguments.ps1 -StageCache ./build/cache
 ./stage0/TestParallel.ps1 -StageCache ./build/cache
 ./stage0/TestObject.ps1 -StageCache ./build/cache
@@ -177,6 +179,12 @@ after repeated initialization.
 
 Run `./stage0/TestStack.ps1` to test the compiler stack, including 50,000
 saved frames and allocation checks at `-O0` and `-O2`.
+
+Run `./stage0/TestTypeSupport.ps1` for the runtime operations used by
+type inference and traversal. It covers shared inference flags, unique
+keys, slice searches, iterator pairs, checked arithmetic, copy-on-write
+and UTF-8 paths. `TestTypeValues.ps1` runs the compiler's full name, head,
+wide constant and level modules on Windows ARM64.
 
 Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
 the upstream agenda and ordered map with a Windows pool adapter.

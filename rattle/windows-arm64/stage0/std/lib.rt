@@ -102,7 +102,7 @@ impl<T> Vec<T> {
 }
 
 impl<T: core::Copy> Vec<T> {
-    pub fn extend_from_slice(&mut self, source: &[T]) {
+    pub fn extend_from_copies(&mut self, source: &[T]) {
         if source.is_empty() { return; }
         let end = self.len + source.len();
         self.reserve_total(end);

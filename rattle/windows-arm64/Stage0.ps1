@@ -22,11 +22,14 @@ param(
     [string]$Directory,
     [string]$Checker,
     [ValidateRange(1,100000)][int]$Fuel = 4096,
+    [ValidateRange(1,100000000)][int]$ArenaNodes,
     [ValidateRange(1,64)][int]$MemoryGiB = 2
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
+$arenaFlags = @()
+if ($ArenaNodes) { $arenaFlags = @('--arena-nodes', $ArenaNodes) }
 if ($StreamOnly -and !$Runtime) { throw '-StreamOnly requires -Runtime.' }
 if ($Collections -and (!$Runtime -or $StreamOnly)) { throw '-Collections requires the full -Runtime profile.' }
 if ($Staged -and $Backend -ne 'LLVM') { throw '-Staged requires -Backend LLVM.' }
@@ -153,7 +156,9 @@ $core = if ($Backend -eq 'LLVM') {
         $coreFiles += "$PSScriptRoot/stage0/slice_get.rt","$PSScriptRoot/stage0/compiler_integers.rt"
         if ($Runtime) {
             $coreFiles += "$PSScriptRoot/stage0/compiler_sync.rt","$PSScriptRoot/stage0/compiler_traits.rt"
-            if ($Collections) { $coreFiles += "$PSScriptRoot/stage0/compiler_collections.rt" }
+            if ($Collections) {
+                $coreFiles += "$PSScriptRoot/stage0/compiler_collections.rt","$PSScriptRoot/stage0/compiler_text.rt"
+            }
         }
     }
     ConvertTo-Source $coreFiles
@@ -177,7 +182,7 @@ result = $compilerName $platform $core ($std) ($libraries) ($files)
 $file = "$dir/src/Lib.antt"
 [IO.File]::WriteAllText($file, $module.ReplaceLineEndings("`n")+"`n")
 $log = "$dir/antt.log"
-$answer = & $Checker nf -j 1 --no-cache --whole --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
+$answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
 if ($LASTEXITCODE) { throw "Stage 0 AnTT evaluation failed. See $log. $([IO.File]::ReadAllText($log))" }
 if ("$answer" -cnotmatch '^\("ok", (.+), "([a-z0-9_-]+)", (.+)\)$') {
     throw "Reference front end rejected the source: $answer"

@@ -91,6 +91,23 @@ impl<T> Arc<T> {
     }
 }
 
+impl<T: Clone + core::Drop> Arc<T> {
+    pub fn make_mut(this: &mut Self) -> &mut T {
+        if Self::strong_count(this) != 1 {
+            *this = Self::new(this.as_ref().clone());
+        }
+        // No weak references exist. Exclusive access to the sole owner
+        // prevents another handle being created while the borrow lives.
+        unsafe { &mut (*this.inner).value }
+    }
+}
+
+impl<T: PartialEq> PartialEq for Arc<T> {
+    fn eq(&self, other: &Self) -> bool { *self.as_ref() == *other.as_ref() }
+}
+
+impl<T: Eq> Eq for Arc<T> {}
+
 impl<T> core::Deref for Arc<T> {
     type Target = T;
     fn deref(&self) -> &T { self.as_ref() }

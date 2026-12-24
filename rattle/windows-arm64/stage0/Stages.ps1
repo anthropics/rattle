@@ -101,7 +101,7 @@ result = checkpoint ($Expression)
 "@
         [IO.File]::WriteAllText($file, $inputText.ReplaceLineEndings("`n")+"`n")
         $log = "$dir/$LogName.log"
-        $answer = & $Checker nf -j 1 --no-cache --whole --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
+        $answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
         if ($LASTEXITCODE) { throw "Stage $label failed. See $log." }
         $begin = '("ok", "", some '
         if ($answer.StartsWith('("invalid", ')) {

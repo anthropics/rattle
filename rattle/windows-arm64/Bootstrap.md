@@ -365,6 +365,39 @@ The [parallel test](stage0/TestParallel.ps1) runs all four files in
 4,096 keys over four shards, replacement and rehashing, removal of
 duplicate search results, hash ordering and the last shared owner.
 
+## Compiler type system
+
+```powershell
+$cache = './rattle/windows-arm64/build/compiler-cache'
+./rattle/windows-arm64/stage0/TestTypeSupport.ps1 -StageCache $cache
+./rattle/windows-arm64/stage0/TestTypeValues.ps1 -StageCache $cache
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe types -StageCache $cache
+```
+
+The native runtime test checks the operations the compiler uses to track
+inference and walk types. The Windows `Cell` stores a copyable value
+inside the runtime's `UnsafeCell`. It has no `Sync` implementation.
+The `BTreeSet` subset uses a sorted vector. Lookup uses binary search
+and insertion can move all later keys. Iterator pairs stop when either
+side runs out of elements. Other checks cover copy-on-write updates,
+signed 128-bit overflow, narrowing conversions, hash map reuse and UTF-8
+string splitting at character boundaries.
+
+The second test compiles the original `full_name.rt`, `head.rt`,
+`head/wide.rt` and `level.rt` modules with the upstream base and encoding
+crates. It checks every signed and unsigned byte tag, a wide constant
+with bit 127 set, a counted Unicode path and all eight packed level
+positions. Both tests run with heap accounting at `-O0` and `-O2`.
+
+The last command is an opt-in MIR probe for all 121 files of
+[compiler/types](../compiler/types/src/lib.rt). It uses the same cached
+encoding and pool dependencies as the object build, then adds parallel,
+memo, walk and types. It runs with an 8 GiB evaluation limit and 220
+definitions per translation batch. The larger term table requested with
+`-ArenaNodes 14000000` lets AnTT print the 3,329 resolved items.
+Read the probe status in `probes.json`. A `Rejected` result identifies a
+compiler feature that still needs work.
+
 ## Compiler argument parsing
 
 ```powershell
@@ -375,7 +408,8 @@ duplicate search results, hash ordering and the last shared owner.
 and checks from [arguments.rt](../compiler/cli/src/arguments.rt). It also
 imports the upstream tests enum and stack limit. The unused method that
 constructs an x86 runtime configuration is omitted. The Windows adapter
-uses UTF-8 byte comparisons for ASCII separators and identifiers. The
+uses the runtime's string and character patterns for separators and
+checks the parser's ASCII identifiers directly in the UTF-8 bytes. The
 parser test runs the compiler's `finish` on errors. It covers conflicting
 flags, output collisions, Unicode values, editions, feature ownership,
 environment variables, thread counts and the boundary of a 64-bit seed.
@@ -541,6 +575,23 @@ survives its original owner, verifies reference counts and compares MIR,
 instruction selection and LLVM byte for byte between the two build modes.
 The [full encoding test](#compiler-encoding) also checks the shared decoder
 with the actual upstream module.
+
+### Inspect a rejected batch
+
+If a batched translation fails after resolving names, the last
+`PendingN.antt` still holds the unprocessed items. Point the inspector
+at that file. Use the same batch size as the failed step or a smaller
+range with `-Skip` and `-Count`.
+
+```powershell
+./rattle/windows-arm64/stage0/InspectPending.ps1 ./output/src/Pending10.antt -Count 220
+```
+
+The inspector reruns each definition in the selected range against the
+same resolved items and prints its ID, name, parent and failure. It loads
+only the item table, leaving previously compiled MIR on disk. It works
+in a separate folder and leaves the original checkpoint and cache intact.
+It cannot diagnose a failure before name resolution.
 
 ## Next milestones
 

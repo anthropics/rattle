@@ -63,6 +63,10 @@ pub mod boxed {
 
     pub struct Box<T> { data: *mut T }
 
+    // Only the owner can mutate or release the allocation.
+    unsafe impl<T: core::Send> core::Send for Box<T> {}
+    unsafe impl<T: core::Sync> core::Sync for Box<T> {}
+
     impl<T> Box<T> {
         pub fn as_ref(&self) -> &T { unsafe { &*self.data } }
         pub fn as_mut(&mut self) -> &mut T { unsafe { &mut *self.data } }
@@ -183,6 +187,10 @@ pub mod string {
     impl String {
         pub fn new() -> String { String { bytes: Vec::new() } }
 
+        pub fn with_capacity(size: usize) -> String { String { bytes: Vec::with_capacity(size) } }
+        pub fn is_empty(&self) -> bool { self.bytes.is_empty() }
+        pub fn len(&self) -> usize { self.bytes.len() }
+
         // The caller must validate the entire initialized prefix.
         pub(crate) unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String { String { bytes } }
 
@@ -192,7 +200,7 @@ pub mod string {
             s
         }
 
-        pub fn push_str(&mut self, text: &str) { self.bytes.extend_from_slice(text.as_bytes()); }
+        pub fn push_str(&mut self, text: &str) { self.bytes.extend_from_copies(text.as_bytes()); }
 
         pub fn as_bytes(&self) -> &[u8] { self.bytes.as_slice() }
 
@@ -292,8 +300,11 @@ impl<T> Vec<T> {
     }
 }
 
-impl<T: Copy> Vec<T> {
-    pub fn extend_from_copies(&mut self, items: &[T]) { self.extend_from_slice(items); }
+impl<T: Clone> Vec<T> {
+    pub fn extend_from_slice(&mut self, source: &[T]) {
+        self.reserve_total(self.len + source.len());
+        for value in source { self.push(value.clone()); }
+    }
 }
 
 impl<T: vec::Element> Vec<T> {
@@ -349,9 +360,9 @@ pub trait ToVec<T> {
     fn to_vec(self) -> Vec<T>;
 }
 
-impl<T: Copy> ToVec<T> for core::RefSlice<'_, T> {
+impl<T: Clone> ToVec<T> for core::RefSlice<'_, T> {
     fn to_vec(self) -> Vec<T> {
-        let mut result = Vec::new();
+        let mut result = Vec::with_capacity(self.len());
         result.extend_from_slice(self);
         result
     }
@@ -362,7 +373,7 @@ pub mod prelude {
     pub use core::{Drop, Fn, FnMut, FnOnce, Send, Sync};
     pub fn drop<T: Drop>(_value: T) {}
     pub use core::cmp::{Ord, PartialOrd};
-    pub use core::convert::TryFrom;
+    pub use core::convert::{From, TryFrom};
     pub use core::hash::Hash;
     pub use core::iter::{FromIterator, IntoIterator, Iterator};
     pub use crate::boxed::Box;

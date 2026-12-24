@@ -14,5 +14,6 @@ unsafe impl<T: core::Copy> vec::Element for T {
 }
 
 impl<T: core::Copy> Vec<T> {
+    pub fn extend_from_slice(&mut self, source: &[T]) { self.extend_from_copies(source); }
     pub fn truncate(&mut self, len: usize) { self.len = self.len.min(len); }
 }

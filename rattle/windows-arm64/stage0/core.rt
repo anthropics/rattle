@@ -353,7 +353,11 @@ pub trait Default {
     fn default() -> Self;
 }
 
-impl PartialEq for RefSlice<'_, u8> {
+impl PartialEq for u8 {
+    fn eq(&self, other: &Self) -> bool { *self == *other }
+}
+
+impl<T: PartialEq> PartialEq for RefSlice<'_, T> {
     fn eq(&self, other: &Self) -> bool {
         if self.len != other.len { return false; }
         let mut i: usize = 0;

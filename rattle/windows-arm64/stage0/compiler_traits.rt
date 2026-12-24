@@ -136,6 +136,33 @@ pub mod iter {
             value
         }
 
+        final fn nth(&mut self, mut count: usize) -> Option<Self::Item>
+        where
+            Self::Item: Drop,
+        {
+            while count != 0 {
+                self.next()?;
+                count -= 1;
+            }
+            self.next()
+        }
+
+        final fn skip(self, count: usize) -> Skip<Self> {
+            Skip { iter: self, count }
+        }
+
+        final fn max(mut self) -> Option<Self::Item>
+        where
+            Self: Drop,
+            Self::Item: crate::cmp::Ord + Drop,
+        {
+            let mut largest = self.next()?;
+            while let Some(it) = self.next() {
+                if it >= largest { largest = it; }
+            }
+            Some(largest)
+        }
+
         final fn take(self, remaining: usize) -> Take<Self> {
             Take { iter: self, remaining }
         }
@@ -146,6 +173,20 @@ pub mod iter {
 
         final fn map<B, F: FnMut(Self::Item) -> B>(self, function: F) -> Map<Self, F> {
             Map { iter: self, function }
+        }
+
+        final fn zip<J: IntoIterator>(self, other: J) -> Zip<Self, J::IntoIter> {
+            Zip { left: self, right: other.into_iter() }
+        }
+
+        final fn find<P: FnMut(&Self::Item) -> bool + Drop>(&mut self, mut test: P) -> Option<Self::Item>
+        where
+            Self::Item: Drop,
+        {
+            while let Some(item) = self.next() {
+                if test(&item) { return Some(item); }
+            }
+            None
         }
 
         final fn any<P: FnMut(Self::Item) -> bool + Drop>(&mut self, mut predicate: P) -> bool {
@@ -203,6 +244,17 @@ pub mod iter {
     }
 
     #[derive(Drop)]
+    pub struct Zip<I, J> { left: I, right: J }
+
+    impl<A: Drop, B, I: Iterator<Item = A>, J: Iterator<Item = B>> Iterator for Zip<I, J> {
+        type Item = (A, B);
+        fn next(&mut self) -> Option<Self::Item> {
+            let left = self.left.next()?;
+            Some((left, self.right.next()?))
+        }
+    }
+
+    #[derive(Drop)]
     pub struct Map<I, F> { iter: I, function: F }
 
     impl<A, B, I: Iterator<Item = A>, F: FnMut(A) -> B> Iterator for Map<I, F> {
@@ -223,6 +275,18 @@ pub mod iter {
             let at = self.next;
             self.next += 1;
             Some((at, item))
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct Skip<I> { iter: I, count: usize }
+
+    impl<T: Drop, I: Iterator<Item = T>> Iterator for Skip<I> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            let count = self.count;
+            self.count = 0;
+            self.iter.nth(count)
         }
     }
 
@@ -373,6 +437,11 @@ pub mod num {
 
 pub mod convert {
     pub fn identity<T>(value: T) -> T { value }
+
+    #[lang = "from"]
+    pub trait From<T> {
+        fn from(value: T) -> Self;
+    }
 
     #[lang = "try_from"]
     pub trait TryFrom<T> {

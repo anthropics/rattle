@@ -53,7 +53,7 @@ function Invoke-Probe {
           $Entry, [switch]$Original, [string[]]$Module, [switch]$Native, [string[]]$ArgumentList)
     if ($Name -notlike $Probe) { return }
     # Resolve the larger graphs one crate at a time.
-    $useStages = $Staged -or $Name -in 'base','encoding','walk','mir','parallel','object'
+    $useStages = $Staged -or $Name -in 'base','encoding','walk','mir','parallel','object','types'
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
     $libs = @()
@@ -76,7 +76,18 @@ function Invoke-Probe {
         Set-Content -LiteralPath "$app/main.rt" -Value $Main
         foreach ($path in $Module) { Copy-Item -LiteralPath "$rattle/$path" -Destination $app -Recurse }
         if ($Library) {
-            foreach ($crate in Get-BootstrapGraph $Library) {
+            $ordered = @(Get-BootstrapGraph $Library)
+            if ($Name -eq 'types') {
+                # Keep the encoding and pool prefix identical to the object
+                # build. Every library still sees only its declared imports.
+                $first = [ordered]@{}
+                foreach ($entryName in 'compiler/encoding','compiler/pool/parallel') {
+                    foreach ($dep in Get-BootstrapGraph $entryName) { $first[$dep.Label] = $dep }
+                }
+                foreach ($dep in $ordered) { $first[$dep.Label] = $dep }
+                $ordered = @($first.Values)
+            }
+            foreach ($crate in $ordered) {
                 # Stage0 supplies its own core and std, including std's dependencies.
                 if ($crate.Label -like 'library/*' -and $crate.Label -ne $Library) { continue }
                 $dir = "$base/$($crate.Name)"
@@ -108,6 +119,12 @@ function Invoke-Probe {
     if ($Name -in 'stack','encoding','walk','pool_single','parallel','object') {
         $options.Collections = $true
         $options.MemoryGiB = 6
+    }
+    if ($Name -eq 'types') {
+        $options.Collections = $true
+        $options.MemoryGiB = 8
+        $options.ArenaNodes = 14000000
+        $options.BatchSize = @{ types=220 }
     }
     if ($Name -eq 'mir') {
         $edges.app = @('std','encoding','mir')
@@ -174,6 +191,10 @@ fn main() -> u8 {
     Invoke-Probe walk -Library compiler/base/walk -Main $walkTest -Native
     $encodingTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/encoding.rt" -Raw
     Invoke-Probe encoding -Library compiler/encoding -Main $encodingTest -Native
+    # Opt in to the 121-file inference graph separately from the smoke checks.
+    if ($Probe -ceq 'types') {
+        Invoke-Probe types -Library compiler/types -Main 'fn main() -> u8 { if types::IntTy::I32.is_signed() { 42 } else { 0 } }'
+    }
     $mirTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/mir.rt" -Raw
     Invoke-Probe mir -Library compiler/mir -Main $mirTest -Native
     Invoke-Probe base_item -Library compiler/limits -Module @(

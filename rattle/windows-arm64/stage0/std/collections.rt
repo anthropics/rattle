@@ -10,6 +10,23 @@ impl<T> Default for Vec<T> {
 }
 
 impl<T> Vec<T> {
+    pub fn extend<I: iter::IntoIterator<Item = T>>(&mut self, items: I)
+    where
+        I::IntoIter: Drop,
+    {
+        for item in items { self.push(item); }
+    }
+
+    pub fn insert(&mut self, at: usize, value: T) {
+        if at > self.len { core::abort(); }
+        let mut i = self.len;
+        self.push(value);
+        while i > at {
+            self.exchange(i, i - 1);
+            i -= 1;
+        }
+    }
+
     pub fn reserve(&mut self, additional: usize) {
         self.reserve_total(self.len + additional);
     }
@@ -148,6 +165,10 @@ impl<T: Ord> Ord for Vec<T> {
 }
 
 impl<T: Ord> Vec<T> {
+    pub fn binary_search(&self, value: &T) -> Result<usize, usize> {
+        self.as_slice().binary_search(value)
+    }
+
     fn sift_down(&mut self, mut root: usize, end: usize) {
         while root < end / 2 {
             let mut child = root * 2 + 1;
@@ -242,6 +263,36 @@ impl<T: vec::Element> Drop for VecIter<T> {
     }
 }
 
+// Compiler type walks need ordered-set insertion. This bootstrap profile
+// keeps the keys sorted in a vector and uses binary search for membership.
+#[derive(Drop)]
+pub struct BTreeSet<T> { keys: Vec<T> }
+
+impl<T: Ord + Drop> BTreeSet<T> {
+    pub fn new() -> Self { BTreeSet { keys: Vec::new() } }
+
+    fn lower_bound(&self, key: &T) -> usize {
+        self.keys.as_slice().partition_point(|it| *it < *key)
+    }
+
+    pub fn contains(&self, key: &T) -> bool {
+        let i = self.lower_bound(key);
+        i < self.keys.len() && self.keys[i] == *key
+    }
+
+    pub fn insert(&mut self, key: T) -> bool {
+        let at = self.lower_bound(&key);
+        let mut end = self.keys.len();
+        if at < end && self.keys[at] == key { return false; }
+        self.keys.push(key);
+        while end > at {
+            self.keys.exchange(end - 1, end);
+            end -= 1;
+        }
+        true
+    }
+}
+
 // Open addressing with one-based indices into an owned, dense entry list.
 // Keys never leave a table, so zero always ends a search.
 use core::hash::{Hash, Hasher};
@@ -308,6 +359,15 @@ impl<K: Hash, V> HashMap<K, V> {
     }
 
     pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+
+    pub fn clear(&mut self)
+    where
+        K: Drop,
+        V: Drop,
+    {
+        self.entries.clear();
+        self.slots.as_mut_slice().fill(0);
+    }
 
     fn locate(&self, key: &K) -> usize {
         let size = self.slots.len();

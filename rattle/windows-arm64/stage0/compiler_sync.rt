@@ -18,6 +18,29 @@ pub mod sync {
     #[derive(Drop)]
     struct UnsafeCell<T>(T);
 
+    // Only copies cross the shared reference. Unlike SetOnce and Mutex,
+    // a Cell has no Sync implementation and stays on the owning thread.
+    #[derive(Drop)]
+    pub struct Cell<T> { slot: UnsafeCell<T> }
+
+    impl<T: crate::Copy> Cell<T> {
+        pub const fn new(value: T) -> Self { Cell { slot: UnsafeCell(value) } }
+
+        pub fn get(&self) -> T {
+            unsafe { *(&raw const self.slot.0) }
+        }
+
+        pub fn set(&self, value: T) {
+            unsafe { store(&raw const self.slot.0 as *mut T, value); }
+        }
+
+        pub fn replace(&self, value: T) -> T {
+            let previous = self.get();
+            self.set(value);
+            previous
+        }
+    }
+
     const EMPTY: u32 = 0;
     const FILLING: u32 = 1;
     const FULL: u32 = 2;

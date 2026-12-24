@@ -30,64 +30,11 @@ impl Number for usize {
     fn from_decimal(value: u64) -> Result<usize, ()> { Ok(value as usize) }
 }
 
-pub trait CliText<'a> {
-    fn starts_with(self, prefix: &str) -> bool;
-    fn ends_with(self, suffix: &str) -> bool;
-    fn split_once(self, separator: &str) -> Option<(&'a str, &'a str)>;
-    fn rsplit_once(self, separator: &str) -> Option<(&'a str, &'a str)>;
-    fn split(self, separator: &str) -> Vec<&'a str>;
-    fn contains(self, separator: &str) -> bool;
+pub trait CliText {
     fn parse<T: Number>(self) -> Result<T, ()>;
 }
 
-fn separate<'a>(word: &'a str, separator: &str, last: bool) -> Option<(&'a str, &'a str)> {
-    let n = word.len().checked_sub(separator.len())?;
-    if separator.is_empty() { return None; }
-    for i in 0..(n + 1) {
-        let at = if last { n - i } else { i };
-        let (before, tail) = word.as_bytes().split_at(at);
-        if let Some(after) = tail.strip_prefix(separator.as_bytes()) {
-            // A complete, nonempty UTF-8 string can only start and end on
-            // character boundaries in another valid UTF-8 string.
-            return Some(unsafe {
-                (core::RefStr::from_utf8_unchecked(before), core::RefStr::from_utf8_unchecked(after))
-            });
-        }
-    }
-    None
-}
-
-impl<'a> CliText<'a> for &'a str {
-    fn starts_with(self, prefix: &str) -> bool {
-        self.as_bytes().starts_with(prefix.as_bytes())
-    }
-
-    fn ends_with(self, suffix: &str) -> bool {
-        let Some(n) = self.len().checked_sub(suffix.len()) else { return false; };
-        self.as_bytes().split_at(n).1 == suffix.as_bytes()
-    }
-
-    fn split_once(self, separator: &str) -> Option<(&'a str, &'a str)> {
-        separate(self, separator, false)
-    }
-
-    fn rsplit_once(self, separator: &str) -> Option<(&'a str, &'a str)> {
-        separate(self, separator, true)
-    }
-
-    fn split(self, separator: &str) -> Vec<&'a str> {
-        let mut rest = self;
-        let mut parts = Vec::new();
-        while let Some((head, tail)) = rest.split_once(separator) {
-            parts.push(head);
-            rest = tail;
-        }
-        parts.push(rest);
-        parts
-    }
-
-    fn contains(self, separator: &str) -> bool { self.split_once(separator).is_some() }
-
+impl CliText for &str {
     fn parse<T: Number>(self) -> Result<T, ()> {
         let mut n = 0u64;
         let bytes = self.as_bytes();

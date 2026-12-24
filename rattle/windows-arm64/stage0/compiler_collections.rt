@@ -29,13 +29,44 @@ pub mod mem {
 // A shared slice can travel with a job when its elements can be shared.
 unsafe impl<T: Sync> Send for RefSlice<'_, T> {}
 
+impl u8 {
+    pub fn checked_sub(self, other: u8) -> Option<u8> {
+        if self < other { None } else { Some(self - other) }
+    }
+    pub fn wrapping_add(self, other: u8) -> u8 { wrap_add(self, other) }
+    pub fn max(self, other: u8) -> u8 { if self > other { self } else { other } }
+}
+
 impl u32 {
+    pub const BITS: u32 = 32;
+    pub fn checked_add(self, right: u32) -> Option<u32> {
+        if right > u32::MAX - self { None } else { Some(self + right) }
+    }
+
+    pub fn saturating_add(self, right: u32) -> u32 {
+        self.checked_add(right).unwrap_or(u32::MAX)
+    }
+
     pub fn checked_sub(self, right: u32) -> Option<u32> {
         if self < right { None } else { Some(self - right) }
     }
 }
 
 impl u64 {
+    pub fn trailing_zeros(self) -> u32 { trailing_zeros(self) as u32 }
+
+    pub fn saturating_mul(self, other: u64) -> u64 {
+        self.checked_mul(other).unwrap_or(u64::MAX)
+    }
+
+    pub fn checked_shl(self, shift: u32) -> Option<u64> {
+        if shift >= 64 { None } else { Some(self << shift) }
+    }
+
+    pub fn checked_shr(self, shift: u32) -> Option<u64> {
+        if shift >= 64 { None } else { Some(self >> shift) }
+    }
+
     pub fn checked_add(self, right: u64) -> Option<u64> {
         if right > u64::MAX - self { None } else { Some(self + right) }
     }
@@ -47,7 +78,45 @@ impl u64 {
 
 impl Default for bool { fn default() -> bool { false } }
 
+impl bool {
+    pub fn then<T, F: FnOnce() -> T + Drop>(self, f: F) -> Option<T> {
+        if self { Some(f()) } else { None }
+    }
+}
+
+impl<T: PartialEq> PartialEq for &T {
+    fn eq(&self, other: &Self) -> bool { **self == **other }
+}
+impl<T: Eq> Eq for &T {}
+impl<T: Eq> Eq for RefSlice<'_, T> {}
+
+impl<A: Clone, B: Clone> Clone for (A, B) {
+    fn clone(&self) -> Self { (self.0.clone(), self.1.clone()) }
+}
+
+macro_rules! unsigned_range {
+    ($ty:ty) => {
+        impl Drop for Range<$ty> { fn drop(&mut self) {} }
+
+        impl iter::Iterator for Range<$ty> {
+            type Item = $ty;
+            fn next(&mut self) -> Option<$ty> {
+                if self.start >= self.end { return None; }
+                let at = self.start;
+                self.start += 1;
+                Some(at)
+            }
+        }
+    };
+}
+
+unsigned_range!(u8);
+unsigned_range!(u32);
+unsigned_range!(u64);
+
 impl<T, E> Result<T, E> {
+    pub fn is_ok(&self) -> bool { !self.is_err() }
+
     pub fn is_err(&self) -> bool {
         match self { Err(_) => true, Ok(_) => false }
     }
@@ -57,22 +126,32 @@ impl<T, E> Result<T, E> {
     }
 }
 
-impl Drop for Range<u32> {
-    fn drop(&mut self) {}
+impl<T: Clone> Option<&T> {
+    pub fn cloned(self) -> Option<T> {
+        match self { Some(it) => Some(it.clone()), None => None }
+    }
 }
 
-impl iter::Iterator for Range<u32> {
-    type Item = u32;
-    fn next(&mut self) -> Option<u32> {
-        if self.start >= self.end { return None; }
-        let at = self.start;
-        self.start += 1;
-        Some(at)
+impl<T: Drop> Option<T> {
+    pub fn or(self, other: Option<T>) -> Option<T> {
+        match self { Some(it) => Some(it), None => other }
+    }
+
+    pub fn is_some_and<F: FnOnce(T) -> bool + Drop>(self, check: F) -> bool {
+        match self { Some(it) => check(it), None => false }
+    }
+
+    pub fn is_none_or<F: FnOnce(T) -> bool + Drop>(self, check: F) -> bool {
+        match self { Some(it) => check(it), None => true }
     }
 }
 
 impl<T> Option<T> {
     pub fn is_none(&self) -> bool { !self.is_some() }
+
+    pub fn map<U, F: FnOnce(T) -> U + Drop>(self, f: F) -> Option<U> {
+        match self { Some(it) => Some(f(it)), None => None }
+    }
 
     pub fn unwrap(self) -> T {
         match self { Some(value) => value, None => abort() }
@@ -95,6 +174,33 @@ impl<T: Drop, E: Drop> Result<T, E> {
     }
 }
 
+impl convert::From<u8> for u32 { fn from(value: u8) -> u32 { value as u32 } }
+impl convert::From<bool> for u32 { fn from(value: bool) -> u32 { if value { 1 } else { 0 } } }
+impl convert::From<bool> for usize { fn from(value: bool) -> usize { if value { 1 } else { 0 } } }
+impl convert::From<u8> for u64 { fn from(value: u8) -> u64 { value as u64 } }
+impl convert::From<u32> for u64 { fn from(value: u32) -> u64 { value as u64 } }
+
+impl convert::TryFrom<u32> for u8 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u32) -> Result<u8, Self::Error> {
+        if value > u8::MAX as u32 { Err(num::TryFromIntError) } else { Ok(value as u8) }
+    }
+}
+
+impl convert::TryFrom<u64> for u32 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u64) -> Result<u32, Self::Error> {
+        if value > u32::MAX as u64 { Err(num::TryFromIntError) } else { Ok(value as u32) }
+    }
+}
+
+impl convert::TryFrom<i128> for u64 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: i128) -> Result<u64, Self::Error> {
+        if value < 0 || value > u64::MAX as i128 { Err(num::TryFromIntError) } else { Ok(value as u64) }
+    }
+}
+
 impl convert::TryFrom<u64> for i64 {
     type Error = num::TryFromIntError;
     fn try_from(value: u64) -> Result<i64, Self::Error> {
@@ -103,13 +209,41 @@ impl convert::TryFrom<u64> for i64 {
 }
 
 impl<'a, T> RefSlice<'a, T> {
+    pub fn last(self) -> Option<&'a T> {
+        self.get(self.len().checked_sub(1)?)
+    }
+
     pub fn split_last(self) -> Option<(&'a T, &'a [T])> {
         let (front, last) = self.split_at(self.len().checked_sub(1)?);
         Some((&last[0], front))
     }
 }
 
+impl<T: cmp::Ord> RefSlice<'_, T> {
+    pub fn binary_search(self, value: &T) -> Result<usize, usize> {
+        let i = self.partition_point(|it| *it < *value);
+        if i < self.len() && self[i] == *value { Ok(i) } else { Err(i) }
+    }
+}
+
+impl<'a, T: Copy> SliceIter<'a, T> {
+    pub fn copied(self) -> Copied<'a, T> { Copied { iter: self } }
+}
+
+#[derive(Drop)]
+pub struct Copied<'a, T> { iter: SliceIter<'a, T> }
+
+impl<'a, T: Copy> iter::Iterator for Copied<'a, T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { self.iter.next().copied() }
+}
+
 impl<T: PartialEq> RefSlice<'_, T> {
+    pub fn ends_with(self, suffix: &[T]) -> bool {
+        let Some(n) = self.len().checked_sub(suffix.len()) else { return false; };
+        self.split_at(n).1 == suffix
+    }
+
     pub fn contains(self, value: &T) -> bool {
         for item in self {
             if *item == *value { return true; }
@@ -120,4 +254,45 @@ impl<T: PartialEq> RefSlice<'_, T> {
 
 impl RefSlice<'_, u8> {
     pub fn starts_with(self, prefix: &[u8]) -> bool { self.strip_prefix(prefix).is_some() }
+}
+
+impl hash::Hash for u8 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) { state.write(&[*self]); }
+}
+
+impl hash::Hash for bool {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) { state.write(&[*self as u8]); }
+}
+
+impl<A: hash::Hash, B: hash::Hash> hash::Hash for (A, B) {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+        self.1.hash(state);
+    }
+}
+
+impl<T> RefSlice<'_, T> {
+    pub fn partition_point<F: FnMut(&T) -> bool + Drop>(self, mut before: F) -> usize {
+        let mut start = 0usize;
+        let mut end = self.len();
+        while start < end {
+            let mid = start + (end - start) / 2;
+            if before(&self[mid]) { start = mid + 1; } else { end = mid; }
+        }
+        start
+    }
+}
+
+#[derive(Drop)]
+pub struct OptionIter<T> { next: Option<T> }
+
+impl<T> iter::IntoIterator for Option<T> {
+    type Item = T;
+    type IntoIter = OptionIter<T>;
+    fn into_iter(self) -> Self::IntoIter { OptionIter { next: self } }
+}
+
+impl<T> iter::Iterator for OptionIter<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { self.next.take() }
 }

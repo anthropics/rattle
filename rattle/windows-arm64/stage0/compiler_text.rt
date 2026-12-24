@@ -1,0 +1,97 @@
+// Match a complete UTF-8 string or scalar. Return byte offsets so that
+// the result only borrows from the input, never from a temporary pattern.
+pub trait TextPattern {
+    fn locate(self, text: &str, last: bool) -> Option<(usize, usize)>;
+}
+
+fn locate_bytes(text: &str, separator: &[u8], last: bool) -> Option<(usize, usize)> {
+    let n = text.len().checked_sub(separator.len())?;
+    for i in 0..(n + 1) {
+        let start = if last { n - i } else { i };
+        if text.as_bytes().split_at(start).1.starts_with(separator) {
+            return Some((start, start + separator.len()));
+        }
+    }
+    None
+}
+
+impl TextPattern for RefStr<'_> {
+    fn locate(self, text: &str, last: bool) -> Option<(usize, usize)> {
+        locate_bytes(text, self.as_bytes(), last)
+    }
+}
+
+fn continuation(n: u32) -> u8 { (0x80 | (n & 63)) as u8 }
+
+impl TextPattern for char {
+    fn locate(self, text: &str, last: bool) -> Option<(usize, usize)> {
+        let n = self as u32;
+        if n < 128 {
+            locate_bytes(text, &[n as u8], last)
+        } else if n < 2048 {
+            locate_bytes(text, &[(0xc0 | (n >> 6)) as u8, continuation(n)], last)
+        } else if n < 65536 {
+            locate_bytes(text, &[(0xe0 | (n >> 12)) as u8, continuation(n >> 6), continuation(n)], last)
+        } else {
+            locate_bytes(text, &[(0xf0 | (n >> 18)) as u8, continuation(n >> 12),
+                continuation(n >> 6), continuation(n)], last)
+        }
+    }
+}
+
+impl<'a> RefStr<'a> {
+    pub fn starts_with(self, prefix: &str) -> bool { self.as_bytes().starts_with(prefix.as_bytes()) }
+
+    pub fn ends_with(self, suffix: &str) -> bool {
+        let Some(n) = self.len().checked_sub(suffix.len()) else { return false; };
+        self.as_bytes().split_at(n).1 == suffix.as_bytes()
+    }
+
+    pub fn strip_prefix(self, prefix: &str) -> Option<&'a str> {
+        if self.starts_with(prefix) { Some(&self[prefix.len()..]) } else { None }
+    }
+
+    pub fn split_once<P: TextPattern>(self, pattern: P) -> Option<(&'a str, &'a str)> {
+        let (start, end) = pattern.locate(self, false)?;
+        Some((&self[..start], &self[end..]))
+    }
+
+    pub fn rsplit_once<P: TextPattern>(self, pattern: P) -> Option<(&'a str, &'a str)> {
+        let (start, end) = pattern.locate(self, true)?;
+        Some((&self[..start], &self[end..]))
+    }
+
+    pub fn contains<P: TextPattern>(self, pattern: P) -> bool {
+        pattern.locate(self, false).is_some()
+    }
+
+    pub fn split<'b>(self, separator: &'b str) -> TextSplit<'a, 'b> {
+        TextSplit { rest: Some(self), separator, first: true }
+    }
+}
+
+#[derive(Drop)]
+pub struct TextSplit<'a, 'b> { rest: Option<&'a str>, separator: &'b str, first: bool }
+
+impl<'a, 'b> iter::Iterator for TextSplit<'a, 'b> {
+    type Item = &'a str;
+    fn next(&mut self) -> Option<&'a str> {
+        let rest = self.rest.take()?;
+        if self.separator.is_empty() {
+            if self.first {
+                self.first = false;
+                self.rest = Some(rest);
+                return Some("");
+            }
+            if rest.is_empty() { return Some(rest); }
+            let mut end = 1usize;
+            while !rest.is_char_boundary(end) { end += 1; }
+            self.rest = Some(&rest[end..]);
+            return Some(&rest[..end]);
+        }
+        match rest.split_once(self.separator) {
+            Some((head, tail)) => { self.rest = Some(tail); Some(head) }
+            None => Some(rest),
+        }
+    }
+}
