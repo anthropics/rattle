@@ -101,7 +101,7 @@ impl<T> Vec<T> {
 
     pub fn first_mut(&mut self) -> Option<&mut T> { self.get_mut(0) }
 
-    pub fn iter_mut(&mut self) -> VecIterMut<'_, T> { self.into_iter() }
+    pub fn iter_mut(&mut self) -> core::SliceIterMut<'_, T> { self.into_iter() }
 
     // Merge original indices, keeping the left element on ties. The
     // comparator sees the original values until the permutation is ready.
@@ -279,26 +279,10 @@ impl<'a, T> iter::IntoIterator for &'a Vec<T> {
     fn into_iter(self) -> Self::IntoIter { self.as_slice().iter() }
 }
 
-// Each next() splits off a disjoint element. Only the unvisited suffix
-// stays borrowed by the iterator.
-#[derive(Drop)]
-pub struct VecIterMut<'a, T> { rest: Option<&'a mut [T]> }
-
 impl<'a, T> iter::IntoIterator for &'a mut Vec<T> {
     type Item = &'a mut T;
-    type IntoIter = VecIterMut<'a, T>;
-    fn into_iter(self) -> Self::IntoIter { VecIterMut { rest: Some(self.as_mut_slice()) } }
-}
-
-impl<'a, T> iter::Iterator for VecIterMut<'a, T> {
-    type Item = &'a mut T;
-    fn next(&mut self) -> Option<&'a mut T> {
-        let slice = self.rest.take()?;
-        if slice.len() == 0 { return None; }
-        let (head, rest) = slice.split_at_mut(1);
-        self.rest = Some(rest);
-        Some(&mut head[0])
-    }
+    type IntoIter = core::SliceIterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter { self.as_mut_slice().iter_mut() }
 }
 
 // The iterator owns the original buffer. Only front..end remains initialized.

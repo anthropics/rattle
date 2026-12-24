@@ -25,6 +25,13 @@ pub mod cmp {
     pub trait Ord: Eq + PartialOrd {
         fn cmp(&self, other: &Self) -> Ordering;
 
+        final fn min(self, other: Self) -> Self
+        where
+            Self: crate::Drop,
+        {
+            if self <= other { self } else { other }
+        }
+
         final fn max(self, other: Self) -> Self
         where
             Self: crate::Drop,

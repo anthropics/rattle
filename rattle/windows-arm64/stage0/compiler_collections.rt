@@ -17,6 +17,10 @@ pub mod mem {
         }
     }
 
+    pub fn take<T: crate::Default>(target: &mut T) -> T {
+        replace(target, T::default())
+    }
+
     pub fn swap<T>(left: &mut T, right: &mut T) {
         unsafe {
             let a = load(&raw mut *left);
@@ -167,6 +171,14 @@ macro_rules! integer_range {
             }
         }
 
+        impl iter::DoubleEndedIterator for Range<$ty> {
+            fn next_back(&mut self) -> Option<$ty> {
+                if self.start >= self.end { return None; }
+                self.end -= 1;
+                Some(self.end)
+            }
+        }
+
         impl Drop for Range<$ty> { fn drop(&mut self) {} }
 
         impl iter::Iterator for Range<$ty> {
@@ -188,6 +200,30 @@ integer_range!(u128);
 integer_range!(i32);
 
 impl<T: Copy, E: Copy> Copy for Result<T, E> {}
+
+impl<'a, T> MutSlice<'a, T> {
+    pub fn get_mut(self, at: usize) -> Option<&'a mut T> {
+        if at >= self.len { None } else { Some(&mut self[at]) }
+    }
+
+    pub fn iter_mut(self) -> SliceIterMut<'a, T> { SliceIterMut { rest: Some(self) } }
+}
+
+// Each next() splits off a disjoint element. Only the unvisited suffix
+// stays borrowed by the iterator.
+#[derive(Drop)]
+pub struct SliceIterMut<'a, T> { rest: Option<&'a mut [T]> }
+
+impl<'a, T> iter::Iterator for SliceIterMut<'a, T> {
+    type Item = &'a mut T;
+    fn next(&mut self) -> Option<&'a mut T> {
+        let slice = self.rest.take()?;
+        if slice.len() == 0 { return None; }
+        let (head, rest) = slice.split_at_mut(1);
+        self.rest = Some(rest);
+        Some(&mut head[0])
+    }
+}
 
 impl<T, E> Result<T, E> {
     pub fn is_ok(&self) -> bool { !self.is_err() }
@@ -351,6 +387,21 @@ impl<T: PartialEq> RefSlice<'_, T> {
 
 impl RefSlice<'_, u8> {
     pub fn starts_with(self, prefix: &[u8]) -> bool { self.strip_prefix(prefix).is_some() }
+}
+
+impl u32 {
+    pub fn rotate_left(self, amount: u32) -> u32 {
+        let n = amount % 32;
+        if n == 0 { self } else { (self << n) | (self >> (32 - n)) }
+    }
+}
+
+impl<A: hash::Hash, B: hash::Hash, C: hash::Hash> hash::Hash for (A, B, C) {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+        self.1.hash(state);
+        self.2.hash(state);
+    }
 }
 
 impl hash::Hash for u8 {

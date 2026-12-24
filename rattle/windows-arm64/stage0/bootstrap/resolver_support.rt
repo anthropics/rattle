@@ -3,6 +3,18 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::cmp::Ordering;
 
+fn combine(target: &mut [u8], source: &[u8]) {
+    for (left, right) in target.iter_mut().zip(source.iter()) { *left |= *right; }
+}
+
+fn update(target: &mut [u8], index: usize) -> bool {
+    if let Some(value) = target.get_mut(index) {
+        *value = 42;
+        return true;
+    }
+    false
+}
+
 fn numbers() -> u8 {
     if i128::MIN.checked_neg().is_some() || i128::MAX.checked_neg() != Some(-i128::MAX) { return 1; }
     if i128::MIN.checked_sub(1).is_some() || i128::MAX.checked_sub(-1).is_some() { return 2; }
@@ -139,5 +151,19 @@ fn main() -> u8 {
     for index in u128::MAX - 2..u128::MAX { positions.push(index); }
     if positions.as_slice() != &[u128::MAX - 2, u128::MAX - 1] { return 63; }
     if !(u128::MAX..=u128::MAX).eq(Some(u128::MAX)) { return 64; }
+    let mut buffer = vec![1u8, 2, 4];
+    combine(buffer.as_mut_slice(), &[4, 8]);
+    if buffer.as_slice() != &[5, 10, 4] || update(buffer.as_mut_slice(), 3) { return 65; }
+    if !update(buffer.as_mut_slice(), 2) { return 66; }
+    let old = std::mem::take(&mut buffer);
+    if !buffer.is_empty() || old.as_slice() != &[5, 10, 42] { return 67; }
+    if 0x1234abcdu32.rotate_left(48) != 0xabcd1234 || 123u32.rotate_left(32) != 123 { return 68; }
+    let mut projections = HashMap::new();
+    for index in (0..5u32).rev() { projections.insert((index, 0u32, 1u32), index); }
+    if projections.get(&(3, 0, 1)) != Some(&3u32) || projections.len() != 5 { return 69; }
+    let left = (2u32, 9u32, 0u32);
+    if left.min((2, 8, 0)) != (2, 8, 0) { return 70; }
+    let reversed: Vec<u32> = (0..3u32).rev().collect();
+    if reversed.as_slice() != &[2, 1, 0] { return 71; }
     42
 }
