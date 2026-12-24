@@ -94,7 +94,7 @@ from WinStage0 use Stage, Pending
         $inputText = @"
 $Import
 $header
-from WinStage0 use checkpoint, start, extend, resolve_stage, translate_stage, finish_stage, advance
+from WinStage0 use checkpoint, start, with_std, extend, resolve_stage, translate_stage, finish_stage, advance
 
 pub result : String × String × Option $Type
 result = checkpoint ($Expression)
@@ -159,6 +159,13 @@ result = checkpoint ($Expression)
         if ($restored) {
             Write-Host "Restored $label in Layer$i.antt"
         } else {
+            if (!$i -and $Collections) {
+                # Avoid holding both core and std elaboration results live.
+                # Layer0 and its cache key still cover the complete runtime.
+                Save-Stage '' "start $platform $CoreText []" Stage RuntimeCore 'stage-0-core'
+                $prefix = 'pub mod RuntimeCore'
+                $step = "with_std RuntimeCore.saved ($StdText)"
+            }
             if ($i -and $BatchSize.ContainsKey($label)) {
                 $size = [int]$BatchSize[$label]
                 $work = "Pending$i"

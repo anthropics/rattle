@@ -53,7 +53,7 @@ function Invoke-Probe {
           $Entry, [switch]$Original, [string[]]$Module, [switch]$Native, [string[]]$ArgumentList)
     if ($Name -notlike $Probe) { return }
     # Resolve the larger graphs one crate at a time.
-    $useStages = $Staged -or $Name -in 'base','encoding','walk','mir','parallel','object','types'
+    $useStages = $Staged -or $Name -in 'base','encoding','walk','mir','parallel','object','types','stack','pool_single'
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
     $libs = @()

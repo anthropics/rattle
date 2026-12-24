@@ -77,6 +77,17 @@ pub mod boxed {
             Box { data }
         }
 
+        pub fn into_inner(boxed: Box<T>) -> T {
+            let data = boxed.data;
+            // Move the contents to the caller. Only the storage is released.
+            crate::intrinsics::forget(boxed);
+            unsafe {
+                let value = crate::intrinsics::load(data);
+                let _ = crate::heap::release(data as *mut u8);
+                value
+            }
+        }
+
         pub fn leak<'a>(boxed: Box<T>) -> &'a mut T {
             let data = boxed.data;
             crate::intrinsics::forget(boxed);

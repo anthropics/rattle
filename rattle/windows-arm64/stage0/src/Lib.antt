@@ -103,15 +103,24 @@ pub record Stage : Type 0 where
   pub imports : Code
   pub statuses : List Item
 
+abbrev finish_runtime : Compiled → Files → Result Stage
+finish_runtime base runtime = do
+  (earlier, names, imports) ← add_runtime base runtime
+  let statuses = filter (λ (it : Item). spells "ExitCode" it.name) (since base.items.count earlier.items)
+  pure (record { program = earlier; names = names; imports = imports; statuses = statuses })
+
+-- For the larger Windows runtime the driver reloads the completed core
+-- before compiling std. Both paths discover the same bindings and statuses.
+abbrev pub with_std : Stage → Files → Result Stage
+with_std base runtime = finish_runtime base.program runtime
+
 abbrev pub start : Platform → Text → Files → Result Stage
 start platform marker runtime = do
   let limits : CompilationConfig = record { max_type_depth = DEFAULT_TYPE_DEPTH }
   let effort : EffortConfig = record { search_depth = DEFAULT_SEARCH_DEPTH; max_macro_depth = DEFAULT_MACRO_DEPTH }
   let core : Crate = record { name = text "core"; dependencies = []; files = [ ([], marker) ] }
   base ← compile_crate (no_crates_for platform limits effort) core
-  (earlier, names, imports) ← add_runtime base runtime
-  let statuses = filter (λ (it : Item). spells "ExitCode" it.name) (since base.items.count earlier.items)
-  pure (record { program = earlier; names = names; imports = imports; statuses = statuses })
+  finish_runtime base runtime
 
 abbrev pub extend : Stage → List Text → (Text × Files) → Result Stage
 extend earlier dependencies (name, sources) = do

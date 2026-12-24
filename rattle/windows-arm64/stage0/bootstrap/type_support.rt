@@ -153,5 +153,18 @@ fn main() -> u8 {
     if 0u32.is_power_of_two() || 3u32.is_power_of_two() || !(1u32 << 31).is_power_of_two() { return 73; }
     if 1u64.rotate_right(65) != 1u64 << 63 || 42u64.rotate_right(64) != 42 { return 74; }
     if (-i64::MAX - 1).unsigned_abs() != 1u64 << 63 || 42i64.unsigned_abs() != 42 { return 75; }
+    let value: Result<u32, u8> = Ok(7);
+    let read = *&value;
+    if !matches!(value, Ok(7)) || !matches!(read, Ok(7)) { return 76; }
+    if (u32::MAX - 1..=u32::MAX).count() != 2 || (1u32..=0u32).count() != 0 { return 77; }
+    let mut last = 255u8..=255u8;
+    if last.next() != Some(255) || last.next().is_some() || last.next().is_some() { return 78; }
+    if u128::MAX.min(42) != 42 || u64::MAX.cast_signed() != -1 { return 79; }
+    if (1u64 << 63).cast_signed() != i64::MAX.wrapping_add(1) { return 80; }
+    let contents = Box::into_inner(Box::new((String::from("moved"), vec![42u8])));
+    if contents.0.as_str() != "moved" || contents.1[0] != 42 { return 81; }
+    let mut total = 0;
+    for round in 0..3 { total += round; }
+    if total != 3 || (-1i32..=1i32).count() != 3 { return 82; }
     42
 }

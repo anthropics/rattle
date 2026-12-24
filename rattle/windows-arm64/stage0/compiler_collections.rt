@@ -30,6 +30,7 @@ pub mod mem {
 unsafe impl<T: Sync> Send for RefSlice<'_, T> {}
 
 impl i64 {
+    pub fn wrapping_add(self, right: i64) -> i64 { wrap_add(self, right) }
     pub fn unsigned_abs(self) -> u64 {
         // The extra unit fits only after conversion for the most negative value.
         if self < 0 { (-(self + 1)) as u64 + 1 } else { self as u64 }
@@ -37,6 +38,7 @@ impl i64 {
 }
 
 impl u128 {
+    pub fn min(self, other: u128) -> u128 { if self < other { self } else { other } }
     pub fn checked_add(self, right: u128) -> Option<u128> {
         if right > u128::MAX - self { None } else { Some(self + right) }
     }
@@ -86,6 +88,9 @@ impl u32 {
 }
 
 impl u64 {
+    pub fn cast_signed(self) -> i64 {
+        if self <= i64::MAX as u64 { self as i64 } else { -1 - ((u64::MAX - self) as i64) }
+    }
     pub fn trailing_zeros(self) -> u32 { trailing_zeros(self) as u32 }
 
     pub fn saturating_sub(self, other: u64) -> u64 { self.checked_sub(other).unwrap_or(0) }
@@ -129,8 +134,29 @@ impl<A: Clone, B: Clone> Clone for (A, B) {
     fn clone(&self) -> Self { (self.0.clone(), self.1.clone()) }
 }
 
-macro_rules! unsigned_range {
+#[lang = "range_inclusive"]
+#[derive(Drop)]
+pub struct RangeInclusive<T> { start: T, end: T, exhausted: bool }
+
+impl<T> RangeInclusive<T> {
+    #[lang = "range_inclusive_new"]
+    pub fn new(start: T, end: T) -> Self {
+        RangeInclusive { start, end, exhausted: false }
+    }
+}
+
+macro_rules! integer_range {
     ($ty:ty) => {
+        impl iter::Iterator for RangeInclusive<$ty> {
+            type Item = $ty;
+            fn next(&mut self) -> Option<$ty> {
+                if self.exhausted || self.start > self.end { return None; }
+                let at = self.start;
+                if at == self.end { self.exhausted = true; } else { self.start += 1; }
+                Some(at)
+            }
+        }
+
         impl Drop for Range<$ty> { fn drop(&mut self) {} }
 
         impl iter::Iterator for Range<$ty> {
@@ -145,9 +171,12 @@ macro_rules! unsigned_range {
     };
 }
 
-unsigned_range!(u8);
-unsigned_range!(u32);
-unsigned_range!(u64);
+integer_range!(u8);
+integer_range!(u32);
+integer_range!(u64);
+integer_range!(i32);
+
+impl<T: Copy, E: Copy> Copy for Result<T, E> {}
 
 impl<T, E> Result<T, E> {
     pub fn is_ok(&self) -> bool { !self.is_err() }

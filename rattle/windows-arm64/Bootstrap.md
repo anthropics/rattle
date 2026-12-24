@@ -455,7 +455,9 @@ allocation and handle checks.
 
 The layout program checks field permutations, reserved values of
 booleans and non-null pointers, 128-bit array elements and the signed
-size limit. The upstream [layout library](../compiler/backend/abi/layout/src/lib.rt)
+size limit. All 31 files compiled and the program passed at `-O0` and
+`-O2` with allocation and handle checks.
+The upstream [layout library](../compiler/backend/abi/layout/src/lib.rt)
 specifies the x86-64 layout rules. Executing these algorithms on ARM64
 does not establish an ARM64 ABI proof.
 
@@ -646,6 +648,11 @@ Stage 0 erases the ghost members of `Model` and `Suits` during compilation.
 Each process reads the preceding module with the resolved items, MIR
 definitions and runtime bindings. By default the driver regenerates them
 on each build. Memory and disk use grow with the cumulative state.
+
+For `-Staged -Collections`, the runtime build writes a temporary
+`RuntimeCore.antt` and starts a fresh process for `std`. This avoids
+keeping both crates' elaboration work in one checker process. Layer 0
+still includes both libraries. Its cache key covers both sets of sources.
 
 Use `-Staged -BatchSize @{ mir=320 }` with a library named `mir` to
 resolve its headers in one checker process and translate at most 320

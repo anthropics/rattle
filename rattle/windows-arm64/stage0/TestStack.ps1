@@ -1,6 +1,6 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([string]$Checker, [ValidateRange(1,64)][int]$MemoryGiB = 6)
+param([string]$Checker, [ValidateRange(1,64)][int]$MemoryGiB = 6, [string]$StageCache)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
@@ -9,6 +9,6 @@ $win = (Resolve-Path "$PSScriptRoot/..").Path
 . "$PSScriptRoot/BootstrapChecks.ps1"
 $root = [IO.Directory]::CreateDirectory("$win/build/stage0/stack tests $([guid]::NewGuid())").FullName
 $graph = New-StackGraph $root
-$built = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/stack.rt" -Library $graph.Library -Backend LLVM -Runtime `
-    -Collections -Directory "$root/out" -Checker $Checker -MemoryGiB $MemoryGiB -Run
+$built = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/stack.rt" @graph -Backend LLVM -Runtime `
+    -Collections -Directory "$root/out" -Checker $Checker -MemoryGiB $MemoryGiB -Run -StageCache $StageCache
 Test-BootstrapProgram $built stack $root
