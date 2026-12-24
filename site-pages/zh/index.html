@@ -73,7 +73,7 @@
       <p class="claim">最支持中文的 Rattle 分支</p>
       <h1>Rattle CN<span class="accent">.</span></h1>
       <p class="tagline">一门类 Rust 的依赖类型语言，程序自带机器检查的证明——前后端共用一门模块化语言。</p>
-      <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V</p>
+      <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V · LoongArch</p>
       <div class="hero-cta">
         <a class="button" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness">打开仓库</a>
         <a class="button ghost small" href="#start">开始构建</a>
@@ -302,7 +302,8 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
       <h2>用 Rattle 构建</h2>
       <p class="intro">每个当下平台都在路线图上，每条都配一个可以认领的跟踪 issue。没有历史包袱：不支持 Intel Mac，不支持 32 位。</p>
       <div class="cards">
-        <div class="card"><h3>Linux</h3><p>x86-64 今天可用，输出带证明。接下来是 ARM64 与 RISC-V，证明一并保留。</p></div>
+        <div class="card"><h3>Linux</h3><p>x86-64 今天带证明可用；接下来是 ARM64、RISC-V 与中国自研的 LoongArch，证明一并保留。</p></div>
+        <div class="card"><h3>Linux LoongArch</h3><p>龙芯自研指令集，面向龙芯整机与 Debian loongarch64 端口。与 RISC-V 一样，需要自己的处理器模型与 OS 模型，目标 A3。<a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2">在 #2 跟踪</a>。</p></div>
         <div class="card"><h3>macOS 与 iOS</h3><p>AnTT 现在能在 Apple 芯片上原生构建。macOS 输出与 iOS 库在计划中。</p></div>
         <div class="card"><h3>Windows 与 Android</h3><p>Windows 覆盖 x86-64 与 ARM64；Android 提供带 JNI 的库。</p></div>
         <div class="card"><h3>Web 与 UI</h3><p>带 WASI 的 WebAssembly、浏览器，以及面向前端的 UI 库。</p></div>
@@ -315,7 +316,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
   <section class="alt" id="support">
     <div class="wrap">
       <h2>平台支持</h2>
-      <p class="intro">Rattle 今天能在哪跑、正在建什么、计划做什么。每格都链到它的跟踪 issue；路线图解释 A1 到 A3 的证明等级。同一份数据在 <code>site/support.json</code> 里。</p>
+      <p class="intro">Rattle 今天能在哪跑、正在建什么、计划做什么。路线图里有每个目标的跟踪 issue，也解释 A1 到 A3 的证明等级；同一份数据在 <code>site/support.json</code> 里。</p>
       <p class="legend">🟢 今天可用 · 🟡 开发中 · 🟤 路线图上 · 🟣 研究 · 🔴 不计划</p>
       <h3 class="sub">操作系统与处理器</h3>
       <div class="table-scroll">
@@ -324,6 +325,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <th>Linux x86-64</th>
 <th>Linux ARM64</th>
 <th>Linux RISC-V</th>
+<th>Linux LoongArch</th>
 <th>macOS Apple silicon</th>
 <th>Windows x86-64</th>
 <th>Windows ARM64</th>
@@ -335,6 +337,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <td>🟢 4 of 8 features</td>
 <td>🟢 4 of 8 features</td>
 <td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
 <td>🟢 4 of 8 features, native build</td>
 <td>🟡 0 of 8 features</td>
 <td>🟡 0 of 8 features</td>
@@ -344,6 +347,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 </tr>
 <tr><td>Rattle compiler runs on it</td>
 <td>🟢 16 of 42 features</td>
+<td>🟡 0 of 42 features</td>
 <td>🟡 0 of 42 features</td>
 <td>🟡 0 of 42 features</td>
 <td>🟡 0 of 42 features, use a Linux VM today</td>
@@ -360,12 +364,14 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <td>🟡 0 of 138 features</td>
 <td>🟡 0 of 138 features</td>
 <td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
 <td>🟡 0 of 138 features, libraries</td>
 <td>🟡 0 of 138 features, .so with JNI</td>
 <td>🟡 0 of 138 features, wasm32 + WASI, 2027</td>
 </tr>
 <tr><td>Proofs reach</td>
 <td>🟢 4 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
 <td>🟡 0 of 8 features, machine code</td>
 <td>🟡 0 of 8 features, machine code</td>
 <td>🟡 0 of 8 features, machine code, OS assumed</td>
@@ -378,6 +384,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <tr><td>CI on every pull request</td>
 <td>🟡 5 of 5 checks, landing gate</td>
 <td>🟢 3 of 5 checks, AnTT build</td>
+<td>🟡 0 of 5 checks</td>
 <td>🟡 0 of 5 checks</td>
 <td>🟢 2 of 5 checks, AnTT build</td>
 <td>🟡 2 of 5 checks</td>

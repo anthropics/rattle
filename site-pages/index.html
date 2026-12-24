@@ -73,7 +73,7 @@
       <p class="claim">The most Chinese-friendly Rattle fork</p>
       <h1>Rattle CN<span class="accent">.</span></h1>
       <p class="tagline">A Rust-like, dependently-typed language whose programs carry machine-checked proofs — one modular language for front end and back end.</p>
-      <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V</p>
+      <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V · LoongArch</p>
       <div class="hero-cta">
         <a class="button" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness">Open the repository</a>
         <a class="button ghost small" href="#start">Build it</a>
@@ -302,7 +302,8 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
       <h2>Build it in Rattle</h2>
       <p class="intro">Every current platform is on the roadmap, each with a tracking issue you can claim. Nothing legacy: no Intel Macs, no 32-bit.</p>
       <div class="cards">
-        <div class="card"><h3>Linux</h3><p>x86-64 today, with proved output. ARM64 and RISC-V next, keeping the proofs.</p></div>
+        <div class="card"><h3>Linux</h3><p>x86-64 today with proved output; ARM64, RISC-V and China's LoongArch next, keeping the proofs.</p></div>
+        <div class="card"><h3>Linux LoongArch</h3><p>Loongson's own instruction set, on Loongson machines and the Debian loongarch64 port. Its own processor and OS models, A3, like RISC-V. <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2">Track it in #2</a>.</p></div>
         <div class="card"><h3>macOS and iOS</h3><p>AnTT builds natively on Apple silicon now. macOS output and iOS libraries are planned.</p></div>
         <div class="card"><h3>Windows and Android</h3><p>Windows on x86-64 and ARM64, and Android libraries with JNI.</p></div>
         <div class="card"><h3>Web and UI</h3><p>WebAssembly with WASI, the browser, and a UI library for front ends.</p></div>
@@ -315,7 +316,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
   <section class="alt" id="support">
     <div class="wrap">
       <h2>Platform support</h2>
-      <p class="intro">Where Rattle runs today, what is being built, and what is planned. Each cell links to its tracking issue; the roadmap explains the proof levels A1 to A3. The same data is in <code>site/support.json</code>.</p>
+      <p class="intro">Where Rattle runs today, what is being built, and what is planned. The roadmap holds every target's tracking issue and explains the proof levels A1 to A3; the same data is in <code>site/support.json</code>.</p>
       <p class="legend">🟢 Works today · 🟡 In development · 🟤 On the roadmap · 🟣 Research · 🔴 Not planned</p>
       <h3 class="sub">Operating systems and processors</h3>
       <div class="table-scroll">
@@ -324,6 +325,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <th>Linux x86-64</th>
 <th>Linux ARM64</th>
 <th>Linux RISC-V</th>
+<th>Linux LoongArch</th>
 <th>macOS Apple silicon</th>
 <th>Windows x86-64</th>
 <th>Windows ARM64</th>
@@ -335,6 +337,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <td>🟢 4 of 8 features</td>
 <td>🟢 4 of 8 features</td>
 <td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
 <td>🟢 4 of 8 features, native build</td>
 <td>🟡 0 of 8 features</td>
 <td>🟡 0 of 8 features</td>
@@ -344,6 +347,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 </tr>
 <tr><td>Rattle compiler runs on it</td>
 <td>🟢 16 of 42 features</td>
+<td>🟡 0 of 42 features</td>
 <td>🟡 0 of 42 features</td>
 <td>🟡 0 of 42 features</td>
 <td>🟡 0 of 42 features, use a Linux VM today</td>
@@ -360,12 +364,14 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <td>🟡 0 of 138 features</td>
 <td>🟡 0 of 138 features</td>
 <td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
 <td>🟡 0 of 138 features, libraries</td>
 <td>🟡 0 of 138 features, .so with JNI</td>
 <td>🟡 0 of 138 features, wasm32 + WASI, 2027</td>
 </tr>
 <tr><td>Proofs reach</td>
 <td>🟢 4 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
 <td>🟡 0 of 8 features, machine code</td>
 <td>🟡 0 of 8 features, machine code</td>
 <td>🟡 0 of 8 features, machine code, OS assumed</td>
@@ -378,6 +384,7 @@ py -3 rattle-pm\python\rattle-pm new hello</code></pre>
 <tr><td>CI on every pull request</td>
 <td>🟡 5 of 5 checks, landing gate</td>
 <td>🟢 3 of 5 checks, AnTT build</td>
+<td>🟡 0 of 5 checks</td>
 <td>🟡 0 of 5 checks</td>
 <td>🟢 2 of 5 checks, AnTT build</td>
 <td>🟡 2 of 5 checks</td>
