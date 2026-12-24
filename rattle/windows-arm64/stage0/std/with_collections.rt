@@ -160,6 +160,22 @@ pub mod slice {
 
 pub mod cell {
     pub use core::sync::Cell;
+
+    // Share SetOnce's single-writer storage. A losing value is dropped.
+    #[derive(Drop)]
+    pub struct OnceCell<T> { slot: core::sync::SetOnce<T> }
+
+    impl<T> OnceCell<T> {
+        pub const fn new() -> Self { OnceCell { slot: core::sync::SetOnce::new() } }
+        pub fn get(&self) -> Option<&T> { self.slot.get() }
+        pub fn get_or_insert(&self, value: T) -> &T
+        where
+            T: core::Drop,
+        {
+            let _ = self.slot.set(value);
+            match self.get() { Some(it) => it, None => core::abort() }
+        }
+    }
 }
 pub use core::mem;
 
@@ -203,5 +219,68 @@ impl fmt::Debug for u128 {
             if value == 0 { break; }
         }
         f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) })
+    }
+}
+
+// Shim names use a fixed-width u64 suffix and two digits for each
+// escaped byte. Return plain Arguments after a field so flags never leak.
+pub trait HexValue {
+    fn bits(&self) -> u64;
+}
+impl HexValue for u8 { fn bits(&self) -> u64 { *self as u64 } }
+impl HexValue for u64 { fn bits(&self) -> u64 { *self } }
+
+#[derive(Drop)]
+pub struct HexOptions {
+    args: fmt::eager::Arguments,
+    plus: bool,
+    alternate: bool,
+    zero: bool,
+    width: usize,
+}
+
+impl fmt::eager::Arguments {
+    pub fn flags(self, plus: bool, alternate: bool, zero: bool) -> HexOptions {
+        HexOptions { args: self, plus, alternate, zero, width: 0 }
+    }
+
+    pub fn width(self, width: usize) -> HexOptions {
+        self.flags(false, false, false).width(width)
+    }
+
+    pub fn lower_hex<T: HexValue>(self, value: &T, after: &str) -> Self {
+        self.flags(false, false, false).lower_hex(value, after)
+    }
+}
+
+impl HexOptions {
+    pub fn width(mut self, width: usize) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn lower_hex<T: HexValue>(self, value: &T, after: &str) -> fmt::eager::Arguments {
+        let alphabet: &[u8] = b"0123456789abcdef";
+        let mut digits = [0u8; 16];
+        let mut start = 16usize;
+        let mut bits = value.bits();
+        loop {
+            start -= 1;
+            digits[start] = alphabet[(bits & 15) as usize];
+            bits >>= 4;
+            if bits == 0 { break; }
+        }
+        let count = 16 - start + self.plus as usize + (self.alternate as usize) * 2;
+        let mut field = string::String::new();
+        if !self.zero {
+            for _ in count..self.width { field.push_str(" "); }
+        }
+        if self.plus { field.push_str("+"); }
+        if self.alternate { field.push_str("0x"); }
+        if self.zero {
+            for _ in count..self.width { field.push_str("0"); }
+        }
+        field.push_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) });
+        self.args.display(&field, after)
     }
 }

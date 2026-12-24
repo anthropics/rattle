@@ -24,6 +24,7 @@ impl TextPattern for RefStr<'_> {
 fn continuation(n: u32) -> u8 { (0x80 | (n & 63)) as u8 }
 
 impl char {
+    pub const MAX: char = '\u{10ffff}';
     pub fn len_utf8(self) -> usize { self.utf8_bytes().1 }
 
     pub fn from_u32(code: u32) -> Option<char> {

@@ -32,7 +32,8 @@ fn main() -> u8 {
     if last.is_none_or(|value| value.as_str() != "ω") { return 7; }
     let mut list = Vec::new();
     list.extend(Some(11usize));
-    list.extend(None);
+    let absent: Option<usize> = None;
+    list.extend(absent);
     list.extend(15..19usize);
     if list.len() != 5 || list.as_slice().partition_point(|v| *v < 17) != 3 { return 8; }
     if std::slice::from_ref(&list[2])[0] != 16 { return 9; }

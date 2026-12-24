@@ -443,7 +443,9 @@ specializations per definition and 65,536 in total. Previously, a
 single 4,096-entry limit covered the entire compiler graph.
 
 The traits program checks the compiler's built-in rules for copying,
-dropping and sending values and references across threads.
+dropping and sending values and references across threads. All 1,197
+items in the 58-file traits crate translated. The test passed at
+`-O0` and `-O2` with allocation and handle checks.
 
 The expansion program checks which declarations survive Windows and
 Linux target selection, including file-level conditions, test removal
@@ -493,6 +495,30 @@ items per translation batch. The larger term table requested with
 `-ArenaNodes 14000000` lets AnTT print the 3,329 resolved items.
 Read the probe status in `probes.json`. A `Rejected` result identifies a
 compiler feature that still needs work.
+
+## Resolver operations
+
+```powershell
+$cache = './rattle/windows-arm64/build/compiler-cache'
+./rattle/windows-arm64/stage0/TestResolverSupport.ps1 -StageCache $cache
+./rattle/windows-arm64/stage0/TestTypeValues.ps1 -Resolver -StageCache $cache
+```
+
+The runtime test exercises checked signed arithmetic, stable sorting,
+borrowed and owned collection extension, map iteration, one-time
+initialization and the fixed-width hexadecimal values used in shim
+names. The ordered map stores key-value pairs in a sorted vector.
+Insertion and removal can move all later pairs. The range iterator
+borrows the suffix starting at the first key at or above the bound.
+
+The second command builds the compiler's [decimal parser](../compiler/resolve/src/body/decimal.rt)
+with its `FloatTy` import redirected to the original type module.
+It extracts `ArithmeticOp` and five integer evaluation functions from
+[constant.rt](../compiler/resolve/src/constant.rt) and
+[operator.rt](../compiler/syntax/src/operator.rt). The test checks ties
+to even, signed zero, subnormal numbers, invalid shifts, integer limits
+and the rounding difference between division and right shift. These
+checks cover numeric evaluation independently of name resolution.
 
 ## Compiler argument parsing
 

@@ -382,3 +382,136 @@ impl<T> iter::Iterator for OptionIter<T> {
     type Item = T;
     fn next(&mut self) -> Option<T> { self.next.take() }
 }
+
+use crate::convert::TryFrom;
+use crate::cmp::Ord;
+
+// The resolver evaluates a narrow constant in i128 before checking its
+// declared width. Reject each overflowing intermediate before computing it.
+impl u128 {
+    pub fn wrapping_neg(self) -> u128 { wrap_sub(0u128, self) }
+    pub fn checked_shl(self, shift: u32) -> Option<u128> {
+        if shift >= 128 { None } else { Some(self << shift) }
+    }
+}
+
+impl convert::TryFrom<u128> for i128 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u128) -> Result<i128, Self::Error> {
+        if value > i128::MAX as u128 { Err(num::TryFromIntError) } else { Ok(value as i128) }
+    }
+}
+
+impl i128 {
+    pub fn unsigned_abs(self) -> u128 {
+        if self < 0 { (-(self + 1)) as u128 + 1 } else { self as u128 }
+    }
+
+    pub fn checked_neg(self) -> Option<i128> {
+        if self == i128::MIN { None } else { Some(-self) }
+    }
+
+    pub fn checked_sub(self, right: i128) -> Option<i128> {
+        if (right < 0 && self > i128::MAX + right) || (right > 0 && self < i128::MIN + right) {
+            None
+        } else {
+            Some(self - right)
+        }
+    }
+
+    pub fn checked_sub_unsigned(self, right: u128) -> Option<i128> {
+        if right <= i128::MAX as u128 { return self.checked_sub(right as i128); }
+        // Split off 2^127. The residual magnitude fits a signed word.
+        if self < 0 { return None; }
+        (self + i128::MIN).checked_sub((right - (1u128 << 127)) as i128)
+    }
+
+    pub fn checked_mul(self, right: i128) -> Option<i128> {
+        let magnitude = self.unsigned_abs().checked_mul(right.unsigned_abs())?;
+        if (self < 0) != (right < 0) {
+            0i128.checked_sub_unsigned(magnitude)
+        } else {
+            i128::try_from(magnitude).ok()
+        }
+    }
+
+    pub fn checked_div(self, right: i128) -> Option<i128> {
+        if right == 0 || (self == i128::MIN && right == -1) { None } else { Some(self / right) }
+    }
+
+    pub fn checked_rem(self, right: i128) -> Option<i128> {
+        if right == 0 || (self == i128::MIN && right == -1) { None } else { Some(self % right) }
+    }
+
+    pub fn checked_div_euclid(self, right: i128) -> Option<i128> {
+        let quotient = self.checked_div(right)?;
+        if self % right >= 0 { Some(quotient) }
+        else if right > 0 { Some(quotient - 1) }
+        else { Some(quotient + 1) }
+    }
+}
+
+impl<T: Drop> Option<T> {
+    pub fn and<U: Drop>(self, other: Option<U>) -> Option<U> {
+        match self { Some(_) => other, None => None }
+    }
+}
+
+impl<T: Drop, E> Result<T, E> {
+    pub fn and<U: Drop>(self, other: Result<U, E>) -> Result<U, E>
+    where
+        E: Drop,
+    {
+        match self { Ok(_) => other, Err(error) => Err(error) }
+    }
+}
+
+impl RefStr<'_> {
+    pub fn is_ascii(self) -> bool {
+        for &byte in self.as_bytes() { if byte >= 128 { return false; } }
+        true
+    }
+}
+
+impl<T> RefSlice<'_, T> {
+    pub fn binary_search_by_key<K: cmp::Ord + Drop, F: FnMut(&T) -> K + Drop>(
+        self, value: &K, mut key: F
+    ) -> Result<usize, usize> {
+        let (mut lo, mut hi) = (0usize, self.len());
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if key(&self[mid]) < *value { lo = mid + 1; } else { hi = mid; }
+        }
+        if lo < self.len() && key(&self[lo]) == *value { Ok(lo) } else { Err(lo) }
+    }
+}
+
+impl<T: cmp::Ord> RefSlice<'_, T> {
+    pub fn cmp(self, other: &[T]) -> cmp::Ordering {
+        for i in 0..self.len().min(other.len()) {
+            let order = self[i].cmp(&other[i]);
+            if order != cmp::Ordering::Equal { return order; }
+        }
+        self.len().cmp(&other.len())
+    }
+}
+
+impl<A: PartialEq, B: PartialEq, C: PartialEq> PartialEq for (A, B, C) {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1 && self.2 == other.2
+    }
+}
+impl<A: Eq, B: Eq, C: Eq> Eq for (A, B, C) {}
+
+impl<A: cmp::Ord, B: cmp::Ord, C: cmp::Ord> cmp::PartialOrd for (A, B, C) {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<A: cmp::Ord, B: cmp::Ord, C: cmp::Ord> cmp::Ord for (A, B, C) {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        let first = self.0.cmp(&other.0);
+        if first != cmp::Ordering::Equal { return first; }
+        let second = self.1.cmp(&other.1);
+        if second != cmp::Ordering::Equal { return second; }
+        self.2.cmp(&other.2)
+    }
+}

@@ -190,6 +190,27 @@ pub mod iter {
             Zip { left: self, right: other.into_iter() }
         }
 
+        final fn eq<I: IntoIterator<Item = Self::Item>>(mut self, other: I) -> bool
+        where
+            Self: Drop,
+            Self::Item: crate::PartialEq + Drop,
+            I::IntoIter: Drop,
+        {
+            let mut right = other.into_iter();
+            while let Some(left) = self.next() {
+                let Some(next) = right.next() else { return false; };
+                if left != next { return false; }
+            }
+            !right.next().is_some()
+        }
+
+        final fn find_map<B, F: FnMut(Self::Item) -> Option<B> + Drop>(&mut self, mut f: F) -> Option<B> {
+            while let Some(item) = self.next() {
+                if let Some(result) = f(item) { return Some(result); }
+            }
+            None
+        }
+
         final fn find<P: FnMut(&Self::Item) -> bool + Drop>(&mut self, mut test: P) -> Option<Self::Item>
         where
             Self::Item: Drop,
@@ -245,6 +266,13 @@ pub mod iter {
             while let Some(_) = self.next() { count += 1; }
             count
         }
+    }
+
+    pub trait Extend<A: Drop> {
+        fn extend<I>(&mut self, items: I)
+        where
+            I: IntoIterator<Item = A> + Drop,
+            I::IntoIter: Drop;
     }
 
     pub trait FromIterator<A> {
