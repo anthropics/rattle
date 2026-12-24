@@ -813,6 +813,16 @@ same [reference passes](../reference/src/Names/Crates.antt) as the
 combined build. A cached import checkpoint can survive a failed header
 check. Supply an explicit batch size for each name in `-SplitNames`.
 
+For crates with many modules, `-DeclarationGroups @{ resolve=@(9,3,3,1) }`
+adds checkpoints inside the declaration pass. Each number counts
+consecutive top-level items in the parsed root, including inner
+attributes. A final group always consumes the rest. The compiler reads
+the entire root for dialect and target checks, declares each selected
+module with its children in source order, then resolves the combined
+list of pending imports and macro calls. This preserves forward imports.
+The cache key includes the group sizes. `TestArc.ps1` compares the result
+with a single pass and also checks a missing re-export.
+
 The driver translates each group against its crate's resolved item
 table. It writes the original MIR and instruction blocks to disk as
 it goes. Before resolving the next crate, the layout pass

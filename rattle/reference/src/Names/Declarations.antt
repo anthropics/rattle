@@ -291,14 +291,21 @@ mod _ (files : Files) where
   declare_text parent source = do
     try_flat_map (← lift (parse_items source)) (declare (length source) parent)
 
-  abbrev pub declare_file : Item → Action Items (List Pending)
-  declare_file here = do
+  -- A checkpoint between top-level items must keep the original file's
+  -- dialect, source suffixes and fuel. Only the first range queues the allocator.
+  abbrev pub declare_range : ℕ → Option ℕ → Item → Action Items (List Pending)
+  declare_range offset size here = do
     (contents, file) ← lift (written_inside (← get) here)
     when (here.id == here.crate)
       (lift (check_targets (← get).platform (map (λ (it : Written). it.0) contents)))
     let around = with_dialect contents here
-    pending ← try_flat_map contents (declare (unwrap_or file 0) around)
-    pure (if here.id == here.crate then an_allocator around ∷ pending else pending)
+    let rest = skip offset contents
+    let selected : List Written = elim size [ none ↦ rest | some n ↦ take n rest ]
+    pending ← try_flat_map selected (declare (unwrap_or file 0) around)
+    pure (if (here.id == here.crate) && (offset == 0) then an_allocator around ∷ pending else pending)
+
+  abbrev pub declare_file : Item → Action Items (List Pending)
+  declare_file = declare_range 0 none
 
   abbrev pub declare_crate : (root : Item) → Action Items (List Pending)
   declare_crate root = modify (λ old. push old root) >> declare_file root

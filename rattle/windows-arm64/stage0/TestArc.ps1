@@ -66,7 +66,8 @@ $prefix = [IO.Directory]::CreateDirectory("$dir/initial").FullName
 $first = [IO.Directory]::CreateDirectory("$dir/first").FullName
 $second = [IO.Directory]::CreateDirectory("$dir/second").FullName
 Set-Content "$prefix/lib.rt" 'pub fn initial() -> u8 { 40 }'
-Set-Content "$first/lib.rt" 'pub fn wrap<T>(x: T) -> T { x } pub fn one() -> u8 { initial::initial() + 1 }'
+Set-Content "$first/lib.rt" 'pub use inner::one; pub fn wrap<T>(x: T) -> T { x } mod inner;'
+Set-Content "$first/inner.rt" 'pub fn one() -> u8 { initial::initial() + 1 }'
 Set-Content "$second/lib.rt" 'pub fn two() -> u8 { first::wrap(first::one() + 1) }'
 Set-Content "$dir/chain.rt" 'fn main() -> u8 { second::two() }'
 $chain = @{
@@ -76,8 +77,12 @@ $chain = @{
 $full = & "$win/Stage0.ps1" @chain -Directory "$dir/full"
 $visible = @{ initial=@(); first=@('initial'); second=@('first'); app=@('second') }
 $compiled = & "$win/Stage0.ps1" @chain -Staged -StreamBatches -Directory "$dir/chain" `
-    -Dependencies $visible -BatchSize @{ first=1; second=1 } -SplitNames first,second
+    -Dependencies $visible -BatchSize @{ first=1; second=1 } -SplitNames first,second `
+    -DeclarationGroups @{first=@(1,1); second=3}
 if ($full.NativeExit -ne 42 -or $compiled.NativeExit -ne 42) { throw 'Streamed library call failed.' }
+foreach ($file in 'Declared2_0','Declared2_1','Declared2_2','Declared3_0','Declared3_1') {
+    if (!(Test-Path -LiteralPath "$dir/chain/src/$file.antt")) { throw "Missing $file." }
+}
 foreach ($n in 2,3) {
     if (!(Test-Path -LiteralPath "$dir/chain/src/Imported$n.antt")) { throw "Missing import pass at $n." }
     if (@(Get-ChildItem "$dir/chain" -Filter "stage-$n-*.code").Count -lt 2) {
@@ -88,5 +93,16 @@ foreach ($name in 'chain.mir','selection.txt','program.ll') {
     if ((Get-FileHash "$dir/full/$name").Hash -ne (Get-FileHash "$dir/chain/$name").Hash) {
         throw "$name differs across streamed libraries."
     }
+}
+# A later group can supply a name to an earlier one, but an absent
+# re-export must still fail before translation of the grouped library.
+Set-Content "$first/lib.rt" 'pub use inner::missing; mod inner;'
+try {
+    & "$win/Stage0.ps1" @chain -Staged -StreamBatches -Directory "$dir/bad-use" `
+        -Dependencies $visible -BatchSize @{ first=1; second=1 } -SplitNames first `
+        -DeclarationGroups @{ first=1 }
+    throw 'Missing re-export accepted.'
+} catch {
+    if ($_.Exception.Message -notlike 'Reference front end rejected stage first*an import names nothing*') { throw }
 }
 Write-Host 'SharedBytes, Arc allocation balance, staged equivalence and dependency visibility passed.'

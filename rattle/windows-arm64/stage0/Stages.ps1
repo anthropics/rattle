@@ -96,12 +96,49 @@ from WinStage0 use Stage, Pending, Imported
             throw "Supply an explicit batch size for each library in -SplitNames, got '$crate'."
         }
     }
+    foreach ($crate in $DeclarationGroups.Keys) {
+        if ($crate -cnotin $SplitNames -or !@($DeclarationGroups[$crate]).Count) {
+            throw "Supply at least one group size for a library in -SplitNames, got '$crate'."
+        }
+        foreach ($size in $DeclarationGroups[$crate]) {
+            if ($size -isnot [int] -or $size -le 0) { throw "Expected a positive declaration group size for '$crate'." }
+        }
+    }
+    function Save-GroupedImports([string]$Module, [string]$Earlier, [string]$Imports, [string]$Source) {
+        $sizes = @($DeclarationGroups[$label])
+        $previous = 'none'
+        $modules = $beforeNames
+        # The last group always consumes the rest, even if the source changes.
+        for ($group = 0; $group -le $sizes.Count; ++$group) {
+            $count = if ($group -lt $sizes.Count) { "(some $($sizes[$group]))" } else { 'none' }
+            $name = "Declared${i}_$group"
+            $target = "$dir/src/$name.antt"
+            $expr = "declare_group $Earlier ($Imports) ($Source) $previous $count"
+            $hit = $false
+            if ($StageCache) {
+                $partKey = Get-StageKey "declarations $key $group"
+                $hit = Restore-Stage $partKey $target
+            }
+            if (!$hit) {
+                Save-Stage $modules $expr Declared $name "stage-$i-declare-$group"
+                if ($StageCache) { Publish-Stage $partKey $target }
+            }
+            Write-Host "Declared $label group $($group+1) of $($sizes.Count+1)"
+            $modules = "$beforeNames`npub mod $name"
+            $previous = "(some $name.saved)"
+        }
+        Save-Stage $modules "resolve_groups $Earlier ($Source) $name.saved" Imported $Module "stage-$i-imports"
+    }
     function Save-Stage([string]$Import, [string]$Expression, [string]$Type, [string]$Module, [string]$LogName) {
+        $stateHeader = $header
+        if ($Type -eq 'Declared') {
+            $stateHeader += "`nuse RattleReference.Names.Declarations as D`nfrom WinStage0 use Declared"
+        }
         $inputText = @"
 $Import
-$header
+$stateHeader
 from WinStage0 use checkpoint, start, with_std, extend, resolve_stage, translate_stage, finish_stage, advance
-from WinStage0 use prepare_names, resolve_imported, advance_imported
+from WinStage0 use prepare_names, resolve_imported, advance_imported, declare_group, resolve_groups
 
 pub result : String × String × Option $Type
 result = checkpoint ($Expression)
@@ -123,7 +160,7 @@ result = checkpoint ($Expression)
         # The item table dominates the cost of reloading large crates.
         # Keep signatures, MIR and the surrounding record exactly as printed.
         $beginTable = $state.IndexOf('items = record {platform = ', [StringComparison]::Ordinal)
-        if ($Type -eq 'Imported') {
+        if ($Type -in 'Imported','Declared') {
             $state = [WinStage0.SourceText]::Compact($state)
         } elseif ($beginTable -ge 0) {
             $endTable = $state.IndexOf('; definitions = ', $beginTable, [StringComparison]::Ordinal)
@@ -132,7 +169,7 @@ result = checkpoint ($Expression)
                 $state = $state.Substring(0,$beginTable) + [WinStage0.SourceText]::Compact($items) + $state.Substring($endTable)
             }
         }
-        $saved = "$header`nabbrev pub saved : $Type`nsaved = $state`n"
+        $saved = "$stateHeader`nabbrev pub saved : $Type`nsaved = $state`n"
         [IO.File]::WriteAllText("$dir/src/$Module.antt", $saved.ReplaceLineEndings("`n"))
         if ($Type -eq 'Pending') {
             if ($state -cnotmatch '^record \{remaining = (\d+);') { throw "Missing item count for $label." }
@@ -156,7 +193,8 @@ result = checkpoint ($Expression)
             $work = "Pending$i"
             $resolve = "resolve_stage Layer$($i - 1).saved ($visible) $($Crates[$i - 1])"
             $beforeNames = $prefix
-            $prepare = "prepare_names Layer$($i - 1).saved.program.items ($visible) $($Crates[$i - 1])"
+            $earlier = "Layer$($i - 1).saved.program.items"
+            $imports = $visible
             $resume = "resolve_imported Layer$($i - 1).saved"
             while ($true) {
                 $restored = $false
@@ -164,7 +202,8 @@ result = checkpoint ($Expression)
                 if ($StageCache) {
                     # The exact request includes visibility, the next crate's
                     # sources and (on advance) all preceding batch signatures.
-                    $key = Get-StageKey "pending $($label -cin $SplitNames)`n$key`n$resolve"
+                    $groups = $DeclarationGroups[$label] -join ','
+                    $key = Get-StageKey "pending $($label -cin $SplitNames) $groups`n$key`n$resolve"
                     $restored = Restore-Stage $key $pendingFile
                 }
                 if ($restored) {
@@ -179,7 +218,13 @@ result = checkpoint ($Expression)
                             $loaded = Restore-Stage $importKey $path
                         }
                         if (!$loaded) {
-                            Save-Stage $beforeNames $prepare Imported $imported "stage-$i-imports"
+                            $source = $Crates[$i - 1]
+                            if ($DeclarationGroups.ContainsKey($label)) {
+                                Save-GroupedImports $imported $earlier $imports $source
+                            } else {
+                                $prepare = "prepare_names $earlier ($imports) ($source)"
+                                Save-Stage $beforeNames $prepare Imported $imported "stage-$i-imports"
+                            }
                             if ($StageCache) { Publish-Stage $importKey $path }
                         }
                         $prefix += "`npub mod $imported"
@@ -201,10 +246,10 @@ result = checkpoint ($Expression)
                 # table. The import pass needs neither signatures nor MIR.
                 if ($edges.ContainsKey($next)) {
                     $beforeNames = "pub mod Snapshot"
-                    $prepare = "prepare_names Snapshot.items ($imports) ($($Crates[$i]))"
+                    $earlier = "Snapshot.items"
                 } else {
                     $beforeNames = $prefix
-                    $prepare = "prepare_names $work.saved.stage.program.items ($imports) ($($Crates[$i]))"
+                    $earlier = "$work.saved.stage.program.items"
                 }
                 $resume = "advance_imported $work.saved ($signatures)"
                 $label = $next

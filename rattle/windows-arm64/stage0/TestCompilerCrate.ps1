@@ -74,7 +74,13 @@ if ($Crate -eq 'layout') {
     }
 }
 $split = @()
-if ($Crate -eq 'resolve') { $split = @('resolve') }
+$groups = @{}
+if ($Crate -eq 'resolve') {
+    $split = @('resolve')
+    # The first nine items include the three crate attributes. Keep
+    # the large scope module separate and resolve imports at the end.
+    $groups.resolve = @(9,3,3,1)
+}
 $ordered = [ordered]@{}
 foreach ($label in $labels) {
     foreach ($dep in Get-BootstrapGraph $label) { $ordered[$dep.Label] = $dep }
@@ -97,7 +103,8 @@ $libraries = foreach ($dep in $ordered.Values) {
 $built = & "$win/Stage0.ps1" "$PSScriptRoot/bootstrap/$Crate.rt" -Library $libraries -Dependencies $edges `
     -Backend LLVM -Runtime -Collections -Directory "$root/out" -Checker $Checker -MemoryGiB $MemoryGiB `
     -Staged -StageCache $StageCache -StreamBatches -BatchesPerCheck $BatchesPerCheck -BatchSize $sizes -ArenaNodes $ArenaNodes `
-    -ModuleCache $ModuleCache -SplitNames $split -StackReserveMiB 32 -Optimization 0 -Run:(!$MirOnly) -MirOnly:$MirOnly
+    -ModuleCache $ModuleCache -SplitNames $split -DeclarationGroups $groups `
+    -StackReserveMiB 32 -Optimization 0 -Run:(!$MirOnly) -MirOnly:$MirOnly
 if ($MirOnly) { return $built }
 Test-BootstrapProgram $built $Crate $root
 if ($Crate -eq 'lower') {

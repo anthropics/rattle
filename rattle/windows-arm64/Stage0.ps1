@@ -16,6 +16,7 @@ param(
     [switch]$StreamBatches,
     [string]$ModuleCache,
     [string[]]$SplitNames = @(),
+    [hashtable]$DeclarationGroups = @{},
     [ValidateRange(1,16)][int]$BatchesPerCheck = 1,
     [string]$StageCache,
     [hashtable]$BatchSize = @{},
@@ -41,6 +42,7 @@ if ($StackReserveMiB -and $Backend -ne 'LLVM') { throw '-StackReserveMiB require
 if ($Dependencies.Count -and !$Staged) { throw '-Dependencies requires -Staged.' }
 if ($ModuleCache -and !$StreamBatches) { throw '-ModuleCache requires -StreamBatches.' }
 if ($ModuleCache) { $ModuleCache = [IO.Path]::GetFullPath($ModuleCache, $PWD.Path) }
+if ($DeclarationGroups.Count -and !$SplitNames.Count) { throw '-DeclarationGroups requires -SplitNames.' }
 if ($SplitNames.Count -and !$StreamBatches) { throw '-SplitNames requires -StreamBatches.' }
 if ($BatchesPerCheck -gt 1 -and !$StreamBatches) { throw '-BatchesPerCheck requires -StreamBatches.' }
 if ($BatchSize.Count -and !$Staged) { throw '-BatchSize requires -Staged.' }

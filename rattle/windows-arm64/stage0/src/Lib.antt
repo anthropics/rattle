@@ -11,7 +11,10 @@ from RattleReference.Names.Items use EffortConfig, Item, Items, item, no_item, a
 from RattleReference.Encoding.BuiltIn use Definition, built_ins_at, of_code, of_impl, of_type, of_static
 from RattleReference.Encoding.Numbering use arrays, pointers, tuples
 from RattleReference.Names.Crates use Crate, main_of, add_crate, root_of, resolve_all, add_headers
+use RattleReference.Names.Declarations as D
 from RattleReference.Names.Declarations use parsed, declare_crate
+from RattleReference.Names.Items use push
+from RattleReference.Prelude use expect
 from RattleReference.Names.Headers use with_header
 from RattleReference.Checks.Names use check_names
 from RattleReference.Tries use empty
@@ -154,6 +157,41 @@ resolve_stage earlier dependencies (name, sources) = do
 pub record Imported : Type 0 where
   pub name : Text
   pub items : Items
+
+-- Keep declarations in source order. The root is pushed once and the
+-- initial parent passed to declare_range stays the same for every range.
+-- A final unbounded range consumes all remaining items, including imports.
+pub record Declared : Type 0 where
+  pub name : Text
+  pub items : Items
+  pub pending : List D.Pending
+  pub next : Option ℕ
+
+abbrev pub declare_group : Items → List Text → (Text × Files) → Option Declared → Option ℕ → Result Declared
+declare_group earlier dependencies (name, sources) previous size = do
+  root ← root_of earlier (record { name = name; dependencies = dependencies; files = sources })
+  let base : Items = record earlier { table = empty; earlier = item earlier }
+  let initial : Result (ℕ × List D.Pending × Items) = elim previous [
+    | none ↦ do
+      for_each sources λ file. require (not (has_forbidden file.1)) "a misleading character"
+      pure (0, [], push base root)
+    | some work ↦ do
+      position ← expect "declarations already complete" work.next
+      pure (position, work.pending, record work.items { earlier = item earlier })
+  ]
+  (offset, old, start) ← initial
+  (pending, items) ← starting_from start (D.declare_range (parsed sources) offset size root)
+  let next : Option ℕ = elim size [ none ↦ none | some n ↦ some (offset + n) ]
+  pure (record { name = name; items = record items { earlier = λ _. no_item };
+                 pending = old ++ pending; next = next })
+
+abbrev pub resolve_groups : Items → (Text × Files) → Declared → Result Imported
+resolve_groups earlier (name, sources) work = do
+  require (elim work.next [ none ↦ true | some _ ↦ false ]) "incomplete declarations"
+  let base = record work.items { earlier = item earlier }
+  resolved ← resolve_all (parsed sources) (suc earlier.effort.max_macro_depth) (work.pending, base)
+  for_each (since earlier.count resolved) (check_names resolved)
+  pure (record { name = name; items = record resolved { earlier = λ _. no_item } })
 
 abbrev pub prepare_names : Items → List Text → (Text × Files) → Result Imported
 prepare_names earlier dependencies (name, sources) = do

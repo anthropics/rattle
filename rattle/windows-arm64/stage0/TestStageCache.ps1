@@ -122,6 +122,30 @@ if ($Grouped) {
             }
         }
     }
+    # A missing import or pending state can be rebuilt from the declaration
+    # groups. Changing the boundaries must not reuse a different prefix.
+    $options.DeclarationGroups = @{ values=1 }
+    Test-Run declarations 43 5
+    Test-Run declarations_warm 43 0
+    $options.DeclarationGroups = @{ values=2 }
+    Test-Run regrouped 43 5
+    foreach ($case in 'declarations','regrouped') {
+        foreach ($file in 'Imported1','Pending1') {
+            if ((Get-FileHash "$dir/imports/src/$file.antt").Hash -ne (Get-FileHash "$dir/$case/src/$file.antt").Hash) {
+                throw "$file changed in $case."
+            }
+        }
+    }
+    foreach ($entry in Get-ChildItem "$dir/group-cache" -Filter '*.antt') {
+        $contents = [IO.File]::ReadAllText($entry.FullName)
+        if ($contents -match 'abbrev pub saved : (Pending|Imported)' -or
+            ($contents.Contains('abbrev pub saved : Declared') -and $contents.Contains('; next = none}'))) {
+            [IO.File]::AppendAllText($entry.FullName, 'corrupt')
+        }
+    }
+    Test-Run declarations_repair 43 3
+    if (!(Test-Path "$dir/declarations_repair/stage-1-declare-1.log")) { throw 'Expected to reuse first declaration group.' }
+    $options.DeclarationGroups = @{}
     # Reuse elaborated modules across separate checker invocations.
     # A changed snapshot must invalidate them even with the same crate name.
     $options.StageCache = ''
