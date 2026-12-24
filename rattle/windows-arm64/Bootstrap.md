@@ -623,6 +623,20 @@ The 8 GiB limit applies to one evaluation. It does not bound the combined
 memory used by AnTT, PowerShell and the linker. The build writes several
 hundred megabytes of intermediate files.
 
+## Body type checking
+
+```powershell
+./stage0/TestCompilerCrate.ps1 typeck @opts
+```
+
+With the same options as name resolution, this adds the 91 files of
+[the body type checker](../compiler/typeck/src/lib.rt) to the same
+dependency graph. The native test resolves two functions and creates
+a trait solver, body scope and inference state for each. It checks
+that returning a `u8` parameter succeeds and returning `true` for the
+same result type yields `MismatchedTypes`. All 2,301 items translated.
+The test and allocation checks passed at both optimization levels.
+
 ## Resolver operations
 
 ```powershell

@@ -1,0 +1,58 @@
+#![targets("aarch64-windows")]
+use base::{ItemId, SourceFile};
+use pool::Pool;
+use resolve::{BodyScope, Source, resolve_crate};
+use std::sync::Arc;
+use syntax::{ItemKind, parse_body_text, parse_source};
+use traits::Solver;
+use typeck::{Error, Scratch, check};
+use types::Inference;
+
+fn main() -> u8 {
+    // Check a good and a bad body against the same resolved declarations.
+    let app = ItemId::root("app");
+    let ok = app.child("ok");
+    let bad = app.child("bad");
+    let Ok(source) = SourceFile::new(String::from(
+        "#![targets(\"aarch64-windows\")] pub fn ok(x: u8) -> u8 { x } pub fn bad() -> u8 { true }"
+    )) else { return 1; };
+    let file = Arc::new(parse_source(source));
+    if !file.file().errors().is_empty() { return 2; }
+    let pool = Pool::new(1);
+    let inputs = [Source::new(app, &file)];
+    let resolved = resolve_crate(&pool, "app", &inputs, &[]);
+    if !resolved.errors.is_empty() { return 3; }
+    let Some(impls) = &resolved.impls else { return 4; };
+    let definitions = &resolved.definitions;
+    let mut typed = Scratch::new();
+    let mut syntax = syntax::Scratch::new();
+    let mut seen = 0u8;
+    for location in &resolved.locations {
+        let ItemKind::Function(function) = location.item.kind() else { continue; };
+        let id = location.id;
+        let mut inference = Inference::new();
+        let Some(solver) = Solver::new(definitions.items(), impls, &mut inference, id)
+            else { return 5; };
+        let Some(scope) = BodyScope::new(definitions, id, &mut inference.inner)
+            else { return 6; };
+        let Some(text) = function.body() else { return 7; };
+        let Ok(body) = parse_body_text(text, &mut syntax) else { return 8; };
+        let (_, diagnostics) = check(
+            scope, &solver, &mut inference, &mut typed, file.file().input(), function, body.block(),
+        );
+        body.recycle(&mut syntax);
+        if id == ok {
+            if !diagnostics.is_empty() { return 9; }
+            seen |= 1;
+        } else if id == bad {
+            if !diagnostics.as_slice().iter().any(|entry| {
+                matches!(entry.1, Error::MismatchedTypes { .. })
+            }) {
+                return 10;
+            }
+            seen |= 2;
+        }
+    }
+    if seen != 3 { return 11; }
+    42
+}

@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory,Position=0)]
-    [ValidateSet('expansion','types','traits','layout','foreign','field_order','resolve','lower','borrowck',IgnoreCase=$false)][string]$Crate,
+    [ValidateSet('expansion','types','traits','layout','foreign','field_order','resolve','typeck','lower','borrowck',IgnoreCase=$false)][string]$Crate,
     [string]$Checker,
     [string]$Emitter,
     [ValidateRange(1,64)][int]$MemoryGiB = 8,
@@ -40,12 +40,12 @@ if ($Crate -eq 'layout') {
         $labels += 'compiler/traits'
         $sizes.traits = 120
         $edges.app += 'traits'
-    } elseif ($Crate -in 'foreign','field_order','resolve','lower','borrowck') {
+    } elseif ($Crate -in 'foreign','field_order','resolve','typeck','lower','borrowck') {
         $labels += 'compiler/backend/abi/ffi/foreign'
         $sizes.mir = 160
         $sizes.foreign = 100
         $edges.app += 'base',$Crate
-        if ($Crate -in 'field_order','resolve') {
+        if ($Crate -in 'field_order','resolve','typeck') {
             $labels += 'compiler/lower/order:field_order'
             $sizes.layout = 120
             $sizes.field_order = 90
@@ -63,23 +63,32 @@ if ($Crate -eq 'layout') {
             $sizes.lower = 100
             $edges.app += 'body','known','mir','encoding'
         }
-        if ($Crate -eq 'resolve') {
+        if ($Crate -in 'resolve','typeck') {
             $labels += 'compiler/syntax','compiler/syntax/expand:expansion','compiler/traits','compiler/resolve'
             $sizes.syntax = 160
             $sizes.expansion = 120
             $sizes.traits = 120
             $sizes.resolve = 80
             $edges.app += 'pool','syntax'
+            if ($Crate -eq 'typeck') {
+                $labels += 'compiler/typeck'
+                $sizes.typeck = 80
+                $edges.app += 'resolve','traits'
+            }
         }
     }
 }
 $split = @()
 $groups = @{}
-if ($Crate -eq 'resolve') {
+if ($Crate -in 'resolve','typeck') {
     $split = @('resolve')
     # The first nine items include the three crate attributes. Keep
     # the large scope module separate and resolve imports at the end.
     $groups.resolve = @(9,3,3,1)
+    if ($Crate -eq 'typeck') {
+        $split += 'typeck'
+        $groups.typeck = @(4)
+    }
 }
 $ordered = [ordered]@{}
 foreach ($label in $labels) {

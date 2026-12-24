@@ -56,7 +56,7 @@ try {
         "$win/stage0/bootstrap/expansion.rt","$win/stage0/bootstrap/types.rt","$win/stage0/bootstrap/traits.rt",
         "$win/stage0/TestResolverSupport.ps1","$win/stage0/bootstrap/resolver_support.rt",
         "$win/stage0/bootstrap/resolver_values.rt","$win/stage0/bootstrap/resolve.rt","$win/stage0/bootstrap/lower.rt",
-        "$win/stage0/bootstrap/borrowck.rt",
+        "$win/stage0/bootstrap/borrowck.rt","$win/stage0/bootstrap/typeck.rt",
         'rattle/library/std/src/third_party/llvm_libc/LICENSE.TXT',
         "$win/stage0/bootstrap/layout.rt","$win/stage0/bootstrap/foreign.rt","$win/stage0/bootstrap/field_order.rt",
         "$win/stage0/TestCliArguments.ps1","$win/stage0/ArgumentSources.ps1",
@@ -113,13 +113,13 @@ try {
     # manifests as the checkout. The runtime replaces the library sources.
     $rattle = "$root/rattle"
     . "$PSScriptRoot/stage0/BootstrapGraph.ps1"
-    $manifests = foreach ($label in 'compiler/resolve','compiler/lower','compiler/borrowck') {
+    $manifests = foreach ($label in 'compiler/typeck','compiler/lower','compiler/borrowck') {
         foreach ($dep in Get-BootstrapGraph $label) { $dep.Label.Split(':')[0] }
     }
     foreach ($folder in $manifests | Sort-Object -Unique) {
         Add-KitFile "$rattle/$folder/BUILD.bazel"
     }
-    foreach ($folder in 'syntax','syntax/expand','types','traits','backend/abi/layout','backend/abi/ffi/foreign','lower/order','resolve','body','known','lower','borrowck') {
+    foreach ($folder in 'syntax','syntax/expand','types','traits','backend/abi/layout','backend/abi/ffi/foreign','lower/order','resolve','typeck','body','known','lower','borrowck') {
         Get-ChildItem -LiteralPath "$rattle/compiler/$folder/src" -Recurse -File -Filter '*.rt' |
             ForEach-Object { Add-KitFile $_.FullName }
     }

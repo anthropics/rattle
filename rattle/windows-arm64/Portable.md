@@ -221,6 +221,7 @@ $options = @{
 ./stage0/TestCompilerCrate.ps1 lower @options
 ./stage0/TestCompilerCrate.ps1 borrowck @options
 ./stage0/TestCompilerCrate.ps1 resolve @options
+./stage0/TestCompilerCrate.ps1 typeck @options
 ```
 
 These tests compile the corresponding compiler libraries and use LLVM
@@ -245,6 +246,8 @@ The `resolve` test compiles all 185 resolver files. It parses two
 modules, checks imports and exports, and verifies errors for an unknown
 type and a dependency with incompatible target support. Its declaration
 groups preserve forward imports and can be restored independently.
+The `typeck` test reuses that graph to check a valid function and a
+return-type mismatch with the compiler's own body type checker.
 
 Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
 the upstream agenda and ordered map with a Windows pool adapter.
