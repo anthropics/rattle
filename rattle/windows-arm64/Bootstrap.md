@@ -77,6 +77,21 @@ upstream compiler, including its x86 target and Linux call table.
 The native file test compiles the generated `compiler_source` crate with
 the CLI's `SOURCE_HASH` alias and checks the version bytes in files written
 by the ARM64 executable. The version block after the header is synthetic.
+[TestHeaders.ps1](stage0/TestHeaders.ps1) uses the complete CLI
+[header reader and writer](../compiler/cli/src/header.rt) with the
+generated source hash. It extracts the version lists and their codec
+from [link_versions](../compiler/backend/link/versions/src/lib.rt).
+Interface recording still requires the resolver and code generator.
+
+```powershell
+./rattle/windows-arm64/stage0/TestHeaders.ps1 -StageCache ./rattle/windows-arm64/build/compiler-cache
+```
+
+The test writes two dependency checksums and a payload, then checks
+both checksums and the rest of the file. It requires separate diagnostics
+for a stale compiler, a wrong file kind and damaged or truncated data.
+Like source generation, this test requires the full checkout.
+
 After generation both inventories have zero missing roots. The bootstrap
 has 2,174 files with 55 Linux-only roots and the full compiler has 4,251
 files with 133 Linux-only roots.
@@ -452,8 +467,8 @@ with the actual upstream module.
 
 ## Next milestones
 
-1. **Bring up the bootstrap CLI.** Integrate the calling-thread pool and
-   [compiler version checks](../compiler/cli/src/header.rt). Adapt the
+1. **Bring up the bootstrap CLI.** Connect the calling-thread pool and
+   the complete link version graph to the entry point. Adapt the
    Unix-specific imports and executable output path in `disk.rt`.
 2. **Scale to the Stage 1 graph.** Build the remaining dependencies.
    The Windows checkpoints contain reference
