@@ -143,5 +143,14 @@ fn main() -> u8 {
     let parsed: Result<u16, ()> = "65535".parse();
     if !matches!(parsed, Ok(65535)) || "65536".parse::<u16>().is_ok() { return 69; }
     if 0u8.wrapping_sub(1) != 255 { return 70; }
+    let before = [1u32, 2];
+    let after = [3u32, 4];
+    let mut both = before.as_slice().iter().chain(after.as_slice());
+    for i in 1..5u32 {
+        if both.next().copied() != Some(i) { return 71; }
+    }
+    if both.next().is_some() || both.next().is_some() { return 72; }
+    if 0u32.is_power_of_two() || 3u32.is_power_of_two() || !(1u32 << 31).is_power_of_two() { return 73; }
+    if 1u64.rotate_right(65) != 1u64 << 63 || 42u64.rotate_right(64) != 42 { return 74; }
     42
 }

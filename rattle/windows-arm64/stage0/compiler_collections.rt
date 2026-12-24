@@ -60,6 +60,7 @@ impl u8 {
 
 impl u32 {
     pub const BITS: u32 = 32;
+    pub fn is_power_of_two(self) -> bool { self != 0 && (self & (self - 1)) == 0 }
     pub fn checked_mul(self, right: u32) -> Option<u32> {
         let product = (self as u64) * (right as u64);
         if product > u32::MAX as u64 { None } else { Some(product as u32) }
