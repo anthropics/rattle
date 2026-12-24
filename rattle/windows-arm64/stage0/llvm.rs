@@ -734,9 +734,10 @@ impl<'m, 'a> Function<'m, 'a> {
                 let to = self.r.ty()?;
                 let x = self.operand()?;
                 x.0.check(&from)?;
-                // The MIR represents a validated Unicode scalar as u32.
-                if from == Int(32, false) && to == from {
-                    return Ok(x);
+                // LLVM integers have no signedness. Retain the destination's
+                // MIR type so later comparisons and extensions use its sign.
+                if matches!((&from, &to), (Int(a, _), Int(b, _)) if a == b) {
+                    return Ok(Value(to, x.1));
                 }
                 require!(from == F32 && to == Int(32, false), "unsupported bit cast");
                 Ok(Value(to, self.temp(format!("bitcast {x} to i32"))))
@@ -1006,6 +1007,20 @@ impl<'m, 'a> Function<'m, 'a> {
             }
         }
     }
+}
+
+#[test]
+fn integer_bit_cast_keeps_width_and_changes_signedness() {
+    let source = concat!(
+        r#"("entry", 1, 0) ∷ ("fn", 1, 0) ∷ ("terms", 0, 0) ∷ ("uint", 8, 0) ∷ "#,
+        r#"("locals", 1, 0) ∷ ("uint", 128, 0) ∷ ("assign", 0, 0) ∷ ("bit_cast", 0, 0) ∷ "#,
+        r#"("sint", 128, 0) ∷ ("uint", 128, 0) ∷ ("constant", 0, 0) ∷ ("sint", 128, 0) ∷ "#,
+        r#"("return", 0, 0) ∷ ("constant", 42, 0) ∷ ("uint", 8, 0) ∷ ("end", 0, 0) ∷ []"#
+    );
+    let ir = lower(source).unwrap();
+    assert!(ir.contains("store i128 0, ptr %l0"));
+    let narrow = source.replace("uint\", 128", "uint\", 64");
+    assert!(lower(&narrow).unwrap_err().contains("unsupported bit cast"));
 }
 
 fn run() -> Result<()> {

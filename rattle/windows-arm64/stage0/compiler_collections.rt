@@ -121,6 +121,8 @@ impl u64 {
         if right > u64::MAX - self { None } else { Some(self + right) }
     }
 
+    pub fn wrapping_neg(self) -> u64 { wrap_sub(0u64, self) }
+
     pub fn saturating_add(self, right: u64) -> u64 {
         match self.checked_add(right) { Some(value) => value, None => u64::MAX }
     }
@@ -183,6 +185,11 @@ impl<T: cmp::Ord> cmp::Ord for &T {
     fn cmp(&self, other: &Self) -> cmp::Ordering { (*self).cmp(*other) }
 }
 impl<T: Eq> Eq for RefSlice<'_, T> {}
+
+impl<T: PartialEq, const N: usize> PartialEq for [T; N] {
+    fn eq(&self, other: &Self) -> bool { self.as_slice() == other.as_slice() }
+}
+impl<T: Eq, const N: usize> Eq for [T; N] {}
 
 impl<A: Clone, B: Clone> Clone for (A, B) {
     fn clone(&self) -> Self { (self.0.clone(), self.1.clone()) }
@@ -527,9 +534,7 @@ impl hash::Hash for u128 {
 
 impl hash::Hash for i128 {
     fn hash<H: hash::Hasher>(&self, state: &mut H) {
-        let magnitude = (*self).unsigned_abs();
-        let bits = if *self < 0 { magnitude.wrapping_neg() } else { magnitude };
-        hash::Hash::hash(&bits, state);
+        hash::Hash::hash(&self.cast_unsigned(), state);
     }
 }
 
@@ -590,6 +595,9 @@ impl convert::TryFrom<u128> for i128 {
 }
 
 impl i128 {
+    // Preserve all 128 bits, including the sign bit of negative values.
+    pub fn cast_unsigned(self) -> u128 { bit_cast(self) }
+
     pub fn unsigned_abs(self) -> u128 {
         if self < 0 { (-(self + 1)) as u128 + 1 } else { self as u128 }
     }

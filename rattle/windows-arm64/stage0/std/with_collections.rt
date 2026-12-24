@@ -15,6 +15,17 @@ impl string::String {
     }
 }
 
+impl<T: fmt::Debug, const N: usize> fmt::Debug for [T; N] {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("[")?;
+        for i in 0..N {
+            if i != 0 { f.write_str(", ")?; }
+            fmt::Debug::fmt(&self[i], f)?;
+        }
+        f.write_str("]")
+    }
+}
+
 impl fmt::Display for bool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(if *self { "true" } else { "false" })
@@ -57,13 +68,22 @@ impl fmt::Debug for char {
 
 // Use four base-2^32 limbs so freestanding code needs only native u64
 // division. The remainder is always below ten when another limb enters.
-impl ToString for usize {
-    fn to_string(self) -> string::String { crate::format!("{}", self) }
+impl ToString for &str {
+    fn to_string(self) -> string::String { string::String::from(self) }
 }
 
-impl ToString for u128 {
-    fn to_string(self) -> string::String { crate::format!("{}", self) }
+macro_rules! decimal_string {
+    ($ty:ty) => {
+        impl ToString for $ty {
+            fn to_string(self) -> string::String { crate::format!("{}", self) }
+        }
+    };
 }
+
+decimal_string!(bool);
+decimal_string!(u64);
+decimal_string!(usize);
+decimal_string!(u128);
 
 impl fmt::Display for u128 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -86,6 +106,17 @@ impl fmt::Display for u128 {
             if !more { break; }
         }
         f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) })
+    }
+}
+
+impl Vec<string::String> {
+    pub fn join(&self, separator: &str) -> string::String {
+        let mut result = string::String::new();
+        for i in 0..self.len() {
+            if i != 0 { result.push_str(separator); }
+            result.push_str(self[i].as_str());
+        }
+        result
     }
 }
 

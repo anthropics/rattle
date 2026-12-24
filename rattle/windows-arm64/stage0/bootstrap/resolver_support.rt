@@ -1,6 +1,6 @@
 #![targets("aarch64-windows")]
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::cmp::Ordering;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -238,5 +238,34 @@ fn main() -> u8 {
     ids.insert((1, Some(0), "other", true), 4);
     if ids.len() != 4 || ids.get(&(1, Some(0), "answer", true)) != Some(&2)
         || ids.get(&(1, None, "answer", true)) != Some(&1) { return 96; }
+    let mut shapes = HashMap::new();
+    let mut shape = Vec::new();
+    shape.push(usize::MAX);
+    shape.push(0usize);
+    shapes.insert((7u32, shape.clone()), 1u32);
+    shape.reverse();
+    shapes.insert((7, shape.clone()), 2);
+    if shapes.len() != 2 || shapes.get(&(7, shape.clone())) != Some(&2) { return 97; }
+    shape.reverse();
+    if shapes.get(&(7, shape)) != Some(&1) { return 98; }
+    if i128::MIN.cast_unsigned() != 1u128 << 127 || (-1i128).cast_unsigned() != u128::MAX
+        || 42i128.cast_unsigned() != 42 { return 99; }
+    if 0u64.wrapping_neg() != 0 || 1u64.wrapping_neg() != u64::MAX { return 100; }
+    let mut messages: Vec<String> = Vec::new();
+    if !messages.join(", ").is_empty() { return 101; }
+    messages.push("π".to_string());
+    messages.push(false.to_string());
+    messages.push(u64::MAX.to_string());
+    if messages.join(", ").as_str() != "π, false, 18446744073709551615" { return 102; }
+    let mut awake = BTreeSet::new();
+    if awake.remove(&0usize) { return 103; }
+    awake.insert(7);
+    awake.insert(1);
+    awake.insert(4);
+    if awake.range(4..).next().copied() != Some(4) || awake.range(8..).next().is_some() { return 104; }
+    if !awake.remove(&4) || awake.remove(&4) || awake.range(2..).next().copied() != Some(7) { return 105; }
+    let missing = [Some(1u32), None, Some(3)];
+    if missing != [Some(1u32), None, Some(3)] || missing == [Some(1u32), None, None] { return 106; }
+    if format!("{missing:?}").as_str() != "[Some(1), None, Some(3)]" { return 107; }
     42
 }

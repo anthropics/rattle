@@ -360,14 +360,22 @@ impl<T: Ord + Drop> BTreeSet<T> {
 
     pub fn insert(&mut self, key: T) -> bool {
         let at = self.lower_bound(&key);
-        let mut end = self.keys.len();
-        if at < end && self.keys[at] == key { return false; }
-        self.keys.push(key);
-        while end > at {
-            self.keys.exchange(end - 1, end);
-            end -= 1;
-        }
+        if at < self.keys.len() && self.keys[at] == key { return false; }
+        self.keys.insert(at, key);
         true
+    }
+
+    pub fn remove(&mut self, key: &T) -> bool {
+        let at = self.lower_bound(key);
+        if at == self.keys.len() || self.keys[at] != *key { return false; }
+        self.keys.remove(at);
+        true
+    }
+
+    pub fn range(&self, bounds: core::RangeFrom<T>) -> core::SliceIter<'_, T> {
+        let core::RangeFrom { start } = bounds;
+        let at = self.lower_bound(&start);
+        self.keys.as_slice()[at..].iter()
     }
 }
 
@@ -436,6 +444,13 @@ impl Hasher for Fingerprint {
         for byte in bytes {
             self.0 = (self.0 ^ *byte as u64).wrapping_mul(0x100_0000_01b3);
         }
+    }
+}
+
+impl Hash for Vec<usize> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.len().hash(state);
+        for index in self { index.hash(state); }
     }
 }
 
