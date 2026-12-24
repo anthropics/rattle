@@ -88,10 +88,76 @@ pub mod hash {
 }
 
 pub mod iter {
+    use crate::{Drop, FnMut};
+
     #[lang = "iterator"]
     pub trait Iterator {
         type Item;
         fn next(&mut self) -> Option<Self::Item>;
+
+        final fn filter<P: FnMut(&Self::Item) -> bool>(self, predicate: P) -> Filter<Self, P> {
+            Filter { iter: self, predicate }
+        }
+
+        final fn take_while<P: FnMut(&Self::Item) -> bool>(self, predicate: P) -> TakeWhile<Self, P> {
+            TakeWhile { iter: self, predicate, done: false }
+        }
+
+        final fn rev(self) -> Rev<Self>
+        where
+            Self: DoubleEndedIterator,
+        {
+            Rev { iter: self }
+        }
+
+        final fn count(mut self) -> usize
+        where
+            Self: Drop,
+            Self::Item: Drop,
+        {
+            let mut count = 0usize;
+            while let Some(_) = self.next() { count += 1; }
+            count
+        }
+    }
+
+    pub trait DoubleEndedIterator: Iterator {
+        fn next_back(&mut self) -> Option<Self::Item>;
+    }
+
+    #[derive(Drop)]
+    pub struct Rev<I> { iter: I }
+
+    impl<T, I: Iterator<Item = T> + DoubleEndedIterator> Iterator for Rev<I> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> { self.iter.next_back() }
+    }
+
+    #[derive(Drop)]
+    pub struct Filter<I, P> { iter: I, predicate: P }
+
+    impl<T: Drop, I: Iterator<Item = T>, P: FnMut(&T) -> bool> Iterator for Filter<I, P> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            while let Some(item) = self.iter.next() {
+                if (self.predicate)(&item) { return Some(item); }
+            }
+            None
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct TakeWhile<I, P> { iter: I, predicate: P, done: bool }
+
+    impl<T: Drop, I: Iterator<Item = T>, P: FnMut(&T) -> bool> Iterator for TakeWhile<I, P> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            if self.done { return None; }
+            let item = self.iter.next()?;
+            if (self.predicate)(&item) { return Some(item); }
+            self.done = true;
+            None
+        }
     }
 
     #[lang = "into_iterator"]
@@ -119,6 +185,23 @@ pub mod iter {
             let at = self.start;
             self.start += 1;
             Some(at)
+        }
+    }
+
+    impl DoubleEndedIterator for crate::Range<usize> {
+        fn next_back(&mut self) -> Option<usize> {
+            if self.start >= self.end { return None; }
+            self.end -= 1;
+            Some(self.end)
+        }
+    }
+
+    impl<'a, T> DoubleEndedIterator for crate::SliceIter<'a, T> {
+        fn next_back(&mut self) -> Option<&'a T> {
+            if self.next >= self.slice.len() { return None; }
+            let (remaining, last) = self.slice.split_at(self.slice.len() - 1);
+            self.slice = remaining;
+            Some(&last[0])
         }
     }
 

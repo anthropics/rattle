@@ -24,12 +24,22 @@ function Test-BaseProgram([string]$Name, [string]$Main, [string[]]$Modules, [has
         if ($LASTEXITCODE) { throw "Cannot link checked base $Name at -O$level." }
         & "$dir/check$level.exe"
         if ($LASTEXITCODE -ne 42) { throw "Checked base $Name returned $LASTEXITCODE at -O$level." }
+        if ($Name -eq 'source') {
+            # Byte 1 splits the character and byte 3 exceeds the string length.
+            foreach ($end in 1,3) {
+                & "$dir/check$level.exe" $end
+                if ($LASTEXITCODE -ne 256) { throw "Expected a bounds fault at byte $end at -O$level, got $LASTEXITCODE." }
+            }
+        }
     }
     Write-Host "Compiler base $Name and allocation checks passed at -O0 and -O2."
 }
 
 $reports = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/reports.rt" -Raw
 Test-BaseProgram reports $reports @('span.rt','diagnostics.rt') @{}
+$limits = New-LimitsGraph $root
+$source = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/source.rt" -Raw
+Test-BaseProgram source $source @('span.rt','source.rt') @{ Library=$limits.Library }
 Test-BaseProgram values (Get-BaseProbe) @(
     'id.rt','checked.rt','small_vec.rt','boxed.rt','snapshot.rt','name.rt','buckets.rt'
-) (New-LimitsGraph $root)
+) $limits

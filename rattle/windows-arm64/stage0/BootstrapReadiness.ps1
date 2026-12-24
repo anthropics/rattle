@@ -102,7 +102,7 @@ function Invoke-Probe {
     } else {
         [void][IO.Directory]::CreateDirectory($app)
         Set-Content -LiteralPath "$app/main.rt" -Value $Main
-        foreach ($path in $Module) { Copy-Item -LiteralPath "$rattle/$path" -Destination $app }
+        foreach ($path in $Module) { Copy-Item -LiteralPath "$rattle/$path" -Destination $app -Recurse }
         if ($Library) {
             foreach ($crate in Get-BootstrapGraph $Library) {
                 # Stage0 supplies its own core and std, including std's dependencies.
@@ -176,18 +176,8 @@ fn main() -> u8 {
     Invoke-Probe base -Library compiler/base
     $reportTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/reports.rt" -Raw
     Invoke-Probe base_reports -Module compiler/base/src/span.rt,compiler/base/src/diagnostics.rt -Native -Main $reportTest
-    Invoke-Probe base_source -Library compiler/limits -Module compiler/base/src/span.rt,compiler/base/src/source.rt -Main @'
-mod span;
-mod source;
-pub use span::Span;
-fn main() -> u8 {
-    let Ok(file) = source::SourceFile::new(String::from("a\nβ")) else { return 1; };
-    let span = Span::new(0, 2);
-    let Some(text) = file.find_snippet(2, span) else { return 2; };
-    if text != "β" || file.line(2, span) != 2 || file.column(2, span) != 1 { return 3; }
-    42
-}
-'@
+    $sourceTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/source.rt" -Raw
+    Invoke-Probe base_source -Library compiler/limits -Module compiler/base/src/span.rt,compiler/base/src/source.rt -Native -Main $sourceTest
     Invoke-Probe base_span -Module compiler/base/src/span.rt -Native -Main @'
 mod span;
 use span::Span;
@@ -219,6 +209,9 @@ fn main() -> u8 {
     Invoke-Probe bootstrap_files -Library compiler/cli/header:file_header -Main $fileTest -Native `
         -ArgumentList "$win/examples/stage0.rt","$work/bootstrap_files/source.bin"
     . "$PSScriptRoot/BootstrapSources.ps1"
+    if ('base_index' -like $Probe) {
+        Invoke-Probe base_index -Main (Get-IndexProbe) -Module compiler/base/src/item_index.rt,compiler/base/src/item_index
+    }
     if ('base_values' -like $Probe) {
         Invoke-Probe base_values -Library compiler/limits -Native -Main (Get-BaseProbe) `
             -Module @(

@@ -48,6 +48,7 @@ try {
         "$win/stage0/slice_get.rt","$win/stage0/stream_get.rt",
         "$win/stage0/compiler_sync.rt","$win/stage0/compiler_traits.rt",
         "$win/stage0/TestBase.ps1","$win/stage0/bootstrap/base.rt","$win/stage0/bootstrap/reports.rt",
+        "$win/stage0/bootstrap/source.rt",'rattle/compiler/base/src/source.rt',
         'rattle/compiler/base/src/span.rt','rattle/compiler/base/src/diagnostics.rt','rattle/compiler/base/src/checked.rt',
         'rattle/compiler/base/src/buckets.rt','rattle/compiler/base/src/item.rt','rattle/compiler/base/src/small_vec.rt',
         'rattle/compiler/base/src/id.rt','rattle/compiler/base/src/boxed.rt',

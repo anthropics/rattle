@@ -50,16 +50,37 @@ function Get-ArcProbe {
     $main + "`n" + ($parts -join "`n`n")
 }
 
-function Get-BaseProbe {
-    # Buckets needs only the bit representation of ItemId, without the global claims log.
+function Get-ItemIdSource {
+    # Buckets and ItemIndex need only the bit representation, without the global claims log.
     $item = Get-CompilerDefinitions 'base/src/item.rt' @(
         '^#\[derive\(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash\)\]\npub struct ItemId \{.*?^\}',
         '^impl Model for ItemId \{.*?^\}',
         '^    #\[inline\]\n    pub fn from_bits\(hash: u64\).*?^    \}',
         '^    #\[inline\]\n    pub fn to_bits\(self\).*?^    \}'
     )
+    @($item[0], $item[1], 'impl ItemId {', $item[2], $item[3], '}') -join "`n"
+}
+
+function Get-BaseProbe {
     $main = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/base.rt" -Raw
-    @($main, $item[0], $item[1], 'impl ItemId {', $item[2], $item[3], '}') -join "`n"
+    $main + "`n" + (Get-ItemIdSource)
+}
+
+function Get-IndexProbe {
+    $full = Get-CompilerDefinitions 'base/src/id.rt' @('^pub fn table_is_full\(\) -> ! \{.*?^\}')
+    $main = @'
+use std::marker::Model;
+mod item_index;
+use item_index::ItemIndex;
+fn main() -> u8 {
+    let a = ItemId::from_bits(1);
+    let mut index = ItemIndex::new();
+    index.insert(a, 42);
+    let Some(found) = index.get(a) else { return 1; };
+    found as u8
+}
+'@
+    @($main, (Get-ItemIdSource), $full) -join "`n"
 }
 
 function New-LimitsGraph([string]$Directory) {

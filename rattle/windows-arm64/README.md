@@ -516,6 +516,14 @@ unsigned integers, and `for` over half-open `usize` ranges and shared
 slices. The `Hash` implementations for `u32` and `u64` write little-endian
 bytes to the supplied `Hasher`.
 
+The [source file test](stage0/bootstrap/source.rt) uses byte ranges on
+UTF-8 strings. The full runtime accepts `start..end`, `..end` and
+`start..`. The `get` method returns `None` if a range is reversed,
+exceeds the string length or splits a character. Indexing the same
+invalid range exits with status 256. The compiler counts lines and
+columns with lazy `filter`, `rev`, `take_while` and `count` operations.
+Reverse iteration supports shared slices and half-open `usize` ranges.
+
 The [diagnostics test](stage0/bootstrap/reports.rt) stores owned messages
 in `Vec<(Span, String)>` and checks equality and debug formatting. The
 full runtime can clone vectors of cloneable elements. Truncation, clearing

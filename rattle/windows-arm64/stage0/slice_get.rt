@@ -23,3 +23,28 @@ impl<'a, T, R: SliceRange> SliceGet<'a, T, &'a [T]> for R {
         Some(slice.split_at(end).0.split_at(start).1)
     }
 }
+
+impl<'a> RefStr<'a> {
+    pub fn is_char_boundary(self, index: usize) -> bool {
+        if index >= self.len() { return index == self.len(); }
+        self.bytes[index] & 0xc0 != 0x80
+    }
+
+    pub fn get<R: SliceRange>(self, range: R) -> Option<&'a str> {
+        let (start, end) = range.bounds(self.len());
+        if start > end || !self.is_char_boundary(start) || !self.is_char_boundary(end) {
+            return None;
+        }
+        // Both endpoints are in bounds and neither splits a UTF-8 character.
+        Some(unsafe { RefStr::from_utf8_unchecked(&self.bytes[start..end]) })
+    }
+}
+
+impl<'a, R: SliceRange> SliceIndex<&'a str> for R {
+    fn index(self, text: &'a str) -> &'a str {
+        match text.get(self) {
+            Some(part) => part,
+            None => abort(),
+        }
+    }
+}

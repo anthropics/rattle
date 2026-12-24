@@ -66,7 +66,7 @@ The diagnostic does not identify a particular missing import.
 The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
-Use `-Staged` to pass the direct dependencies from the inventory. The fourteen
+Use `-Staged` to pass the direct dependencies from the inventory. The fifteen
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -79,7 +79,8 @@ native controls run generated code. The other probes request MIR only.
 | [base_span](../compiler/base/src/span.rt) | Source span module, equality and debug formatting | Native exit 42 |
 | [base_values](stage0/bootstrap/base.rt) | Typed tables, checked counts, small vectors, boxes, snapshots, names and bucket lookups | Native exit 42 |
 | [base_reports](stage0/bootstrap/reports.rt) | Diagnostics with owned messages and source spans | Native exit 42 |
-| [base_source](../compiler/base/src/source.rt) | UTF-8 snippets, lines and columns | A bound doesn't hold |
+| [base_source](../compiler/base/src/source.rt) | UTF-8 snippets, lines and columns | Native exit 42 |
+| [base_index](../compiler/base/src/item_index.rt) | Insert and look up an item using the compiler's index | No such member |
 | [base](../compiler/base/src/lib.rt) | Windows target, complete crate | No such method |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
@@ -195,6 +196,7 @@ crates and formatting features such as padded hexadecimal.
 ./rattle/windows-arm64/stage0/TestBase.ps1
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe base_reports
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe base_source
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe base_index
 ./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Staged -Probe base
 ```
 
@@ -206,13 +208,18 @@ checks default settings, minimum search depth, saturating multiplication,
 LLVM at `-O0` and `-O2`.
 
 The separate `base_span` test exercises named and tuple fields.
-[TestBase.ps1](stage0/TestBase.ps1) runs two programs with allocation
+[TestBase.ps1](stage0/TestBase.ps1) runs three programs with allocation
 checks at both optimization levels.
 
 * [Reports](stage0/bootstrap/reports.rt) uses the complete `span` and
   `diagnostics` modules. It checks insertion order, equality through an
   `Eq` bound and debug formatting for `Vec<(Span, String)>`. Shared reference
   counts check when vector growth, truncation, clearing and reuse drop elements.
+* [Source files](stage0/bootstrap/source.rt) uses the complete `span` and
+  `source` modules with `limits`. It checks byte offsets relative to an
+  origin, columns measured in Unicode scalar values, blank lines, empty
+  files and offsets past the end. Separate runs verify that indexing
+  inside a character or past the end exits with status 256.
 * [Base values](stage0/bootstrap/base.rt) uses staged `limits` and the
   complete `id`, `checked`, `small_vec`, `boxed`, `snapshot`, `name` and
   `buckets` modules. It checks typed lookup, cloning and mutation of
@@ -223,11 +230,11 @@ checks at both optimization levels.
 
 Stage 0 erases the ghost members of `Owns` and `Model`. The staged build
 of the complete `base` crate reports `no such method` without identifying
-the call. The separate `base_source` probe hits a trait-bound error.
-Slicing a `&str` with `&s[start..start + len]` reproduces that error
-in isolation. [SourceFile](../compiler/base/src/source.rt) also needs
-checked UTF-8 ranges and iterator methods including `filter`, `rev` and
-`take_while`.
+the call. The remaining modules are `item`, `item_index`, `key_filter`
+and `occurrences`. The `base_index` probe includes both `ItemIndex` and
+`FixedIndex` with the same `ItemId` definitions as the base values test.
+It reports `no such member`. Stage 0 still needs checked power-of-two
+sizing and fallible integer conversions for these modules.
 
 ## Compiler memoization
 

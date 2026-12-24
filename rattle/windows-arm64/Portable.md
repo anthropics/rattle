@@ -134,10 +134,11 @@ output directory and emits a single executable at the end.
 Run `./stage0/TestLimits.ps1` to build the complete compiler limits crate
 in stages and test the resulting ARM64 program at `-O0` and `-O2`. This
 exercises derived equality, debug formatting and 128-bit constants.
-Run `./stage0/TestBase.ps1` for the compiler's diagnostics, source spans,
+Run `./stage0/TestBase.ps1` for the compiler's diagnostics, source files, spans,
 typed tables, checked counts, small vectors, boxes, snapshots, names and bucket lookups.
 It checks allocation balance at both optimization levels and tracks shared
-owners across vector growth, truncation and reuse. The table test uses the
+owners across vector growth, truncation and reuse. The source test checks
+UTF-8 snippets, line and column numbers and invalid ranges. The table test uses the
 staged limits crate. The complete base crate still fails type checking.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
