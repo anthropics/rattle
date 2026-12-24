@@ -49,6 +49,10 @@ impl u128 {
     }
 
     pub fn min(self, other: u128) -> u128 { if self < other { self } else { other } }
+    pub fn checked_sub(self, right: u128) -> Option<u128> {
+        if self < right { None } else { Some(self - right) }
+    }
+
     pub fn checked_add(self, right: u128) -> Option<u128> {
         if right > u128::MAX - self { None } else { Some(self + right) }
     }
@@ -206,7 +210,7 @@ impl<T> RangeInclusive<T> {
     }
 }
 
-macro_rules! integer_range {
+macro_rules! inclusive_range {
     ($ty:ty) => {
         impl iter::Iterator for RangeInclusive<$ty> {
             type Item = $ty;
@@ -217,6 +221,18 @@ macro_rules! integer_range {
                 Some(at)
             }
         }
+    };
+}
+
+inclusive_range!(usize);
+
+impl<T: cmp::Ord> Range<T> {
+    pub fn is_empty(&self) -> bool { self.start >= self.end }
+}
+
+macro_rules! integer_range {
+    ($ty:ty) => {
+        inclusive_range!($ty);
 
         impl iter::DoubleEndedIterator for Range<$ty> {
             fn next_back(&mut self) -> Option<$ty> {
@@ -248,9 +264,27 @@ integer_range!(i32);
 
 impl<T: Copy, E: Copy> Copy for Result<T, E> {}
 
+pub trait SliceGetMut<'a, T, U> {
+    fn lookup_mut(self, slice: &'a mut [T]) -> Option<U>;
+}
+
+impl<'a, T> SliceGetMut<'a, T, &'a mut T> for usize {
+    fn lookup_mut(self, slice: &'a mut [T]) -> Option<&'a mut T> {
+        if self >= slice.len() { None } else { Some(&mut slice[self]) }
+    }
+}
+
+impl<'a, T, R: SliceRange> SliceGetMut<'a, T, &'a mut [T]> for R {
+    fn lookup_mut(self, slice: &'a mut [T]) -> Option<&'a mut [T]> {
+        let (start, end) = self.bounds(slice.len());
+        if start > end || end > slice.len() { return None; }
+        Some(slice.split_at_mut(end).0.split_at_mut(start).1)
+    }
+}
+
 impl<'a, T> MutSlice<'a, T> {
-    pub fn get_mut(self, at: usize) -> Option<&'a mut T> {
-        if at >= self.len { None } else { Some(&mut self[at]) }
+    pub fn get_mut<U, I: SliceGetMut<'a, T, U>>(self, index: I) -> Option<U> {
+        index.lookup_mut(self)
     }
 
     pub fn iter_mut(self) -> SliceIterMut<'a, T> { SliceIterMut { rest: Some(self) } }
@@ -260,6 +294,12 @@ impl<'a, T> MutSlice<'a, T> {
 // stays borrowed by the iterator.
 #[derive(Drop)]
 pub struct SliceIterMut<'a, T> { rest: Option<&'a mut [T]> }
+
+impl<'a, T> iter::IntoIterator for MutSlice<'a, T> {
+    type Item = &'a mut T;
+    type IntoIter = SliceIterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter { self.iter_mut() }
+}
 
 impl<'a, T> iter::Iterator for SliceIterMut<'a, T> {
     type Item = &'a mut T;

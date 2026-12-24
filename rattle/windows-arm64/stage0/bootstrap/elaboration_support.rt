@@ -1,0 +1,48 @@
+#![targets("aarch64-windows")]
+mod heap;
+
+fn heap_order() -> u8 {
+    let mut heap: heap::BinaryHeap<u64> = heap::BinaryHeap::new();
+    if heap.pop().is_some() { return 1; }
+    for i in 0..257usize {
+        let key = (i * 13 % 257) as u64;
+        heap.push(key);
+        heap.push(key);
+    }
+    for i in (0..257usize).rev() {
+        let key = i as u64;
+        if heap.pop() != Some(key) { return 2; }
+        heap.push(u64::MAX);
+        if heap.pop() != Some(u64::MAX) || heap.pop() != Some(key) { return 3; }
+    }
+    if heap.pop().is_some() { return 4; }
+    42
+}
+
+fn main() -> u8 {
+    if heap_order() != 42 { return 5; }
+    // Elaboration sorts enum variants by signed discriminant.
+    let mut variants = vec![(0i128, 0u64), (i128::MAX, 1), (-1, 2), (i128::MIN, 3), (-1, 4)];
+    variants.sort_by_key(|it| it.0);
+    let order: Vec<u64> = variants.iter().map(|it| it.1).collect();
+    if order != vec![3u64, 2, 4, 0, 1] { return 6; }
+    if u128::MAX.checked_sub(1) != Some(u128::MAX - 1) || 0u128.checked_sub(1).is_some() { return 7; }
+    if !(2usize..2).is_empty() || !(3usize..2).is_empty() || (2usize..3).is_empty() { return 8; }
+    if (usize::MAX - 1..=usize::MAX).count() != 2 || (1usize..=0).count() != 0 { return 9; }
+    let mut counts = vec![0u32; 5];
+    let Some(crossed) = counts.get_mut(1usize..4) else { return 10; };
+    if crossed.contains(&1u32) { return 11; }
+    for count in crossed { *count = count.saturating_add(1); }
+    if counts != vec![0u32, 1, 1, 1, 0] { return 12; }
+    if counts.get_mut(3usize..2).is_some() || counts.get_mut(4usize..6).is_some() { return 13; }
+    let Some(empty) = counts.get_mut(5usize..5) else { return 14; };
+    if empty.len() != 0 { return 15; }
+    let mut mentions: Vec<Vec<usize>> = Vec::new();
+    mentions.resize(4, vec![1usize]);
+    mentions[0].push(2);
+    mentions.resize(2, vec![9usize]);
+    if mentions.len() != 2 || mentions[0] != vec![1usize, 2] || mentions[1] != vec![1usize] { return 16; }
+    mentions.resize(0, Vec::new());
+    if !mentions.is_empty() { return 17; }
+    42
+}

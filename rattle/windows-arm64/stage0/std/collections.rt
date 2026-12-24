@@ -109,11 +109,11 @@ impl<T> Vec<T> {
         tail
     }
 
-    pub fn get_mut(&mut self, at: usize) -> Option<&mut T> {
-        if at >= self.len { None } else { Some(&mut self.as_mut_slice()[at]) }
+    pub fn get_mut<'a, U, I: core::SliceGetMut<'a, T, U>>(&'a mut self, index: I) -> Option<U> {
+        self.as_mut_slice().get_mut(index)
     }
 
-    pub fn first_mut(&mut self) -> Option<&mut T> { self.get_mut(0) }
+    pub fn first_mut(&mut self) -> Option<&mut T> { self.get_mut(0usize) }
 
     pub fn iter_mut(&mut self) -> core::SliceIterMut<'_, T> { self.into_iter() }
 
@@ -211,9 +211,19 @@ impl<T> Vec<T> {
     }
 }
 
-impl<T: Copy> Vec<T> {
-    pub fn resize(&mut self, len: usize, value: T) { self.resize_with_copies(len, value); }
+impl<T: Clone + Drop> Vec<T> {
+    pub fn resize(&mut self, len: usize, value: T) {
+        if len <= self.len {
+            self.truncate(len);
+            return;
+        }
+        self.reserve_total(len);
+        while self.len + 1 < len { self.push(value.clone()); }
+        self.push(value);
+    }
+}
 
+impl<T: Copy> Vec<T> {
     pub fn resize_with_copies(&mut self, len: usize, value: T) {
         self.reserve_total(len);
         while self.len < len { self.push(value); }
