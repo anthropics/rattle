@@ -220,6 +220,7 @@ pub mod sync {
         impl AtomicBool {
             pub const fn new(value: bool) -> Self { AtomicBool(AtomicUsize::new(value as usize)) }
             pub fn load(&self, order: Ordering) -> bool { self.0.load(order) != 0 }
+            pub fn store(&self, value: bool, order: Ordering) { self.0.store(value as usize, order); }
             pub fn swap(&self, value: bool, order: Ordering) -> bool {
                 let p = &raw const self.0.0.0 as *mut usize;
                 let mut old = self.0.load(order);

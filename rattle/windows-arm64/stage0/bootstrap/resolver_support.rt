@@ -2,6 +2,8 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::cmp::Ordering;
+use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 fn combine(target: &mut [u8], source: &[u8]) {
     for (left, right) in target.iter_mut().zip(source.iter()) { *left |= *right; }
@@ -165,5 +167,38 @@ fn main() -> u8 {
     if left.min((2, 8, 0)) != (2, 8, 0) { return 70; }
     let reversed: Vec<u32> = (0..3u32).rev().collect();
     if reversed.as_slice() != &[2, 1, 0] { return 71; }
+    let parts: Range<u32> = 4..9;
+    if parts.start != 4 || parts.end != 9 { return 72; }
+    if !((1u128 << 127).is_power_of_two()) || u128::MAX.is_power_of_two() || 0u128.is_power_of_two() { return 73; }
+    if u32::try_from(u32::MAX as u128).ok() != Some(u32::MAX)
+        || u32::try_from((u32::MAX as u128) + 1).is_ok() { return 74; }
+    if u64::try_from(u64::MAX as u128).ok() != Some(u64::MAX)
+        || u64::try_from((u64::MAX as u128) + 1).is_ok() { return 75; }
+    if u128::MAX.to_string().as_str() != "340282366920938463463374607431768211455" { return 76; }
+    let yes: Result<bool, u8> = Ok(true);
+    let no: Result<bool, u8> = Err(42);
+    if yes != Ok(true) || yes == Ok(false) || no == yes || no != Err(42) || no == Err(0) { return 77; }
+    let mut a = HashMap::new();
+    let mut b = HashMap::with_capacity(48);
+    a.insert(1u32, Some(41u32));
+    a.insert(2, None);
+    b.insert(2u32, None);
+    if a == b { return 78; }
+    b.insert(1, Some(41));
+    if a != b { return 79; }
+    if let Some(slot) = a.get_mut(&1).and_then(|v| v.as_mut()) { *slot += 1; }
+    if a == b || a.get(&1) != Some(&Some(42)) { return 80; }
+    b.remove(&2);
+    b.insert(3, None);
+    b.insert(1, Some(42));
+    if a == b { return 81; }
+    if (4..4u32).min().is_some() || [9u32, 4, 6].iter().map(|n| *n).min() != Some(4) { return 82; }
+    if !'A'.is_ascii_alphanumeric() || !'0'.is_ascii_alphanumeric() || '_'.is_ascii_alphanumeric()
+        || 'Ł'.is_ascii_alphanumeric() { return 83; }
+    let flag = AtomicBool::new(false);
+    flag.store(true, Relaxed);
+    if !flag.load(Relaxed) { return 84; }
+    flag.store(false, Relaxed);
+    if flag.load(Relaxed) { return 85; }
     42
 }

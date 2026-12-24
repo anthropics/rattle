@@ -42,6 +42,8 @@ impl i64 {
 }
 
 impl u128 {
+    pub fn is_power_of_two(self) -> bool { self != 0 && (self & (self - 1)) == 0 }
+
     pub fn count_ones(self) -> u32 {
         ((self & u64::MAX as u128) as u64).count_ones() + ((self >> 64u32) as u64).count_ones()
     }
@@ -324,6 +326,20 @@ impl convert::TryFrom<u64> for u32 {
     type Error = num::TryFromIntError;
     fn try_from(value: u64) -> Result<u32, Self::Error> {
         if value > u32::MAX as u64 { Err(num::TryFromIntError) } else { Ok(value as u32) }
+    }
+}
+
+impl convert::TryFrom<u128> for u32 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u128) -> Result<u32, Self::Error> {
+        if value > u32::MAX as u128 { Err(num::TryFromIntError) } else { Ok(value as u32) }
+    }
+}
+
+impl convert::TryFrom<u128> for u64 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u128) -> Result<u64, Self::Error> {
+        if value > u64::MAX as u128 { Err(num::TryFromIntError) } else { Ok(value as u64) }
     }
 }
 

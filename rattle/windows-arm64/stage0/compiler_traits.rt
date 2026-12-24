@@ -165,6 +165,18 @@ pub mod iter {
             Skip { iter: self, count }
         }
 
+        final fn min(mut self) -> Option<Self::Item>
+        where
+            Self: Drop,
+            Self::Item: crate::cmp::Ord + Drop,
+        {
+            let mut smallest = self.next()?;
+            while let Some(it) = self.next() {
+                if it < smallest { smallest = it; }
+            }
+            Some(smallest)
+        }
+
         final fn max(mut self) -> Option<Self::Item>
         where
             Self: Drop,
@@ -594,6 +606,10 @@ impl<T> Option<T> {
         match self { Some(_) => true, None => false }
     }
 
+    pub fn as_mut(&mut self) -> Option<&mut T> {
+        match self { Some(value) => Some(value), None => None }
+    }
+
     pub fn as_ref(&self) -> Option<&T> {
         match self { Some(value) => Some(value), None => None }
     }
@@ -666,6 +682,17 @@ impl PartialEq for bool {
     fn eq(&self, other: &Self) -> bool { *self == *other }
 }
 impl Eq for bool {}
+
+impl<T: PartialEq, E: PartialEq> PartialEq for Result<T, E> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Ok(a), Ok(b)) => *a == *b,
+            (Err(a), Err(b)) => *a == *b,
+            _ => false,
+        }
+    }
+}
+impl<T: Eq, E: Eq> Eq for Result<T, E> {}
 
 impl<T: PartialEq> PartialEq for Option<T> {
     fn eq(&self, other: &Self) -> bool {

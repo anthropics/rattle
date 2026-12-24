@@ -57,6 +57,10 @@ impl fmt::Debug for char {
 
 // Use four base-2^32 limbs so freestanding code needs only native u64
 // division. The remainder is always below ten when another limb enters.
+impl ToString for u128 {
+    fn to_string(self) -> string::String { crate::format!("{}", self) }
+}
+
 impl fmt::Display for u128 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mask = 0xffff_ffffu128;
@@ -149,6 +153,10 @@ pub mod simd {
             }
         }
     }
+}
+
+pub mod ops {
+    pub use core::Range;
 }
 
 pub mod slice {
