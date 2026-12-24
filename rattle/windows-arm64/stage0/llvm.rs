@@ -60,7 +60,7 @@ fn decode(input: &str) -> Result<(Vec<Op<'_>>, usize)> {
                 _ => number(a)?,
             };
             let second = match tag {
-                "call" | "impl" => id(b),
+                "call" | "fn_addr" | "impl" => id(b),
                 _ => number(b)?,
             };
             Ok(Op(tag, first, second))
@@ -283,7 +283,7 @@ fn lower(input: &str) -> Result<String> {
         ir += &format!("%s{id} = type {{ {} }}\n", fields.join(", "));
     }
     ir += &module.globals;
-    // Both direct and resolved method calls enqueue their targets. Remove
+    // Calls and function address expressions enqueue their targets. Remove
     // each body before traversing it so recursive calls cannot re-emit it.
     let mut bodies: BTreeMap<_, _> = bodies.into_iter().collect();
     module.pending_functions.insert(main);
@@ -626,6 +626,13 @@ impl<'m, 'a> Function<'m, 'a> {
         let Op(op, n, variant) = self.r.next()?;
         match op {
             "atomic_load" | "atomic_store" | "compare_exchange" | "fetch_add" => self.atomic(op, n),
+            "fn_addr" => {
+                let params = self.r.expect("params")?;
+                let args = self.r.arguments(params)?;
+                let target = self.module.instances.resolve(variant, args)?;
+                let symbol = self.function_symbol(target)?;
+                Ok(Value(Ptr, format!("@{symbol}")))
+            }
             "addr" | "with_addr" => {
                 let base = self.operand()?;
                 base.0.check(&Ptr)?;
@@ -782,14 +789,33 @@ impl<'m, 'a> Function<'m, 'a> {
             v.0.check(&self.module.signatures[&callee].locals[i])?;
             args.push(v.to_string());
         }
-        let symbol = if let Some(name) = self.module.imports.get(&callee) {
-            name.to_string()
-        } else {
-            self.module.pending_functions.insert(callee);
-            format!("f{callee}")
-        };
+        let symbol = self.function_symbol(callee)?;
         let call = self.temp(format!("call {result} @{symbol}({})", args.join(", ")));
         Ok(Value(result, call))
+    }
+    fn function_symbol(&mut self, callee: usize) -> Result<String> {
+        require!(
+            self.module.signatures.contains_key(&callee),
+            "unknown function {callee}"
+        );
+        if let Some(name) = self.module.imports.get(&callee) {
+            return Ok(name.to_string());
+        }
+        self.module.pending_functions.insert(callee);
+        Ok(format!("f{callee}"))
+    }
+    fn indirect_call(&mut self, dest: usize, count: usize) -> Result<()> {
+        // MIR has already checked the callable type. Its erased pointer is
+        // paired with the instantiated locals of the caller or Fn adapter.
+        let pointer = self.operand()?;
+        pointer.0.check(&Ptr)?;
+        let result = self.local(dest)?;
+        let mut args = vec![];
+        for _ in 0..count {
+            args.push(self.operand()?.to_string());
+        }
+        let call = self.temp(format!("call {result} {}({})", pointer.1, args.join(", ")));
+        self.save(dest, Value(result, call))
     }
     fn repeat_array(&mut self) -> Result<Value> {
         let ty = self.r.ty()?;
@@ -906,6 +932,7 @@ impl<'m, 'a> Function<'m, 'a> {
                     self.save(n, Value(Ptr, slot))?;
                     self.body()?;
                 }
+                "indirect" => self.indirect_call(n, m)?,
                 "call" | "method" => {
                     let v = self.call(m, tag == "method")?;
                     self.save(n, v)?;

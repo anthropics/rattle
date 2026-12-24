@@ -17,6 +17,11 @@ macro_rules! format {
 }
 
 #[macro_export]
+macro_rules! unreachable {
+    () => { core::abort() };
+}
+
+#[macro_export]
 macro_rules! matches {
     ($value:expr, $pattern:pat $(if $guard:expr)? $(,)?) => {
         match $value { $pattern $(if $guard)? => true, _ => false }

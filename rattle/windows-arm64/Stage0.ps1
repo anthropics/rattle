@@ -10,6 +10,7 @@ param(
     [string[]]$Library = @(),
     [switch]$Runtime,
     [switch]$StreamOnly,
+    [switch]$Collections,
     [switch]$Staged,
     [hashtable]$Dependencies = @{},
     [switch]$MirOnly,
@@ -24,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 if ($StreamOnly -and !$Runtime) { throw '-StreamOnly requires -Runtime.' }
+if ($Collections -and (!$Runtime -or $StreamOnly)) { throw '-Collections requires the full -Runtime profile.' }
 if ($Staged -and $Backend -ne 'LLVM') { throw '-Staged requires -Backend LLVM.' }
 if ($Dependencies.Count -and !$Staged) { throw '-Dependencies requires -Staged.' }
 if ($Runtime -and ($Backend -ne 'LLVM' -or $Target -ne 'aarch64-windows')) {
@@ -118,7 +120,9 @@ $deps = foreach ($path in $Library) {
 $std = '[]'
 if ($Runtime) {
     $profileFile = if ($StreamOnly) { 'stream.rt' } else { 'cli.rt' }
-    $rootFile = ConvertTo-Source "$PSScriptRoot/stage0/std/lib.rt","$PSScriptRoot/stage0/std/$profileFile"
+    $stdFiles = @("$PSScriptRoot/stage0/std/lib.rt","$PSScriptRoot/stage0/std/$profileFile")
+    if ($Collections) { $stdFiles += "$PSScriptRoot/stage0/std/with_collections.rt" }
+    $rootFile = ConvertTo-Source $stdFiles
     $sources = @("$PSScriptRoot/../library/os/src/intrinsics.rt")
     if (!$StreamOnly) { $sources += "$PSScriptRoot/stage0/std/atomics.rt" }
     $intrinsics = ConvertTo-Source $sources
@@ -127,6 +131,9 @@ if ($Runtime) {
         $modules += '([ text "fmt" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/fmt.rt") + ')'
         $modules += '([ text "fs" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/fs.rt") + ')'
         $modules += '([ text "sync" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/sync.rt") + ')'
+        if ($Collections) {
+            $modules += '([ text "collections" ], ' + (ConvertTo-Source "$PSScriptRoot/stage0/std/collections.rt") + ')'
+        }
     }
     $std = '[ ' + ($modules -join ', ') + ' ]'
 }

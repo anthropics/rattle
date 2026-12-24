@@ -96,6 +96,16 @@ fn main() -> u8 {
     42
 }
 '@
+Test-Program functionPointers -Runtime -Source @'
+fn twice(n: u8) -> u8 { n * 2 }
+fn apply(f: fn(u8) -> u8, value: u8) -> u8 { f(value) }
+fn identity<T>(v: T) -> T { v }
+fn plus(n: u8) -> Option<u8> { Some(n + 1) }
+fn main() -> u8 {
+    if apply(twice, 21) != 42 || apply(identity::<u8>, 42) != 42 { return 1; }
+    Some(41u8).and_then(plus).unwrap_or(0)
+}
+'@
 if ($Smoke) { return }
 Test-Program stage0
 Test-Program adler32

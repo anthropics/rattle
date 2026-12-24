@@ -1,0 +1,289 @@
+use core::Drop;
+use core::cmp::{Ord, PartialOrd};
+use core::iter::Iterator;
+use crate::{Vec, vec, cmp, iter};
+
+// Operations used by the compiler's page tables and phrase dictionary.
+pub mod mem {
+    pub fn replace<T>(target: &mut T, value: T) -> T {
+        let p = &raw mut *target;
+        unsafe {
+            let old = crate::intrinsics::load(p);
+            crate::intrinsics::store(p, value);
+            old
+        }
+    }
+
+    pub fn swap<T>(left: &mut T, right: &mut T) {
+        // Both places are initialized, disjoint and exclusively borrowed.
+        unsafe {
+            let a = crate::intrinsics::load(&raw mut *left);
+            let b = replace(right, a);
+            crate::intrinsics::store(&raw mut *left, b);
+        }
+    }
+}
+
+impl<T> Default for Vec<T> {
+    fn default() -> Self { Vec::new() }
+}
+
+impl<T> Vec<T> {
+    pub fn get_mut(&mut self, at: usize) -> Option<&mut T> {
+        if at >= self.len { None } else { Some(&mut self.as_mut_slice()[at]) }
+    }
+
+    pub fn last_mut(&mut self) -> Option<&mut T> {
+        let last = self.len.checked_sub(1)?;
+        self.get_mut(last)
+    }
+
+    pub fn append(&mut self, other: &mut Self) {
+        let end = self.len + other.len;
+        self.reserve(end);
+        let width = core::ptr::size_of::<T>();
+        let at = core::ptr::addr(self.data) + self.len * width;
+        // Transfer the initialized prefix without dropping the moved values.
+        unsafe {
+            core::ptr::copy_nonoverlapping(core::ptr::with_addr(self.data, at), other.data, other.len * width);
+        }
+        self.len = end;
+        other.len = 0;
+    }
+
+    fn exchange(&mut self, a: usize, b: usize) {
+        if a == b { return; }
+        let (left, right) = self.as_mut_slice().split_at_mut(a.max(b));
+        mem::swap(&mut left[a.min(b)], &mut right[0]);
+    }
+
+    // Sort (key, original position) pairs to keep equal keys in input order.
+    pub fn sort_by_key<K: Ord + Drop, F: core::FnMut(&T) -> K + Drop>(&mut self, mut key: F) {
+        let mut order = Vec::with_capacity(self.len);
+        for i in 0..self.len { order.push((key(&self[i]), i)); }
+        order.sort_unstable();
+        // Follow each cycle, marking completed destinations with their own index.
+        for start in 0..self.len {
+            let mut here = start;
+            while order[here].1 != start {
+                let next = order[here].1;
+                self.exchange(here, next);
+                order[here].1 = here;
+                here = next;
+            }
+            order[here].1 = here;
+        }
+    }
+}
+
+impl<T: Copy> Vec<T> {
+    pub fn resize_with_copies(&mut self, len: usize, value: T) {
+        self.reserve(len);
+        while self.len < len { self.push(value); }
+        self.len = len;
+    }
+}
+
+impl<T: Drop> Vec<T> {
+    pub fn retain<F: core::FnMut(&T) -> bool + Drop>(&mut self, mut keep: F) {
+        let mut count = 0usize;
+        for i in 0..self.len {
+            if keep(&self[i]) {
+                self.exchange(count, i);
+                count += 1;
+            }
+        }
+        self.truncate(count);
+    }
+}
+
+impl<T: Drop + PartialEq> Vec<T> {
+    pub fn dedup(&mut self) {
+        let mut count = 0usize;
+        for i in 0..self.len {
+            if count == 0 || self[count - 1] != self[i] {
+                self.exchange(count, i);
+                count += 1;
+            }
+        }
+        self.truncate(count);
+    }
+}
+
+impl<T: Ord> PartialOrd for Vec<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<T: Ord> Ord for Vec<T> {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        for i in 0..self.len.min(other.len) {
+            let order = self[i].cmp(&other[i]);
+            if order != cmp::Ordering::Equal { return order; }
+        }
+        self.len.cmp(&other.len)
+    }
+}
+
+impl<T: Ord> Vec<T> {
+    fn sift_down(&mut self, mut root: usize, end: usize) {
+        while root < end / 2 {
+            let mut child = root * 2 + 1;
+            if child + 1 < end && self[child] < self[child + 1] { child += 1; }
+            if self[root] >= self[child] { break; }
+            self.exchange(root, child);
+            root = child;
+        }
+    }
+
+    pub fn sort_unstable(&mut self) {
+        let len = self.len;
+        for i in (0usize..len / 2).rev() { self.sift_down(i, len); }
+        for end in (1usize..len).rev() {
+            self.exchange(0, end);
+            self.sift_down(0, end);
+        }
+    }
+}
+
+impl<'a, T> iter::IntoIterator for &'a Vec<T> {
+    type Item = &'a T;
+    type IntoIter = core::SliceIter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter { self.as_slice().iter() }
+}
+
+// The iterator owns the original buffer. Only front..end remains initialized.
+pub struct VecIter<T> { data: *mut T, front: usize, end: usize }
+
+impl<T> VecIter<T> {
+    fn pointer(&self, i: usize) -> *mut T {
+        let at = core::ptr::addr(self.data) + i * core::ptr::size_of::<T>();
+        core::ptr::with_addr(self.data, at)
+    }
+}
+
+impl<T> iter::IntoIterator for Vec<T> {
+    type Item = T;
+    type IntoIter = VecIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        let Vec { data, len, capacity: _ } = self;
+        VecIter { data, front: 0, end: len }
+    }
+}
+
+impl<T> iter::Iterator for VecIter<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        if self.front == self.end { return None; }
+        let at = self.front;
+        self.front += 1;
+        Some(unsafe { crate::intrinsics::load(self.pointer(at)) })
+    }
+}
+
+impl<T> iter::DoubleEndedIterator for VecIter<T> {
+    fn next_back(&mut self) -> Option<T> {
+        if self.front == self.end { return None; }
+        self.end -= 1;
+        Some(unsafe { crate::intrinsics::load(self.pointer(self.end)) })
+    }
+}
+
+impl<T: vec::Element> Drop for VecIter<T> {
+    fn drop(&mut self) {
+        unsafe {
+            T::drop_elements(self.pointer(self.front), self.end - self.front);
+            let _ = crate::heap::release(self.data as *mut u8);
+        }
+    }
+}
+
+// Open addressing with one-based indices into an owned, dense entry list.
+// Encoding's phrase dictionaries only insert, so zero always ends a search.
+use core::hash::{Hash, Hasher};
+use core::iter::IntoIterator;
+
+struct Fingerprint(u64);
+impl Hasher for Fingerprint {
+    fn finish(&self) -> u64 { self.0 }
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ *byte as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+}
+
+impl Hash for Vec<u8> {
+    fn hash<H: Hasher>(&self, state: &mut H) { state.write(self.as_slice()); }
+}
+
+fn bucket<K: Hash>(key: &K, size: usize) -> usize {
+    let mut state = Fingerprint(0xcbf2_9ce4_8422_2325);
+    key.hash(&mut state);
+    state.finish() as usize % size
+}
+
+#[derive(Drop)]
+pub struct HashMap<K, V> {
+    slots: Vec<usize>,
+    entries: Vec<(K, V)>,
+}
+
+#[derive(Drop)]
+pub struct Entry<'a, K, V> { map: &'a mut HashMap<K, V>, key: K }
+
+impl<K: Hash, V> HashMap<K, V> {
+    pub fn new() -> Self {
+        HashMap { slots: crate::from_elem(0, 8), entries: Vec::new() }
+    }
+
+    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+
+    fn locate(&self, key: &K) -> usize {
+        let size = self.slots.len();
+        let mut at = bucket(key, size);
+        loop {
+            let item = self.slots[at];
+            if item == 0 || self.entries[item - 1].0 == *key { return at; }
+            at = (at + 1) % size;
+        }
+    }
+
+    pub fn get(&self, key: &K) -> Option<&V> {
+        let index = self.slots[self.locate(key)].checked_sub(1)?;
+        Some(&self.entries[index].1)
+    }
+
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+        Entry { map: self, key }
+    }
+
+    fn grow(&mut self) {
+        let size = self.slots.len() * 2;
+        let mut slots = crate::from_elem(0usize, size);
+        for i in 0..self.entries.len() {
+            let mut at = bucket(&self.entries[i].0, size);
+            while slots[at] != 0 { at = (at + 1) % size; }
+            slots[at] = i + 1;
+        }
+        self.slots = slots;
+    }
+}
+
+impl<'a, K: Hash + Drop, V: Default> Entry<'a, K, V> {
+    pub fn or_default(self) -> &'a mut V {
+        let Entry { map, key } = self;
+        if map.entries.len() >= map.slots.len() / 2 { map.grow(); }
+        let at = map.locate(&key);
+        if map.slots[at] == 0 {
+            map.entries.push((key, V::default()));
+            map.slots[at] = map.entries.len();
+        }
+        let index = map.slots[at] - 1;
+        &mut map.entries[index].1
+    }
+}
+
+impl<K, V> IntoIterator for HashMap<K, V> {
+    type Item = (K, V);
+    type IntoIter = VecIter<(K, V)>;
+    fn into_iter(self) -> Self::IntoIter { self.entries.into_iter() }
+}

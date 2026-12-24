@@ -546,6 +546,16 @@ log uses `split_first_chunk` to read fixed-size headers and `div_ceil`
 to count packed words. Dropping a `Result` releases any owned payload,
 including a second log rejected by `SetOnce`.
 
+The [encoding test](stage0/TestEncoding.ps1) builds the complete
+`compiler/encoding` crate with `-Runtime -Collections -Staged`. The optional
+[collections module](stage0/std/collections.rt) adds owning vector
+iteration, heapsort, stable sorting by key and an open-addressed hash map.
+The map supports insertion through `entry().or_default()`, lookup and
+iteration. Its deterministic hash is intended for trusted compiler inputs.
+The LLVM backend can take the address of a named function, including a
+generic instance, and call it through a function pointer. The reference
+front end supplies the typed MIR and the adapters for callable traits.
+
 The [diagnostics test](stage0/bootstrap/reports.rt) stores owned messages
 in `Vec<(Span, String)>` and checks equality and debug formatting. The
 full runtime can clone vectors of cloneable elements. Truncation, clearing

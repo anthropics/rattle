@@ -9,7 +9,7 @@ from RattleLanguage.Limits use CompilationConfig
 from RattleLanguage.Target use Platform, arm64_windows, platform_name, x64_linux
 from RattleReference.Names.Items use EffortConfig, Item, Items, a_function, lang, own_arguments, since
 from RattleReference.Encoding.BuiltIn use Definition, built_ins_at, of_code, of_impl, of_type, of_static
-from RattleReference.Encoding.Numbering use arrays, tuples
+from RattleReference.Encoding.Numbering use arrays, pointers, tuples
 from RattleReference.Names.Crates use Crate, main_of
 from RattleReference.Names.Queries use result_of
 from RattleReference.Traits use normalize_fully, param_env
@@ -126,7 +126,7 @@ checkpoint step = elim (step tt) [
 abbrev Front : Type 0
 Front = Platform × (ℕ × ℕ) × Code × List Definition
 
--- The reference linker supplies aggregate drop glue on demand. The LLVM
+-- The reference linker supplies drops and pointer call adapters on demand. The LLVM
 -- emitter takes a closed list, so include each referenced impl and method.
 abbrev generic_terms : Definition → List M.Term
 generic_terms (of_code _ f) = f.generics.terms
@@ -135,13 +135,14 @@ generic_terms (of_type _ it) = it.generics.terms
 generic_terms (of_static it) = it.terms
 generic_terms _ = []
 
-abbrev aggregate_drops : Items → List Definition → List Definition
-aggregate_drops items definitions =
+abbrev builtin_glue : Items → List Definition → List Definition
+builtin_glue items definitions =
     let drop = lang items "drop" in
     let needed = filter_map (elim [
       | M.impl_term id _ ↦
           let ty = owner_id id in
-          if (ty == arrays || owner_id ty == tuples) && id == nested ty drop then some id else none
+          if owner_id ty == pointers || ((ty == arrays || owner_id ty == tuples) && id == nested ty drop)
+          then some id else none
       | _ ↦ none
     ]) (flat_map generic_terms definitions) in
     flat_map (λ id. filter (elim [
@@ -154,7 +155,7 @@ abbrev finish : Stage → Libraries → Files → Result Front
 finish stage deps files = do
   program ← libraries stage.program stage.names deps files
   main ← entry stage.statuses program
-  let glue = aggregate_drops program.items program.definitions
+  let glue = builtin_glue program.items program.definitions
   pure (program.items.platform, main, stage.imports, program.definitions ++ glue)
 
 abbrev pub front : Platform → Text → Files → Libraries → Files → Result Front

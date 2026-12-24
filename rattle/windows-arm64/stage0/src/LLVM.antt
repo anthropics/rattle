@@ -92,7 +92,13 @@ abbrev ordering : M.Ordering → ℕ
 ordering M.acquire_release = 0
 ordering M.seq_cst = 1
 
+abbrev argument : M.GenericArg → Code
+argument (M.known i) = index i
+argument _ = [ ("bad_argument", 0, 0) ]
+
 abbrev value : M.Rvalue → Code
+value (M.function_pointer (M.function id args)) =
+    [ ("fn_addr", 0, id), ("params", length args, 0) ] ++ flat_map argument args
 value (M.operand x) = operand x
 value (M.static_pointer id) = [ ("static_pointer", id, 0) ]
 value (M.intrinsic M.addr (x ∷ [])) = ("addr", 0, 0) ∷ operand x
@@ -125,10 +131,6 @@ value (M.size_of t) = ("size", 0, 0) ∷ ty t
 value (M.align_of t) = ("align", 0, 0) ∷ ty t
 value _ = [ ("bad_rvalue", 0, 0) ]
 
-abbrev argument : M.GenericArg → Code
-argument (M.known i) = index i
-argument _ = [ ("bad_argument", 0, 0) ]
-
 abbrev bulk : M.BulkOp → Code
 bulk M.copy_bytes = [ ("move_bytes", 0, 0) ]
 bulk M.copy_nonoverlapping = [ ("copy_bytes", 0, 0) ]
@@ -142,6 +144,8 @@ abbrev mutual
   body (M.seq (M.store p x) rest) = [ ("store", 0, 0) ] ++ place p ++ operand x ++ body rest
   body (M.seq (M.with_storage n t inner) rest) =
       [ ("storage", n, 0) ] ++ ty t ++ body inner ++ body rest
+  body (M.seq (M.call n (M.indirect pointer) xs) rest) =
+      ("indirect", n, length xs) ∷ (operand pointer ++ flat_map operand xs ++ body rest)
   body (M.seq (M.call n (M.function id args) xs) rest) =
       [ ("call", n, id), ("params", length args, 0) ] ++ flat_map argument args ++
       [ ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest

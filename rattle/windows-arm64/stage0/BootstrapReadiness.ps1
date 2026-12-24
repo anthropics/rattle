@@ -87,8 +87,8 @@ function Invoke-Probe {
     param([string]$Name, [string]$Main = 'fn main() -> u8 { 42 }', [string]$Library,
           $Entry, [switch]$Original, [string[]]$Module, [switch]$Native, [string[]]$ArgumentList)
     if ($Name -notlike $Probe) { return }
-    # The complete base graph exceeds the checker budget in a single evaluation.
-    $useStages = $Staged -or $Name -eq 'base'
+    # The complete base and encoding graphs exceed the budget in a single evaluation.
+    $useStages = $Staged -or $Name -in 'base','encoding'
     $base = [IO.Directory]::CreateDirectory("$work/$Name").FullName
     $app = "$base/app"
     $libs = @()
@@ -126,6 +126,11 @@ function Invoke-Probe {
         Source=$app; Library=$libs; Backend='LLVM'; Runtime=$true; Checker=$Checker
         Staged=$useStages; Dependencies=$edges
         Directory="$base/output"; MemoryGiB=4; Run=$Native; MirOnly=(!$Native)
+    }
+    if ($Name -eq 'encoding') {
+        $edges.app = @('std','base','encoding')
+        $options.Collections = $true
+        $options.MemoryGiB = 6
     }
     if ($ArgumentList) { $options.ArgumentList = $ArgumentList }
     $detail = ''
@@ -177,6 +182,8 @@ fn main() -> u8 {
     Invoke-Probe limits -Library compiler/limits -Native -Main $limitsTest
     $claimsTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/claims.rt" -Raw
     Invoke-Probe base -Library compiler/base -Main $claimsTest -Native
+    $encodingTest = Get-Content -LiteralPath "$PSScriptRoot/bootstrap/encoding.rt" -Raw
+    Invoke-Probe encoding -Library compiler/encoding -Main $encodingTest -Native
     Invoke-Probe base_item -Library compiler/limits -Module @(
         'compiler/base/src/id.rt','compiler/base/src/name.rt',
         'compiler/base/src/item_index.rt','compiler/base/src/item_index',

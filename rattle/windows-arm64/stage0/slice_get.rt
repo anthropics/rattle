@@ -1,4 +1,17 @@
 impl<'a, T> RefSlice<'a, T> {
+    pub fn as_chunks<const N: usize>(self) -> (&'a [[T; N]], &'a [T]) {
+        if N == 0 { abort(); }
+        let count = self.len / N;
+        let (prefix, rest) = self.split_at(count * N);
+        // Array elements have the same alignment and cover exactly the prefix.
+        (unsafe { slice(prefix.start as *const [T; N], count) }, rest)
+    }
+
+    pub fn split_first(self) -> Option<(&'a T, &'a [T])> {
+        let (head, rest) = self.split_at_checked(1)?;
+        Some((&head[0], rest))
+    }
+
     pub fn split_first_chunk<const N: usize>(self) -> Option<(&'a [T; N], &'a [T])> {
         let (head, rest) = self.split_at_checked(N)?;
         // The checked prefix has exactly N elements and the array has T's alignment.
@@ -52,5 +65,11 @@ impl<'a, R: SliceRange> SliceIndex<&'a str> for R {
             Some(part) => part,
             None => abort(),
         }
+    }
+}
+
+impl<'a, T> MutSlice<'a, T> {
+    pub fn split_at_mut_checked(self, middle: usize) -> Option<(&'a mut [T], &'a mut [T])> {
+        if middle > self.len { None } else { Some(self.split_at_mut(middle)) }
     }
 }

@@ -1,7 +1,7 @@
 # Can Rattle build itself on Windows ARM64?
 
-**No.** The Windows Stage 0 driver can build the complete `compiler/base`
-crate and run a program that uses it. Both upstream entry points exclude
+**No.** The Windows Stage 0 driver can build `compiler/base` and
+`compiler/encoding` together and run programs that use both. The entry points exclude
 Windows, and changing their target declarations exposes further dependencies.
 No Windows Stage 1 compiler has been built.
 
@@ -17,7 +17,8 @@ From the repository root in PowerShell 7.4 or newer, run either command.
 The inventory needs only the checkout. The full run executes trusted test
 programs on Windows ARM64. It uses [Stage0.ps1](Stage0.ps1) with the
 [LLVM backend](README.md#llvm-backend-for-reference-mir), the Windows
-runtime, a release AnTT checker and a 4 GiB checker limit per probe.
+runtime and a release AnTT checker. The checker limit is 4 GiB per
+evaluation for most probes and 6 GiB for `encoding`.
 Use `-Checker` for another checker path. Use `-Probe file_header` or
 `-Probe 'derive-*'` to rerun selected cases.
 
@@ -67,7 +68,7 @@ The library probes include their compiler dependencies in build order
 and use Windows Stage 0 [core](stage0/core.rt) and [std](stage0/std/lib.rt).
 By default the driver exposes all earlier libraries to each later one.
 Use `-Staged` to pass the direct dependencies from the inventory. The `base`
-probe always uses stages to stay within the checker budget. The nineteen
+and `encoding` probes always use stages to stay within the checker budget. The twenty
 native controls run generated code. The other probes request MIR only.
 
 | Input | Change in the probe | Result |
@@ -85,6 +86,7 @@ native controls run generated code. The other probes request MIR only.
 | [base_filter](stage0/bootstrap/filter.rt) | Record IDs and check both bits through shared filters | Native exit 42 |
 | [base_item](../compiler/base/src/item.rt) | Build a path and compare its ID with the ID computed from its components | Native exit 42 |
 | [base](../compiler/base/src/lib.rt) | Windows target, complete crate with item paths and claims | Native exit 42 |
+| [encoding](../compiler/encoding/src/lib.rt) | Windows target, complete crate with file codec, catalog and text compression | Native exit 42 |
 | [memo](../compiler/base/memo/src/lib.rt) | Windows target, fill a memo twice and read the first value | Native exit 42 |
 | [bootstrap_arc](stage0/bootstrap/arc.rt) | Share file ranges using the compiler's `SharedBytes` type | Native exit 42 |
 | [file_header](../compiler/cli/header/src/lib.rt) | Windows target, header and version round trip | Native exit 42 |
@@ -263,6 +265,33 @@ assuming a log order. Calling `start_claims` again must preserve the log
 and drop the rejected value. Only the two buffers owned by the global
 log may remain allocated when the program exits.
 
+## Compiler encoding
+
+```powershell
+./rattle/windows-arm64/stage0/BootstrapReadiness.ps1 -Probe encoding
+./rattle/windows-arm64/stage0/TestEncoding.ps1
+```
+
+[TestEncoding.ps1](stage0/TestEncoding.ps1) compiles all 16 source files
+of [encoding](../compiler/encoding/src/lib.rt). The staged build saves
+the runtime, two lemma crates, limits, base and encoding before compiling
+the [test program](stage0/bootstrap/encoding.rt). Only the temporary root
+target declarations of limits, base and encoding change.
+
+* The test checks the bytes of `app::main` against a fixed vector, reads
+  back its names and ID, and verifies errors for checksum damage, malformed
+  UTF-8, noncanonical lengths, truncation and trailing bytes.
+* It decodes a shared value at a nonzero offset and checks reference counts.
+  The page test writes records out of key order, requests a page twice,
+  fills the catalog from memory and reads the expected record.
+* The text test builds a phrase dictionary and decompresses a repeated
+  string. It exercises a function pointer passed to `Option::and_then`.
+  Additional checks cover hash collisions, stable sorting, partially
+  consumed owning iterators and packed numbers.
+
+The test links the generated LLVM at both optimization levels with the
+allocation and file handle counters. All buffers must be released at exit.
+
 ## Compiler memoization
 
 ```powershell
@@ -314,7 +343,8 @@ its methods and its `Model` and `Clone` implementations from
 [shared.rt](../compiler/encoding/src/shared.rt). It checks that a slice
 survives its original owner, verifies reference counts and compares MIR,
 instruction selection and LLVM byte for byte between the two build modes.
-This tests part of `encoding`. The complete crate still has other dependencies.
+The [full encoding test](#compiler-encoding) also checks the shared decoder
+with the actual upstream module.
 
 ## Next milestones
 

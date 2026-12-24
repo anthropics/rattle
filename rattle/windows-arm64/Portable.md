@@ -19,6 +19,7 @@ Set-Location rattle/windows-arm64
 ./stage0/TestArc.ps1
 ./stage0/TestLimits.ps1
 ./stage0/TestBase.ps1
+./stage0/TestEncoding.ps1
 ./stage0/TestCodes.ps1
 ./stage0/Inflate.ps1
 ./stage0/TestInflate.ps1
@@ -145,6 +146,12 @@ staged limits crate. The claims test builds the complete compiler base crate
 in stages, checks path formatting and ID values, and reads back binary names.
 It checks that only the two buffers owned by the global log remain live
 after repeated initialization.
+
+Run `./stage0/TestEncoding.ps1` to compile the entire compiler encoding
+crate and run the native tests at `-O0` and `-O2`. This test enables
+`-Collections` and uses a 6 GiB checker limit per stage. It checks the
+file format, shared buffers, paged records and the compressor used for
+repeated text. The test uses in-memory byte buffers.
 
 Run `./stage0/Test.ps1`, `./stage0/TestTargets.ps1`,
 `./stage0/TestLLVM.ps1` and `./stage0/TestRuntime.ps1` for the stage 0

@@ -135,5 +135,30 @@ pub mod sync {
 
         word!(AtomicU64, u64);
         word!(AtomicUsize, usize);
+
+        // Keep a 0/1 word so the same acquire/release operations as AtomicUsize apply.
+        #[derive(Drop)]
+        pub struct AtomicBool(AtomicUsize);
+        unsafe impl crate::Send for AtomicBool {}
+        unsafe impl crate::Sync for AtomicBool {}
+
+        impl AtomicBool {
+            pub const fn new(value: bool) -> Self { AtomicBool(AtomicUsize::new(value as usize)) }
+            pub fn load(&self, order: Ordering) -> bool { self.0.load(order) != 0 }
+            pub fn swap(&self, value: bool, order: Ordering) -> bool {
+                let p = &raw const self.0.0.0 as *mut usize;
+                let mut old = self.0.load(order);
+                loop {
+                    let seen = unsafe {
+                        match order {
+                            Ordering::SeqCst => compare_sc(p, old, value as usize),
+                            _ => compare_exchange(p, old, value as usize),
+                        }
+                    };
+                    if seen == old { return old != 0; }
+                    old = seen;
+                }
+            }
+        }
     }
 }

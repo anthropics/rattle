@@ -259,14 +259,13 @@ pub(super) fn collect<'a>(
                     result,
                 },
             );
-            // Only a call record can introduce a params record. Walk the
-            // prefix stream once to discover calls, including nested blocks.
+            // Discover direct calls and address-taken functions before emission.
             for (i, &Op(tag, _, callee)) in r.ops.iter().enumerate() {
                 if tag == "method" {
                     calls.push(method_call(&r.terms, callee, &mut &r.ops[i + 1..])?);
                     continue;
                 }
-                if tag != "call" {
+                if !matches!(tag, "call" | "fn_addr") {
                     continue;
                 }
                 let Some(&Op("params", arity, _)) = r.ops.get(i + 1) else {
