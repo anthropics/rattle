@@ -220,6 +220,7 @@ $options = @{
 ./stage0/TestCompilerCrate.ps1 types @options
 ./stage0/TestCompilerCrate.ps1 lower @options
 ./stage0/TestCompilerCrate.ps1 borrowck @options
+./stage0/TestCompilerCrate.ps1 resolve @options
 ```
 
 These tests compile the corresponding compiler libraries and use LLVM
@@ -239,6 +240,11 @@ optimization levels and checks the executable in AnTT and on Windows.
 This test does not parse or type-check source text. The separate
 `borrowck` test checks a valid typed body and checks diagnostics
 for reading an unassigned local and assigning an immutable local twice.
+
+The `resolve` test compiles all 185 resolver files. It parses two
+modules, checks imports and exports, and verifies errors for an unknown
+type and a dependency with incompatible target support. Its declaration
+groups preserve forward imports and can be restored independently.
 
 Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
 the upstream agenda and ordered map with a Windows pool adapter.

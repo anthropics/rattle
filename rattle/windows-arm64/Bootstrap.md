@@ -596,6 +596,33 @@ All 2,350 items translated. The native tests and allocation checks
 passed at both optimization levels. Stage 0 does not automatically
 apply the borrow checker to the programs it compiles.
 
+## Name resolution
+
+```powershell
+# From rattle/windows-arm64 with the multi-query AnTT checker
+$opts = @{
+    StageCache = './build/compiler-cache'
+    ModuleCache = './build/checker-cache'
+    BatchesPerCheck = 8
+    ArenaNodes = 28000000
+}
+./stage0/TestCompilerCrate.ps1 resolve @opts
+```
+
+This compiles all 185 [resolver](../compiler/resolve/src/lib.rt) files,
+changing only the root target. The build reuses the same 18 preceding
+libraries as the type checker. Five declaration groups share the import
+pass. All 4,646 items translated in 59 batches. The test uses the
+compiler's parser, `resolve_crate` and `Interface` to resolve an imported
+tuple struct, diagnose an unknown type, export a public function and
+reject an incompatible target in a downstream crate.
+
+The native executable and allocation checks passed at `-O0` and `-O2`.
+The pool uses one thread. Use trusted directories for both caches.
+The 8 GiB limit applies to one evaluation. It does not bound the combined
+memory used by AnTT, PowerShell and the linker. The build writes several
+hundred megabytes of intermediate files.
+
 ## Resolver operations
 
 ```powershell
