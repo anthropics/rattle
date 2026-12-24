@@ -1,9 +1,9 @@
 #requires -Version 7.4
 # Run in a fresh PowerShell process. Rebuild everything from the archive alone.
 [CmdletBinding()]
-param([string]$Archive = "$PSScriptRoot/build/rattle-windows-arm64.zip")
+param([string]$Archive = "$PSScriptRoot/build/rattle-windows-arm64.zip", [switch]$Smoke)
 $ErrorActionPreference = 'Stop'
-$llvm = Split-Path -Parent (Get-Command clang.exe -CommandType Application).Source
+$llvm = if ($Smoke) { '' } else { Split-Path -Parent (Get-Command clang.exe -CommandType Application).Source }
 $dest = Join-Path "$PSScriptRoot/build" "portable test $([guid]::NewGuid())"
 [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $Archive).Path, $dest)
 $win = "$dest/rattle/windows-arm64"
@@ -27,11 +27,23 @@ foreach ($name in 'antt','frontend','rt-kernel','mir-llvm','rattle-arm64','rattl
 $tools = $env:PATH
 try {
     $env:PATH = "$PSHOME;$env:SystemRoot\System32;$env:SystemRoot"
-    foreach ($tool in 'clang','lld','rustc','cargo','rustup') {
+    foreach ($tool in 'clang','lld','link','rustc','cargo','rustup') {
         if (Get-Command $tool -ErrorAction SilentlyContinue) { throw "Unexpected tool $tool" }
     }
+    ./stage0/TestSourceText.ps1
     ./stage0/TestArm64Backend.ps1 -Smoke
     ./stage0/TestParser.ps1
+    $program = ./CompileArm64.ps1 examples/loop.rmi -Run
+    if ($program.NativeExit -ne 42 -or $program.ModelExit -ne 42) { throw 'Incorrect packed example result.' }
+    $report = [IO.Directory]::CreateDirectory("$PWD/build/image stamp").FullName
+    [IO.File]::WriteAllText("$report/antt-project.json",'{"name":"View","src":"."}')
+    [IO.File]::WriteAllText("$report/Lib.antt","value : Type 1`nvalue = Type 0`n")
+    $doc = & ./tools/antt.exe report --no-cache "$report/Lib.antt" | ConvertFrom-Json -AsHashtable
+    $expected = (Get-FileHash ./tools/antt.exe).Hash.ToLowerInvariant()
+    if ($LASTEXITCODE -or !$doc.antt.kernel_build.EndsWith(".bid-$expected")) {
+        throw 'The packaged checker reported an incorrect Windows build ID.'
+    }
+    if ($env:RATTLE_TEST_SMOKE -eq '1') { exit 0 }
 } finally { $env:PATH = $tools }
 ./Test.ps1
 ./TestControl.ps1
@@ -67,6 +79,8 @@ if ($LASTEXITCODE) { throw 'ARM64 MIR proofs failed to check.' }
 '@
 $process = [Diagnostics.ProcessStartInfo]::new("$PSHOME/pwsh.exe")
 $process.Environment['RATTLE_TEST_ROOT'] = $win
+$process.Environment['RATTLE_TEST_SMOKE'] = if ($Smoke) { '1' } else { '0' }
+$process.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
 $process.Environment['RATTLE_TEST_LLVM'] = $llvm
 $process.ArgumentList.Add('-NoProfile')
 $process.ArgumentList.Add('-NonInteractive')

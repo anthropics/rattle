@@ -8,9 +8,14 @@ It needs no installed Rust, assembler or linker.
 ```powershell
 Set-Location rattle/windows-arm64
 ./CompileArm64.ps1 examples/stage0.rt -Run
+./CompileArm64.ps1 examples/loop.rmi -Run
 ```
 
-The example calls an addition function in a loop and returns 42. The
+Both examples call an addition function in a loop and return 42.
+The first starts with Rattle source. The second starts with a closed
+program of packed compiler MIR functions. For that input the Rattle
+backend selects instructions itself. Only the executable model needs
+AnTT. The packed file is a Windows test format for trusted programs. The
 reference front end selects instructions from typed MIR. The native
 Rattle backend encodes them and writes Windows unwind records to a
 single Rattle object. Its link step turns the object into an executable. AnTT evaluates that image before the driver publishes
@@ -46,7 +51,9 @@ Set-Location rattle/windows-arm64
 ./stage0/TestDiagnostics.ps1
 ./stage0/TestMemo.ps1
 ./stage0/TestArc.ps1
-./stage0/TestStageCache.ps1
+./stage0/TestStageCache.ps1 -Grouped
+./stage0/TestSourceText.ps1
+./stage0/TestPackedMir.ps1 -BatchesPerCheck 4 -StageCache ./build/cache
 ./stage0/TestLimits.ps1
 ./stage0/TestBase.ps1
 ./stage0/TestEncoding.ps1
@@ -76,9 +83,10 @@ Set-Location rattle/windows-arm64
 'hello' | ./build/llvm/compress.exe 6 | ./build/llvm/decompress.exe
 ```
 
-The kit includes prebuilt native front ends and the AnTT checker. They were
-built with Rust. Using them requires no Rust installation, Cargo, Git or
-symlink support. Edit the included sources and rerun the build commands.
+The kit includes a Rattle parser and ARM64 backend built with Stage 0.
+The other prebuilt front ends and the AnTT checker were built with Rust.
+PowerShell loads the included source encoder with `Add-Type`. Using the
+kit requires no Rust installation, Cargo, Git or symlink support. Edit the included sources and rerun the build commands.
 The checked compiler handles small closed programs like count.rt.
 The separate experimental LLVM compiler accepts the included zlib dialect
 and assumes trusted, well-typed inputs. Verification checks selected ARM64
@@ -200,16 +208,37 @@ and UTF-8 paths. `TestTypeValues.ps1` runs the compiler's full name, head,
 wide constant and level modules on Windows ARM64.
 
 For larger experimental builds run the following command. You can also
-change `types` to `expansion`, `traits` or `layout`.
+change `types` to `expansion`, `traits`, `layout`, `foreign` or `field_order`.
 
 ```powershell
-./stage0/TestCompilerCrate.ps1 types -StageCache ./build/cache
+$options = @{
+    StageCache = './build/cache'
+    ModuleCache = './build/checker-cache'
+    ArenaNodes = 28000000
+    BatchesPerCheck = 8
+}
+./stage0/TestCompilerCrate.ps1 types @options
+./stage0/TestCompilerCrate.ps1 lower @options
+./stage0/TestCompilerCrate.ps1 borrowck @options
 ```
 
 These tests compile the corresponding compiler libraries and use LLVM
 MinGW for native execution. Run one at a time. Each evaluation gets an
 8 GiB limit in addition to the driver's and checker's other memory.
-Use `-MirOnly` to stop before code generation.
+Use `-MirOnly` to stop before code generation. Keep both caches in
+trusted local directories. The stage cache holds compiler state and
+translated fragments. The optional module cache lets AnTT trust
+previously checked modules when translating more of the same snapshot.
+Remove the `ModuleCache` setting to check the snapshot each time.
+
+The `lower` test starts from a typed body for `20 + 22` constructed
+with the compiler's own body writer. It runs the upstream lowering
+pass, writes packed MIR and uses the bundled Rattle backend to produce
+a standalone Windows program. The test compares the output from both
+optimization levels and checks the executable in AnTT and on Windows.
+This test does not parse or type-check source text. The separate
+`borrowck` test checks a valid typed body and checks diagnostics
+for reading an unassigned local and assigning an immutable local twice.
 
 Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
 the upstream agenda and ordered map with a Windows pool adapter.

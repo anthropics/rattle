@@ -1,21 +1,28 @@
 #requires -Version 7.4
 # Run once on a developer machine. The extracted kit needs only PowerShell and LLVM MinGW.
 [CmdletBinding()]
-param([string]$StageCache = "$PSScriptRoot/build/compiler-cache")
+param(
+    [string]$StageCache = "$PSScriptRoot/build/compiler-cache",
+    [string]$AnttTargetDir = "$PSScriptRoot/../../antt/target"
+)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $build = (New-Item -ItemType Directory -Force "$PSScriptRoot/build").FullName
 $frontend = "$PSScriptRoot/frontend/dialect"
 $toolchain = '+stable-aarch64-pc-windows-gnullvm'
-cargo $toolchain build --release --locked --manifest-path "$root/antt/Cargo.toml" --target-dir "$root/antt/target" -j 4 -p antt
+$AnttTargetDir = [IO.Path]::GetFullPath($AnttTargetDir, $PWD.Path)
+cargo $toolchain build --release --locked --manifest-path "$root/antt/Cargo.toml" --target-dir $AnttTargetDir -j 4 -p antt
+$checker = (Resolve-Path "$AnttTargetDir/release/antt.exe").Path
 cargo $toolchain build --release --locked --manifest-path "$frontend/Cargo.toml" --target-dir "$frontend/target" --bin rt-kernel
 rustc $toolchain --edition 2024 -O "$PSScriptRoot/frontend/main.rs" -o "$build/control-release.exe"
 rustc $toolchain --edition 2024 -O "$PSScriptRoot/stage0/llvm.rs" -o "$build/mir-llvm-release.exe"
 
-$backend = & "$PSScriptRoot/stage0/BuildArm64Backend.ps1" -StageCache $StageCache
-& "$PSScriptRoot/stage0/TestArm64Backend.ps1" -Emitter $backend.Executable -Smoke
-$parser = & "$PSScriptRoot/stage0/BuildSyntax.ps1" -StageCache $StageCache
+$options = @{ Checker=$checker; BatchesPerCheck=4; StageCache=$StageCache }
+$backend = & "$PSScriptRoot/stage0/BuildArm64Backend.ps1" @options
+$packed = & "$PSScriptRoot/stage0/TestPackedMir.ps1" @options -Emitter $backend.Executable
+& "$PSScriptRoot/stage0/TestArm64Backend.ps1" -Checker $checker -Emitter $backend.Executable -Smoke
+$parser = & "$PSScriptRoot/stage0/BuildSyntax.ps1" -Checker $checker -BatchesPerCheck 4 -StageCache $StageCache
 & "$PSScriptRoot/stage0/TestParser.ps1" -Parser $parser.Executable
 $win = 'rattle/windows-arm64'
 $archive = "$build/rattle-windows-arm64.zip"
@@ -28,10 +35,11 @@ function Add-KitFile([string]$Path, [string]$Name) {
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $Path, $Name)
 }
 try {
-    Add-KitFile "$root/antt/target/release/antt.exe" "$win/tools/antt.exe"
+    Add-KitFile $checker "$win/tools/antt.exe"
     Add-KitFile "$frontend/target/release/rt-kernel.exe" "$win/tools/rt-kernel.exe"
     Add-KitFile "$build/mir-llvm-release.exe" "$win/tools/mir-llvm.exe"
     Add-KitFile $backend.Executable "$win/tools/rattle-arm64.exe"
+    Add-KitFile $packed.Mir "$win/examples/loop.rmi"
     Add-KitFile $parser.Executable "$win/tools/rattle-parse.exe"
     Add-KitFile "$build/control-release.exe" "$win/tools/frontend.exe"
     Add-KitFile "$PSScriptRoot/Portable.md" 'README.md'
@@ -40,17 +48,22 @@ try {
         'rattle/third_party/lean-zip/LICENSE','antt/lib/antt-project.json','antt/lib/native/antt-project.json',
         "$win/Build.ps1","$win/Control.ps1","$win/Tools.ps1","$win/Test.ps1","$win/TestControl.ps1",
         "$win/CompileArm64.ps1","$win/stage0/BuildArm64Backend.ps1","$win/stage0/TestArm64Backend.ps1",
-        "$win/stage0/bootstrap/arm64/*.rt",
+        "$win/stage0/bootstrap/arm64/*.rt","$win/stage0/TestPackedMir.ps1","$win/stage0/bootstrap/packed_examples.rt",
         "$win/stage0/TestTypeSupport.ps1","$win/stage0/bootstrap/type_support.rt","$win/stage0/InspectPending.ps1",
         "$win/stage0/BuildSyntax.ps1","$win/stage0/TestSyntax.ps1","$win/stage0/TestParser.ps1",
         "$win/stage0/bootstrap/rattle-parse.rt","$win/stage0/bootstrap/syntax.rt",
         "$win/stage0/TestCompilerCrate.ps1","$win/stage0/BootstrapGraph.ps1",
         "$win/stage0/bootstrap/expansion.rt","$win/stage0/bootstrap/types.rt","$win/stage0/bootstrap/traits.rt",
-        "$win/stage0/bootstrap/layout.rt",
+        "$win/stage0/TestResolverSupport.ps1","$win/stage0/bootstrap/resolver_support.rt",
+        "$win/stage0/bootstrap/resolver_values.rt","$win/stage0/bootstrap/resolve.rt","$win/stage0/bootstrap/lower.rt",
+        "$win/stage0/bootstrap/borrowck.rt",
+        'rattle/library/std/src/third_party/llvm_libc/LICENSE.TXT',
+        "$win/stage0/bootstrap/layout.rt","$win/stage0/bootstrap/foreign.rt","$win/stage0/bootstrap/field_order.rt",
         "$win/stage0/TestCliArguments.ps1","$win/stage0/ArgumentSources.ps1",
         "$win/stage0/bootstrap/cli_arguments.rt","$win/stage0/bootstrap/cli_text.rt",
         'rattle/compiler/cli/bootstrap/src/main.rt','rattle/compiler/cli/src/arguments.rt',
         'rattle/compiler/backend/runtime/src/launch.rt',
+        "$win/stage0/SourceText.cs","$win/stage0/TestSourceText.ps1",
         "$win/Stage0.ps1","$win/stage0/Emit.ps1","$win/stage0/TestLLVM.ps1","$win/stage0/Test.ps1","$win/stage0/TestTargets.ps1",
         "$win/stage0/Zlib.ps1","$win/stage0/TestZlib.ps1",
         "$win/stage0/Inflate.ps1","$win/stage0/TestInflate.ps1",
@@ -100,15 +113,19 @@ try {
     # manifests as the checkout. The runtime replaces the library sources.
     $rattle = "$root/rattle"
     . "$PSScriptRoot/stage0/BootstrapGraph.ps1"
-    $manifests = foreach ($label in 'compiler/traits','compiler/syntax/expand:expansion','compiler/backend/abi/layout') {
+    $manifests = foreach ($label in 'compiler/resolve','compiler/lower','compiler/borrowck') {
         foreach ($dep in Get-BootstrapGraph $label) { $dep.Label.Split(':')[0] }
     }
     foreach ($folder in $manifests | Sort-Object -Unique) {
         Add-KitFile "$rattle/$folder/BUILD.bazel"
     }
-    foreach ($folder in 'syntax','syntax/expand','types','traits','backend/abi/layout') {
+    foreach ($folder in 'syntax','syntax/expand','types','traits','backend/abi/layout','backend/abi/ffi/foreign','lower/order','resolve','body','known','lower','borrowck') {
         Get-ChildItem -LiteralPath "$rattle/compiler/$folder/src" -Recurse -File -Filter '*.rt' |
             ForEach-Object { Add-KitFile $_.FullName }
+    }
+    foreach ($notice in 'COPYRIGHT','LICENSE-APACHE','LICENSE-MIT') {
+        Add-KitFile "$rattle/compiler/lower/order/src/third_party/field_order/$notice"
+        Add-KitFile "$rattle/compiler/backend/abi/layout/src/third_party/enum_layout/$notice"
     }
     # Follow the reference front end's project graph, including the language
     # libraries shared with the MIR proofs. Resolve the rattle/antt/lib

@@ -40,6 +40,12 @@ records with the original Clang path and checks rejected programs.
 This is one part of a Windows compiler. The reference front end still
 runs in AnTT and the backend cannot compile its own source.
 
+For trusted programs in the [packed MIR format](Bootstrap.md#packed-mir-input),
+the backend also selects the instructions in Rattle. Run
+`./stage0/TestPackedMir.ps1 -StageCache ./build/compiler-cache` to build
+a packed example and check its result against the model and Windows.
+The portable kit includes the example as `examples/loop.rmi`.
+
 ### Other compilation paths
 
 [Stage0.ps1](#reference-front-end-and-mir) is a second way to compile small
@@ -100,8 +106,13 @@ run these commands from the repository root.
 
 ```powershell
 ./rattle/windows-arm64/New-Portable.ps1
+./rattle/windows-arm64/TestPortable.ps1 -Smoke
 ./rattle/windows-arm64/TestPortable.ps1
 ```
+
+The smoke test checks the six packaged ARM64 tools, the checker's build ID,
+the syntax parser, and both source and packed MIR inputs. It runs without
+Rust or LLVM on PATH. The full test also needs LLVM MinGW.
 
 The build produces `rattle/windows-arm64/build/rattle-windows-arm64.zip`
 and prints its SHA-256. The test extracts a clean copy into a new directory
