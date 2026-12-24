@@ -316,7 +316,7 @@ abbrev pub resume_llvm : Stage → List Text → Files → StageOutput
 resume_llvm stage dependencies files =
     report blocks (finish (record stage { names = dependencies }) [] files)
 
--- Translate the last library in independent fragments. Only the function
+-- Translate libraries in independent fragments. Only the function
 -- bodies leave the checkpoint. context_of and can_start use the generics,
 -- result, parameters and variables, all retained for check_layouts. The
 -- full functions are emitted before compaction and rejoined by the driver.
@@ -342,6 +342,27 @@ translate_fragment items remaining size = do
     functions = functions_of batch
   })
 
+-- In a streamed suffix, work.own holds the checked signatures of prior
+-- streamed libraries. Keep them separate from full, unstreamed definitions
+-- so assemble never emits a placeholder body. Check only the current
+-- crate against precisely the declarations available at this stage.
+abbrev finish_fragment : Pending → List Definition → Result Stage
+finish_fragment work signatures =
+    finish_stage (record work {
+        remaining = 0;
+        stage.program.definitions = work.own ++ work.stage.program.definitions;
+        own = signatures
+    })
+
+abbrev pub advance : Pending → List Definition → List Text → (Text × Files) → Result Pending
+advance work signatures dependencies crate = do
+  checked ← finish_fragment work signatures
+  next ← resolve_stage checked dependencies crate
+  pure (record next {
+    stage.program.definitions = work.stage.program.definitions;
+    own = signatures ++ work.own
+  })
+
 pub record Assembly : Type 0 where
   pub target : String
   pub first_code : List Code
@@ -353,7 +374,7 @@ pub record Assembly : Type 0 where
 -- built-in glue after all libraries. Preserve that order in both streams.
 abbrev pub assemble : Pending → List Definition → List Text → Files → Result Assembly
 assemble work signatures dependencies files = do
-  stage ← finish_stage (record work { remaining = 0; own = signatures })
+  stage ← finish_fragment work signatures
   program ← libraries stage.program dependencies [] files
   main ← entry stage.statuses program
   let own = take (length program.definitions - length stage.program.definitions) program.definitions

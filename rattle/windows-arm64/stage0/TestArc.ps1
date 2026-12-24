@@ -59,4 +59,33 @@ try {
         throw
     }
 }
+# Two successive streamed crates must preserve the order of whole crates
+# as well as definitions within each. Include an unbatched prefix and a
+# generic function called from a later crate.
+$prefix = [IO.Directory]::CreateDirectory("$dir/initial").FullName
+$first = [IO.Directory]::CreateDirectory("$dir/first").FullName
+$second = [IO.Directory]::CreateDirectory("$dir/second").FullName
+Set-Content "$prefix/lib.rt" 'pub fn initial() -> u8 { 40 }'
+Set-Content "$first/lib.rt" 'pub fn wrap<T>(x: T) -> T { x } pub fn one() -> u8 { initial::initial() + 1 }'
+Set-Content "$second/lib.rt" 'pub fn two() -> u8 { first::wrap(first::one() + 1) }'
+Set-Content "$dir/chain.rt" 'fn main() -> u8 { second::two() }'
+$chain = @{
+    Source="$dir/chain.rt"; Library=@($prefix,$first,$second); Backend='LLVM'
+    Checker=$Checker; MemoryGiB=4; Run=$true
+}
+$full = & "$win/Stage0.ps1" @chain -Directory "$dir/full"
+$visible = @{ initial=@(); first=@('initial'); second=@('first'); app=@('second') }
+$compiled = & "$win/Stage0.ps1" @chain -Staged -StreamBatches -Directory "$dir/chain" `
+    -Dependencies $visible -BatchSize @{ first=1; second=1 }
+if ($full.NativeExit -ne 42 -or $compiled.NativeExit -ne 42) { throw 'Streamed library call failed.' }
+foreach ($n in 2,3) {
+    if (@(Get-ChildItem "$dir/chain" -Filter "stage-$n-*.code").Count -lt 2) {
+        throw "Expected streamed fragments for stage $n."
+    }
+}
+foreach ($name in 'chain.mir','selection.txt','program.ll') {
+    if ((Get-FileHash "$dir/full/$name").Hash -ne (Get-FileHash "$dir/chain/$name").Hash) {
+        throw "$name differs across streamed libraries."
+    }
+}
 Write-Host 'SharedBytes, Arc allocation balance, staged equivalence and dependency visibility passed.'

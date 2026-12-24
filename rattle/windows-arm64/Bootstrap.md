@@ -606,9 +606,16 @@ the reference checker checks layouts against the complete definitions.
 Name resolution, each translation batch and the final link must still
 fit the checker limits.
 
-For a large final library, add `-StreamBatches`. The driver translates
-each group against the same complete item table. It writes the original
-MIR and instruction blocks to disk as it goes. The final layout pass
+To keep bodies out of the following crates' checkpoints, add
+`-StreamBatches` and specify a batch size for the final library.
+For example, `-BatchSize @{ syntax=160; encoding=300; expansion=120 }`
+streams all three libraries. Streaming starts at the first library
+with a batch size. Any intermediate library without its own setting
+uses 160 items per batch.
+
+The driver translates each group against its crate's resolved item
+table. It writes the original MIR and instruction blocks to disk as
+it goes. Before resolving the next crate, the layout pass
 uses the signatures, including all generic terms and local types. The
 reference [layout check](../reference/src/Checks/Layouts.antt) needs
 only these fields and the linked declarations. The driver joins the
@@ -617,7 +624,12 @@ in the same order as the reference compiler. It can reuse cached earlier
 dependencies. With `-StageCache`, it can also reuse individual fragments
 after an interrupted build. It still resolves names, checks all layouts
 and rebuilds the application.
-If a fragment is rejected, pass the offset reported by the driver to
+
+When AnTT reports a resource limit for a fragment, the driver halves
+the number of items and retries at the same offset. A single item that
+exceeds the limit still fails. On the next build the cache can supply
+the smaller fragments directly. A rejected definition stops the build.
+Pass the offset reported by the driver to
 `InspectPending.ps1 -Skip` against the original `PendingN.antt`.
 
 Use `-StageCache <directory>` with `-Staged` to reuse completed dependencies
@@ -633,7 +645,9 @@ its methods and its `Model` and `Clone` implementations from
 [shared.rt](../compiler/encoding/src/shared.rt). It checks that a slice
 survives its original owner, verifies reference counts and compares MIR,
 instruction selection and LLVM byte for byte across single-pass, staged
-and streamed builds.
+and streamed builds. A second comparison includes two streamed crates
+and a generic call across their boundary. The cache test injects a
+resource failure and checks that smaller batches give identical output.
 The [full encoding test](#compiler-encoding) also checks the shared decoder
 with the actual upstream module.
 

@@ -45,4 +45,28 @@ if ($fragments.Count -ne 3) { throw 'Expected separate fragments for the module 
 Test-Run partial 41 2
 Set-Content "$lib/lib.rt" 'pub fn value() -> u8 { second() } fn second() -> u8 { 43 }'
 Test-Run edits 43 4
+# Inject one resource error before AnTT sees the oversized request.
+# All successful results, including the two smaller batches, come from
+# the real checker. The second build must restore them without retrying.
+. "$win/Tools.ps1"
+if (!$Checker) { $Checker = Get-PackagedTool antt }
+if (!$Checker) { $Checker = "$win/../../antt/target/release/antt.exe" }
+$realChecker = (Resolve-Path -LiteralPath $Checker).Path
+Set-Content "$dir/limited.ps1" @'
+if ([IO.File]::ReadAllText($args[-2]).Contains('translate_fragment Snapshot.items 3 3')) {
+    Write-Error 'not printed [ResourceLimit]' -ErrorAction Continue
+    exit 3
+}
+& $realChecker @args
+exit $LASTEXITCODE
+'@
+$options.Checker = "$dir/limited.ps1"
+$options.BatchSize = @{ values=3 }
+Test-Run split 43 5
+Test-Run split_reused 43 1
+foreach ($file in 'app.mir','selection.txt','program.ll') {
+    if ((Get-FileHash "$dir/edits/$file").Hash -ne (Get-FileHash "$dir/split/$file").Hash) {
+        throw "$file changed after reducing a batch."
+    }
+}
 Write-Host 'Stage and fragment cache reuse, source invalidation and corruption recovery passed.'

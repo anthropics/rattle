@@ -47,7 +47,7 @@ function Add-StageList([Text.StringBuilder]$Text, [string]$Items) {
     [void]$Text.Append($Items,0,$Items.Length - 2)
 }
 
-function New-FragmentInput([string]$Work, [int]$Size, [string]$DependenciesText, [string]$Application) {
+function Get-FragmentSignatures([string]$Work, [int]$Size) {
     $remaining = New-ItemSnapshot "$dir/src/$Work.antt" "$dir/src/Snapshot.antt"
     $total = $remaining
     if ($StageCache) {
@@ -59,29 +59,51 @@ function New-FragmentInput([string]$Work, [int]$Size, [string]$DependenciesText,
         $cacheDir = [IO.Directory]::CreateDirectory("$cacheDir/fragments").FullName
     }
     $signatures = [Text.StringBuilder]::new()
+    $parts = [Collections.Generic.List[string]]::new()
+    $count = $Size
     while ($remaining -gt 0) {
         Write-Host "$label has $remaining items left"
         $part = "$dir/stage-$i-$remaining"
+        $hit = $false
+        if ($StageCache) {
+            # A previous build may have needed a smaller batch here.
+            $candidate = $Size
+            while ($candidate -gt 0) {
+                $id = Get-StageKey "$fragmentKey $remaining $candidate"
+                $hit = Restore-Stage $id "$part.result"
+                if ($hit) { $count = $candidate; break }
+                if ($candidate -eq 1 -or $remaining -eq 1) { break }
+                $candidate = [int][Math]::Ceiling([Math]::Min($candidate, $remaining) / 2)
+            }
+            if (!$hit) { $id = Get-StageKey "$fragmentKey $remaining $count" }
+        }
         $inputText = @"
 pub mod Snapshot
 $header
 from WinStage0 use checkpoint, translate_fragment, Fragment
 
 pub result : String × String × Option Fragment
-result = checkpoint (translate_fragment Snapshot.items $remaining $Size)
+result = checkpoint (translate_fragment Snapshot.items $remaining $count)
 "@
-        $hit = $false
-        if ($StageCache) {
-            $id = Get-StageKey "$fragmentKey $remaining"
-            $hit = Restore-Stage $id "$part.result"
-        }
         if ($hit) {
             $answer = [IO.File]::ReadAllText("$part.result")
             Write-Host "Restored $label at offset $($total - $remaining)"
         } else {
             [IO.File]::WriteAllText($file, $inputText.ReplaceLineEndings("`n")+"`n")
             $answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> "$part.log"
-            if ($LASTEXITCODE) { throw "Fragment of $label failed. See $part.log." }
+            if ($LASTEXITCODE) {
+                # A single batch can exceed the evaluator's memory even when
+                # its neighbors fit. Retry just this range. Never reinterpret
+                # a rejected definition or any other checker failure.
+                if ($count -gt 1 -and $remaining -gt 1 -and
+                    [IO.File]::ReadAllText("$part.log").Contains('not printed [ResourceLimit]')) {
+                    [IO.File]::Move("$part.log", "$part-$count.log", $true)
+                    $count = [int][Math]::Ceiling([Math]::Min($count, $remaining) / 2)
+                    Write-Host "Retrying $label at offset $($total - $remaining) with $count items"
+                    continue
+                }
+                throw "Fragment of $label failed at offset $($total - $remaining). See $part.log."
+            }
         }
         if ($answer.StartsWith('("invalid", ')) {
             throw "Reference front end rejected stage $label at offset $($total - $remaining). $answer"
@@ -97,16 +119,23 @@ result = checkpoint (translate_fragment Snapshot.items $remaining $Size)
         Add-StageList $signatures ($fields.signatures -replace ' \{s = [^{}]*\}', '')
         [IO.File]::WriteAllText("$part.code", $fields.instructions)
         [IO.File]::WriteAllText("$part.mir", $fields.functions)
-        $fragmentPaths.Add($part)
-        $remaining -= [Math]::Min($Size,$remaining)
+        $parts.Add($part)
+        $remaining -= [Math]::Min($count,$remaining)
+        $count = $Size
     }
+    # The reference prepends each complete crate in source order.
+    $fragmentPaths.InsertRange(0, $parts)
+    $signatures.Append('[]').ToString()
+}
+
+function New-FragmentInput([string]$Work, [string]$Signatures, [string]$DependenciesText, [string]$Application) {
     @"
 pub mod $Work
 $header
 from WinStage0 use checkpoint, assemble, Assembly
 
 pub result : String × String × Option Assembly
-result = checkpoint (assemble $Work.saved ($($signatures.ToString())[]) ($DependenciesText) ($Application))
+result = checkpoint (assemble $Work.saved ($Signatures) ($DependenciesText) ($Application))
 "@
 }
 

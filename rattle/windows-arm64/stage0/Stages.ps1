@@ -94,7 +94,7 @@ from WinStage0 use Stage, Pending
         $inputText = @"
 $Import
 $header
-from WinStage0 use checkpoint, start, extend, resolve_stage, translate_stage, finish_stage
+from WinStage0 use checkpoint, start, extend, resolve_stage, translate_stage, finish_stage, advance
 
 pub result : String × String × Option $Type
 result = checkpoint ($Expression)
@@ -131,8 +131,28 @@ result = checkpoint ($Expression)
         $label = if (!$i) { 'runtime' } else { $names[$i + 2] }
         $restored = $false
         $layer = "$dir/src/Layer$i.antt"
-        $stream = $StreamBatches -and $i -eq $Crates.Count
-        if ($StageCache -and !$stream) {
+        # Stream a contiguous suffix. The first batched dependency and
+        # every following one contribute fragments to the final executable.
+        if ($StreamBatches -and $i -and $BatchSize.ContainsKey($label)) {
+            $work = "Pending$i"
+            $resolve = "resolve_stage Layer$($i - 1).saved ($visible) $($Crates[$i - 1])"
+            while ($true) {
+                $null = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
+                $size = if ($BatchSize.ContainsKey($label)) { [int]$BatchSize[$label] } else { 160 }
+                $signatures = Get-FragmentSignatures $work $size
+                $next = if ($i -lt $Crates.Count) { $names[$i + 3] } else { 'app' }
+                $imports = if ($edges.ContainsKey($next)) { $edges[$next] } else { "$work.saved.stage.names" }
+                if ($i -eq $Crates.Count) {
+                    return New-FragmentInput $work $signatures $imports $AppText
+                }
+                $prefix = "pub mod $work"
+                $resolve = "advance $work.saved ($signatures) ($imports) ($($Crates[$i]))"
+                $label = $next
+                $i++
+                $work = "Pending$i"
+            }
+        }
+        if ($StageCache) {
             $key = Get-StageKey "$key`n$($BatchSize[$label])`n$step"
             $restored = Restore-Stage $key $layer
         }
@@ -144,10 +164,6 @@ result = checkpoint ($Expression)
                 $work = "Pending$i"
                 $resolve = "resolve_stage Layer$($i - 1).saved ($visible) $($Crates[$i - 1])"
                 $remaining = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
-                if ($stream) {
-                    $imports = if ($edges.ContainsKey('app')) { $edges.app } else { "$work.saved.stage.names" }
-                    return New-FragmentInput $work $size $imports $AppText
-                }
                 $prefix = "pub mod $work"
                 while ($remaining -gt 0) {
                     Write-Host "$label has $remaining items left"
