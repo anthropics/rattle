@@ -136,19 +136,19 @@ target/release/antt check lib
 
 <!-- support:start -->
 
-🟢 今天可用 · 🟡 开发中 · 🟤 路线图上 · 🟣 研究 · 🔴 不计划
+🟢 已完成：每个检查点都做完 · 🟡 开发中：25/150 表示 150 项里做完 25 项 · 🔴 不计划 · ⚪ 不适用
 
 **操作系统与处理器**
 
-<a href="site/support-platforms.svg"><img src="site/support-platforms.svg" alt="操作系统与处理器" width="100%"></a>
+[![表：操作系统与处理器；点开是文字版。](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/platforms.svg)](https://openrattle.org/#support)
 
 **GPU、AI 加速器与 Python**
 
-<a href="site/support-compute.svg"><img src="site/support-compute.svg" alt="GPU、AI 加速器与 Python" width="100%"></a>
+[![表：芯片、Python 与 PyTorch：编译与运行；点开是文字版。](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/chips-run.svg)](https://openrattle.org/#support)
 
 **全栈**
 
-<a href="site/support-stack.svg"><img src="site/support-stack.svg" alt="全栈" width="100%"></a>
+[![表：全栈；点开是文字版。](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/stack-1.svg)](https://openrattle.org/#support)
 
 <!-- support:end -->
 

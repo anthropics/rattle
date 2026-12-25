@@ -222,7 +222,7 @@ fn promised_parts(item: &Item) -> &[Part] {
 
 fn own_type(item: &Item) -> Option<Ty> {
     match item.kind() {
-        ItemKind::Alias(ty) | ItemKind::Static(ty, _) | ItemKind::ThreadLocal(ty) => Some(*ty),
+        ItemKind::Alias(ty) | ItemKind::Static(ty) | ItemKind::ThreadLocal(ty) => Some(*ty),
         ItemKind::Impl(it) => returner(item).and(it.implements()),
         _ => item.ty(),
     }

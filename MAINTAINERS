@@ -1,5 +1,5 @@
 Rattle CN maintainers
-====================
+========================
 
 This file works like the Linux kernel's MAINTAINERS file: it says who looks
 after each part of the tree, and how well it is looked after. To find who
@@ -25,7 +25,11 @@ Fields:
 
 Lines in .github/CODEOWNERS with no owner are the open paths: a PR touching
 only those merges through the merge bot (.github/workflows/automerge.yml)
-once CI is green and the static gate finds nothing. For example, stack/ is
+once CI is green and the static gate finds nothing. A PR that touches an owned
+path merges the same way once a core maintainer has approved its newest commit;
+the owner's paths need the owner's approval as well, and proved Rattle code
+(.rt and .antt files of rattle/compiler/ and rattle/library/) is landed by a
+person after its proof run. For example, stack/ is
 maintained by @xiaohuangbo but stays open except for its explicit owned subpaths.
 
 Which paths are trusted base is in .github/CODEOWNERS alone, not here:
@@ -33,16 +37,19 @@ the trusted-base check reads that list (CONTRIBUTING.yaml, "The trusted base").
 The drift check reads its ownerless exceptions and existing rule order as-is;
 rooted F: entries mirror the owned selectors so missing rules are detectable.
 
-Core maintainers are the GitHub team @openrattleorg/core-maintainers, which
-only the owner changes. On the core paths that CODEOWNERS gives them, a core
-maintainer's approval is enough for another person's PR, and a core
-maintainer may merge their own core PR once CI is green, with no second
-review. Build files, toolchain pins, vendored code, .github/ and tools/ stay
-the owner's alone: the trusted-base check fails a core maintainer's PR that
-touches them, and the owner lands it. The prose lines at the end of
-CODEOWNERS (READMEs, CONTRIBUTING, ROADMAP, templates, the site's text) are
-the core team's too, and need no Soundness section.
-Core maintainers: @AlxcBTW @THEMANnt @ethaenall @DavidNiessen @PrivacyOnion @liamlharris @KunjMaheshwari
+only the owner changes. A core maintainer may merge any PR once CI is green,
+their own or another person's, with no second review: everything outside the
+owner's paths, vendored code and new top-level folders included. The owner's
+paths are what could take the repo or the org over: .github/ (bar the
+templates), where workflows hold the secrets and CODEOWNERS sets these
+rules; tools/, which runs on the owner's machine with the owner's login; and
+MAINTAINERS. The project's two front pages, README.md and site/, are the
+owner's too: only the owner changes how Open Rattle presents itself. The trusted-base check fails every PR that touches them,
+whoever wrote it, and the owner lands it. Everything else, AGENTS.md,
+CLAUDE.md, skills, SECURITY.yaml, LICENSE, NOTICE, build files and
+toolchain pins included, is the core team's; outside the prose lines at the
+end of CODEOWNERS a change there still needs a Soundness section.
+Core maintainers: @THEMANnt @ethaenall @DavidNiessen @PrivacyOnion @liamlharris @KunjMaheshwari @simnJS @papaonlegs @olekspa @ABOY-lm @Schnuffel356 @mitre88 @bayrameker @Zdgsd @Blucky-jpg @Mohitsharma-2007 @ShuoRaa @saromanov @ggerasimenkov @Sprayer115 @sizzlins @manelsen @JaytheEternal
 
 THE WHOLE TREE (fallback)
 M:	@xiaohuangbo
@@ -53,20 +60,45 @@ PROJECT PROCESS AND DOCS
 M:	@xiaohuangbo
 S:	Maintained
 L:	A-docs
-F:	SECURITY.yaml
-F:	MAINTAINERS
 F:	rfcs/
-F:	site/
+
+GOVERNANCE (owner only)
+M:	@xiaohuangbo
+S:	Maintained
+L:	A-docs
+F:	/MAINTAINERS
+F:	/README.md
+F:	/site/
+F:	/site/index.html
+F:	/site/llms.txt
+
+AGENT RULES, SITE AND LICENSE
+M:	@xiaohuangbo
+S:	Maintained
+L:	A-docs
+F:	/AGENTS.md
+F:	/CLAUDE.md
+F:	/SECURITY.yaml
+F:	/docs/templates/
+F:	/LICENSE
+F:	/NOTICE
 
 STACK: UI, SERVER AND CLOUD LIBRARIES
 M:	@xiaohuangbo
-M:	@openrattleorg/core-maintainers
 S:	Maintained
 L:	A-ui
 F:	stack/
 F:	/stack/crypto/
 F:	/stack/tls/
+F:	/stack/foreign/
+F:	/stack/runtime/
+F:	/stack/gpu/src/
+F:	/stack/ui-web/src/
 F:	/stack/controls.py
+F:	/stack/test.sh
+F:	/stack/reach.sh
+F:	/stack/rattle.sh
+F:	/stack/rattle-std.sh
 
 CI AND GITHUB ACTIONS
 M:	@xiaohuangbo
@@ -76,7 +108,6 @@ F:	/.github/
 
 ANTT KERNELS AND CORE
 M:	@xiaohuangbo
-M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-antt
 F:	/antt/kernels/
@@ -88,11 +119,18 @@ F:	/antt/tools/
 
 ANTT ELABORATOR AND NATIVE EXTENSIONS
 M:	@xiaohuangbo
-M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-antt
 F:	/antt/crates/antt-elab/
 F:	/antt/crates/antt-native/
+F:	/antt/crates/antt-appendvec/
+F:	/antt/crates/antt-process-sys/
+F:	/antt/crates/antt-values/
+F:	/antt/crates/antt-bytes/
+F:	/antt/crates/antt-cli/
+F:	/antt/crates/antt-ide/
+F:	/antt/crates/antt-meter/
+F:	/antt/crates/antt-text/
 
 ANTT TOOLS, LIBRARY AND DOCS
 S:	Orphan
@@ -104,7 +142,6 @@ F:	antt/editors/
 
 RATTLE PROGRAM LOGIC AND LIBRARY CONTRACTS
 M:	@xiaohuangbo
-M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-rattle
 F:	/rattle/logic/
@@ -112,7 +149,6 @@ F:	/rattle/library/
 
 RATTLE COMPILER, BOOTSTRAP AND BUILD
 M:	@xiaohuangbo
-M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-rattle
 F:	/rattle/compiler/
@@ -128,7 +164,6 @@ F:	rattle/docs/
 
 X86-64 PROCESSOR AND LINUX MODELS
 M:	@xiaohuangbo
-M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	O-linux
 F:	/x86-model/x86/
@@ -146,7 +181,7 @@ S:	Odd fixes
 L:	O-arm64
 F:	arm64-model/
 
-CORE BUILD FILES AND PINS (owner only)
+CORE BUILD FILES AND PINS
 M:	@xiaohuangbo
 S:	Maintained
 F:	/antt/devloop.sh
@@ -155,25 +190,32 @@ F:	/antt/rust-toolchain.toml
 F:	/rattle/bazel/
 F:	/x86-model/lakefile.lean
 
-REPOSITORY TOOLS AND SKILLS
+REPOSITORY TOOLS (owner only)
 M:	@xiaohuangbo
 S:	Maintained
 L:	A-ci
 F:	/tools/
-F:	skills/
 
-CROSS-TREE TOOLCHAINS AND VENDORED SOURCES
+SKILLS
+M:	@xiaohuangbo
+S:	Maintained
+L:	A-docs
+F:	/skills/
+
+CROSS-TREE TOOLCHAINS
 M:	@xiaohuangbo
 S:	Maintained
 L:	A-ci
 F:	**/lean-toolchain
+
+VENDORED SOURCES
+M:	@xiaohuangbo
+S:	Maintained
 F:	**/third_party/
 
-PROSE (READMES, CONTRIBUTING, ROADMAP, TEMPLATES, SITE TEXT)
+PROSE (OTHER READMES, CONTRIBUTING, ROADMAP, TEMPLATES)
 M:	@xiaohuangbo
-M:	@openrattleorg/core-maintainers
 S:	Maintained
-F:	/README.md
 F:	/CONTRIBUTING.yaml
 F:	/ROADMAP.yaml
 F:	/antt/README.md
@@ -181,8 +223,6 @@ F:	/rattle/README.md
 F:	/arm64-model/README.md
 F:	/.github/ISSUE_TEMPLATE/
 F:	/.github/pull_request_template.md
-F:	/site/index.html
-F:	/site/llms.txt
 
 ARM64 (AARCH64) TARGET
 S:	Planned
@@ -198,11 +238,11 @@ L:	O-macos, #15
 
 WINDOWS (X86-64 AND ARM64)
 S:	Planned
-L:	O-windows, #16, #17
+L:	O-windows, #16
 
 IOS AND IPADOS
 S:	Planned
-L:	O-ios, #18
+L:	O-ios, #15
 
 ANDROID
 S:	Planned

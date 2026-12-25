@@ -321,7 +321,7 @@ impl<'a> Context<'a> {
         let item = self.header();
         match item.constant_ty() {
             Some(ty) => matches!(item.own_table().head_at(ty), Head::Scalar(_)),
-            None => matches!(item.kind(), ItemKind::Static(_, _)),
+            None => matches!(item.kind(), ItemKind::Static(_)),
         }
     }
 

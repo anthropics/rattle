@@ -100,7 +100,7 @@ fn signature_of(item: &Item) -> &[Ty] {
         ItemKind::Function(signature) if item.table().has(signature.ty()) => item
             .table()
             .children_at(signature.ty()),
-        ItemKind::Const(ty) | ItemKind::Static(ty, _) | ItemKind::ThreadLocal(ty) => from_ref(ty),
+        ItemKind::Const(ty) | ItemKind::Static(ty) | ItemKind::ThreadLocal(ty) => from_ref(ty),
         _ => &[],
     }
 }
@@ -422,7 +422,8 @@ impl Emitter {
                 self.assign_location(cx, site, place)
             }
             Op::Call(place, callee, values) => {
-                let (target, operands) = self.call(cx, callee, values);
+                let output = self.draft.places().ty(place);
+                let (target, operands) = self.call(cx, callee, values, output);
                 let destination = self.destination(cx, place);
                 self.builder
                     .push(site, Statement::Call(destination, target, operands));

@@ -49,7 +49,7 @@ pub(super) fn define(
 fn name_for(id: ItemId, headers: &Headers) -> Option<String> {
     let item = headers.definitions.items().find(id)?;
     match item.kind() {
-        ItemKind::Static(_, _) => Some(part_name(item.path(), "id")),
+        ItemKind::Static(_) => Some(part_name(item.path(), "id")),
         _ => None,
     }
 }

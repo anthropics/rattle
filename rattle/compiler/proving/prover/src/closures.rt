@@ -229,7 +229,7 @@ fn add<'a>(
     }
 
     // A closure in a scalar constant gets no contract.
-    if !matches!(headers.definitions.items().find(made.function), Some(item) if matches!(item.kind(), ItemKind::Function(_) | ItemKind::Static(_, _)))
+    if !matches!(headers.definitions.items().find(made.function), Some(item) if matches!(item.kind(), ItemKind::Function(_) | ItemKind::Static(_)))
     {
         headers.unstated.extend(made.ids.clone());
     }

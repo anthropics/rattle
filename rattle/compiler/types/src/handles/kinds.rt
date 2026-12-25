@@ -50,7 +50,7 @@ impl<'a> ItemRef<'a> {
             ItemKind::Function(signature) => KindRef::Function(FunctionRef { item, signature }),
             ItemKind::Alias(ty) => KindRef::Alias(self.ty(*ty)),
             ItemKind::Const(ty) => KindRef::Const(self.ty(*ty)),
-            ItemKind::Static(ty, _) => KindRef::Static(self.ty(*ty)),
+            ItemKind::Static(ty) => KindRef::Static(self.ty(*ty)),
             ItemKind::ThreadLocal(ty) => KindRef::ThreadLocal(self.ty(*ty)),
         }
     }

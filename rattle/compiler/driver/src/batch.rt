@@ -246,7 +246,7 @@ pub fn is_computable(items: &Items, item: &Item) -> bool {
     match (item.kind(), item.constant()) {
         (ItemKind::Function(signature), _) => signature.is_const(),
         (_, Some((owner, Initializer::Bits(_)))) => items.is_in_table(owner),
-        (kind, _) => matches!(kind, ItemKind::Const(_) | ItemKind::Static(_, _)),
+        (kind, _) => matches!(kind, ItemKind::Const(_) | ItemKind::Static(_)),
     }
 }
 

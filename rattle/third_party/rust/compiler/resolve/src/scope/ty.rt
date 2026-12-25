@@ -374,7 +374,7 @@ impl<'a> Scope<'a> {
             Err(error) => return Err(error),
         };
         let item = at(path.span(), self.item(id))?;
-        if matches!(item.kind(), ItemKind::Static(_, _)) {
+        if matches!(item.kind(), ItemKind::Static(_)) {
             return self.computed_at(types, path.span(), written, wanted);
         }
         if !is_constant_of(item, wanted) {

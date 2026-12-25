@@ -68,7 +68,7 @@ pub(super) fn overload_shared_names(headers: &Headers, types: &mut Module) {
 #[never_panics]
 fn is_value_of_module(item: &Item) -> bool {
     let is_free = matches!(item.constant(), Some((Owner::Module, _)))
-        || matches!(item.kind(), ItemKind::Static(_, _));
+        || matches!(item.kind(), ItemKind::Static(_));
     is_free && !item.path().is_in_block()
 }
 

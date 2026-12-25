@@ -126,7 +126,7 @@ pub(crate) fn without_comments(file: &File) -> String {
 
 #[never_panics]
 fn names_for_specs(item: &Item, variants: &BTreeSet<String>) -> Vec<String> {
-    if item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_, _)) {
+    if item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_)) {
         vec![constant_name(item, variants)]
     } else if matches!(item.kind(), ItemKind::Type(_)) {
         let path = item.path();
@@ -168,7 +168,7 @@ fn define(headers: &Headers, named: &BTreeSet<String>, types: &mut Module) {
 
         // If two have one name, neither gets it, whichever of them would be stated.
         let name = constant_name(item, &variants);
-        let is_value = item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_, _));
+        let is_value = item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_));
         if is_value && !seen.insert(name.clone()) {
             taken.insert(name.clone());
         }
@@ -210,7 +210,7 @@ pub fn refuse_hidden(
     let mut errors = Vec::new();
     for (id, location) in &headers.locations {
         if let Some(item) = headers.definitions.items().find(*id)
-            && (item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_, _)))
+            && (item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_)))
             && (has_claims || item.is_public())
             && let Some((_, below)) = item.path().uncounted().as_str().split_once("::")
         {
@@ -279,7 +279,7 @@ fn names_in(module: &mut Module) -> BTreeSet<String> {
 fn add_namesakes(headers: &Headers, names: &mut BTreeSet<String>) {
     let (counted, mut first_named) = (counted_impls(headers), BTreeMap::new());
     'items: for item in headers.definitions.items().added() {
-        if item.constant().is_none() && !matches!(item.kind(), ItemKind::Static(_, _)) {
+        if item.constant().is_none() && !matches!(item.kind(), ItemKind::Static(_)) {
             continue;
         }
 
@@ -343,7 +343,7 @@ fn counted_impls(headers: &Headers) -> Vec<Counted> {
 #[never_panics]
 fn value_of(item: &Item, location: Location, headers: &Headers) -> Option<Constant> {
     let (held_in, written) = match (item.kind(), item.constant()) {
-        (ItemKind::Static(ty, _), _) => (item.id(), *ty),
+        (ItemKind::Static(ty), _) => (item.id(), *ty),
         (_, Some((Owner::Trait(..), _))) => return None,
         (_, Some((_, Initializer::Bits(_) | Initializer::Computed(_)))) => {
             return constant_of(item, location);
@@ -523,7 +523,7 @@ fn method_as_member(message: &str) -> Option<&str> {
 fn advice_in_types(missing: &str, headers: &Headers) -> Option<String> {
     for (id, location) in &headers.locations {
         if let Some(item) = headers.definitions.items().find(*id)
-            && (item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_, _)))
+            && (item.constant().is_some() || matches!(item.kind(), ItemKind::Static(_)))
             && !matches!(item.constant(), Some((Owner::Trait(..), _)))
             && name_of(item.path()).as_str() == missing
             && value_of(item, *location, headers).is_none()

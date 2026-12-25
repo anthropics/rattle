@@ -25,11 +25,17 @@ PAIRS = {
     "lookup": ("net/lookup.rt", "net/lookup.windows.rt"),
     "settings": ("net/dns/settings.rt", "net/dns/settings.windows.rt"),
     "signal": ("signal.rt", "signal.windows.rt"),
+    "control": ("fs/control.rt", "fs/control.windows.rt"),
 }
 
 # What the interfaces of a pair may differ in: (pair, a line of the original, its line in the twin, the reason).
 # An empty twin line means the line is gone. Lines that are only comments are not part of an interface.
 INTERFACE_DIFFERENCES = {
+    "control": [
+        ("use crate::fs::{AsPath, File, Metadata, OpenOptions, Permissions};",
+         "use crate::fs::{AsPath, File, Metadata, OpenOptions, Permissions, metadata};", "copy asks the size of the target"),
+        ("use crate::fs::system::to_unit;", "use crate::fs::system::{to_string, to_unit};", "copy makes the paths that Windows takes"),
+    ],
     "signal": [
         ('use core::marker::Model;\nuse core::mem::ManuallyDrop;\nuse crate::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};\nuse crate::os::linux;\nuse crate::thread;\nconst SIG_BLOCK: u32 = 0;\nconst NEW_DESCRIPTOR: u32 = 0xffff_ffff;\nconst SFD_CLOEXEC: u32 = 0x8_0000;', '', 'the signalfd, the signal mask and the check for a started thread are gone'),
         ('', 'use core::sync::atomic::{AtomicU32, Ordering};\nuse crate::os::windows::error::errno_of;\nuse crate::os::windows::kernel32::{GetLastError, SetConsoleCtrlHandler};\nuse crate::sync::futex;\nconst CTRL_C_EVENT: u32 = 0;\nconst CTRL_BREAK_EVENT: u32 = 1;\nconst CTRL_CLOSE_EVENT: u32 = 2;\nstatic WANTED: AtomicU32 = AtomicU32::new(0);\nstatic PENDING: AtomicU32 = AtomicU32::new(0);\nstatic ARRIVALS: AtomicU32 = AtomicU32::new(0);\nstatic NEVER: AtomicU32 = AtomicU32::new(0);\nconst NOT_YET: u32 = 0;\nconst ADDING: u32 = 1;\nconst ADDED: u32 = 2;\nstatic HANDLER: AtomicU32 = AtomicU32::new(NOT_YET);\nfn event_of(signal: Signal) -> Option<u32>\nfn signal_of(event: u32) -> Option<Signal>\nextern "win64" fn on_event(event: u32) -> i32\n#[unconfined]\nfn install() -> io::Result<()>', 'the console handler, its state and the helpers that read it are new'),
@@ -45,6 +51,7 @@ INTERFACE_DIFFERENCES = {
         ("    pub const DLL_SUFFIX: &str = \".so\";", "    pub const DLL_SUFFIX: &str = \".dll\";", "the constants of the target"),
         ("    pub const EXE_EXTENSION: &str = \"\";", "    pub const EXE_EXTENSION: &str = \"exe\";", "the constants of the target"),
         ("    pub const EXE_SUFFIX: &str = \"\";", "    pub const EXE_SUFFIX: &str = \".exe\";", "the constants of the target"),
+        ("const NAMES_HAVE_SIGNS: bool = true;", "const NAMES_HAVE_SIGNS: bool = false;", "a name ends at the first `=` after its first byte"),
         ("", "use crate::os::windows::env::{environment, inputs};", "the twin reads `inputs::ensure` and compares names"),
         ("fn after_name(mut name: &[u8], mut entry: &'static [u8]) -> Option<&'static [u8]>", "fn after_name(name: &[u8], entry: &'static [u8]) -> Option<&'static [u8]>", "private; the twin does not walk `name` and `entry` away"),
     ],
@@ -64,7 +71,6 @@ INTERFACE_DIFFERENCES = {
         ("fn index_of_name(name: &str) -> Option<u32>", "", "there is no /sys/class/net on Windows"),
     ],
     "strings": [
-        ("", "use crate::vec::Vec;", "temp_dir builds a buffer"),
         ("", "use crate::os::windows::env::buffers::next_size;", "temp_dir's buffer grows by `next_size`, which ends"),
         ("", "use crate::os::windows::kernel32::GetTempPathW;", "temp_dir calls GetTempPathW"),
         ("", "use crate::os::windows::wide::from_wide_lossy;", "temp_dir turns UTF-16 into UTF-8"),

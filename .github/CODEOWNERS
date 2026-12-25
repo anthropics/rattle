@@ -10,7 +10,7 @@
 # before the trusted base below: GitHub takes the last matching line, so a
 # trusted path inside one of them (antt/crates/antt-core/) stays owned.
 # trusted_base.py refuses an ownerless line after an owned one.
-/rfcs/
+# rfcs/ is not here: a design note asks for a decision, so a person merges it.
 /docs/
 /antt/docs/
 /antt/crates/
@@ -25,54 +25,89 @@
 /x86-model/x86-examples/
 /stack/
 /FORK-CHANGES.yaml
+/fork-changes/
 /FUNCTIONALITY-CHECKLIST.yaml
 /REDTEST-CHECKLIST.yaml
+# Anyone may add an entry; the bot holds a pull request that removes or rewrites one.
+/MISTAKES.yaml
+/NAMING.yaml
 
 # The trusted base. The core-maintainers team, which only the owner can
-# change, is a second code owner on the core: either approval lets another
-# person's PR merge. Build files, toolchain pins, vendored code, CI and this
-# file stay the owner's alone (MAINTAINERS, "Core maintainers").
-/antt/kernels/                 @xiaohuangbo @openrattleorg/core-maintainers
-/antt/crates/antt-core/        @xiaohuangbo @openrattleorg/core-maintainers
-/antt/crates/antt-elab/        @xiaohuangbo @openrattleorg/core-maintainers
-/antt/crates/antt-terms/       @xiaohuangbo @openrattleorg/core-maintainers
-/antt/crates/antt-formats/     @xiaohuangbo @openrattleorg/core-maintainers
-/antt/crates/antt-native/      @xiaohuangbo @openrattleorg/core-maintainers
-/antt/lib/                     @xiaohuangbo @openrattleorg/core-maintainers
-/antt/tools/                   @xiaohuangbo @openrattleorg/core-maintainers
+# change, is a second code owner on the core and on everything `*` covers:
+# either approval lets another person's PR merge. What could take the repo
+# over stays the owner's alone: .github/ (CI and this file), tools/ and
+# MAINTAINERS; so do README.md and site/ (below). trusted_base.py fails any PR
+# touching those without the owner's approval, whoever wrote it (MAINTAINERS,
+# "Core maintainers").
+/antt/kernels/                 @xiaohuangbo
+/antt/crates/antt-core/        @xiaohuangbo
+/antt/crates/antt-elab/        @xiaohuangbo
+/antt/crates/antt-terms/       @xiaohuangbo
+/antt/crates/antt-formats/     @xiaohuangbo
+/antt/crates/antt-native/      @xiaohuangbo
+/antt/crates/antt-appendvec/   @xiaohuangbo
+/antt/crates/antt-process-sys/ @xiaohuangbo
+/antt/crates/antt-values/      @xiaohuangbo
+/antt/crates/antt-bytes/       @xiaohuangbo
+/antt/crates/antt-cli/         @xiaohuangbo
+/antt/crates/antt-ide/         @xiaohuangbo
+/antt/crates/antt-meter/       @xiaohuangbo
+/antt/crates/antt-text/        @xiaohuangbo
+/antt/lib/                     @xiaohuangbo
+/antt/tools/                   @xiaohuangbo
 /antt/devloop.sh               @xiaohuangbo
 /antt/Cargo.lock               @xiaohuangbo
 /antt/rust-toolchain.toml      @xiaohuangbo
-/rattle/logic/                 @xiaohuangbo @openrattleorg/core-maintainers
-/rattle/library/               @xiaohuangbo @openrattleorg/core-maintainers
-/rattle/compiler/              @xiaohuangbo @openrattleorg/core-maintainers
-/rattle/bootstrap/             @xiaohuangbo @openrattleorg/core-maintainers
+/rattle/logic/                 @xiaohuangbo
+/rattle/library/               @xiaohuangbo
+/rattle/compiler/              @xiaohuangbo
+/rattle/bootstrap/             @xiaohuangbo
 /rattle/bazel/                 @xiaohuangbo
-/rattle/reference/             @xiaohuangbo @openrattleorg/core-maintainers
-/x86-model/x86/                @xiaohuangbo @openrattleorg/core-maintainers
-/x86-model/x86-user/           @xiaohuangbo @openrattleorg/core-maintainers
+/rattle/reference/             @xiaohuangbo
+/x86-model/x86/                @xiaohuangbo
+/x86-model/x86-user/           @xiaohuangbo
 /x86-model/lakefile.lean       @xiaohuangbo
 **/lean-toolchain              @xiaohuangbo
 **/third_party/                @xiaohuangbo
-# Cryptography: a wrong cipher can pass its tests (rfcs/0000-https.md, step 0).
-/stack/crypto/                 @xiaohuangbo @openrattleorg/core-maintainers
-/stack/tls/                    @xiaohuangbo @openrattleorg/core-maintainers
-/stack/controls.py             @xiaohuangbo @openrattleorg/core-maintainers
+# Cryptography: a wrong cipher can pass its tests (rfcs/0398-https.md, step 0).
+/stack/crypto/                 @xiaohuangbo
+/stack/tls/                    @xiaohuangbo
+# The graphics and browser parts.
+/stack/gpu/src/                @xiaohuangbo
+/stack/ui-web/src/             @xiaohuangbo
+# What the cryptography above is built on: system calls and the event loop.
+/stack/foreign/                @xiaohuangbo
+/stack/runtime/                @xiaohuangbo
+# What runs the tests and the planted bugs of the stack, and with which compiler.
+/stack/controls.py             @xiaohuangbo
+/stack/test.sh                 @xiaohuangbo
+/stack/reach.sh                @xiaohuangbo
+/stack/rattle.sh               @xiaohuangbo
+/stack/rattle-std.sh           @xiaohuangbo
+/docs/templates/                 @xiaohuangbo
 /.github/                      @xiaohuangbo
 /tools/                        @xiaohuangbo
+/skills/                       @xiaohuangbo
+/site/                         @xiaohuangbo
+/MAINTAINERS                   @xiaohuangbo
+/AGENTS.md                     @xiaohuangbo
+/CLAUDE.md                     @xiaohuangbo
+/SECURITY.yaml                 @xiaohuangbo
+/LICENSE                       @xiaohuangbo
+/NOTICE                        @xiaohuangbo
 
-# Prose the core team may merge: plain-wording docs, issue and PR templates
-# and the site's text. Being owned, these come last so they override `*` and
-# /.github/ above. `# prose` keeps them out of the trusted base (no
-# `## Soundness` needed); the build files, scripts, workflows, AGENTS.md and
-# this file stay the owner's.
-/README.md                     @xiaohuangbo @openrattleorg/core-maintainers # prose
-/CONTRIBUTING.yaml             @xiaohuangbo @openrattleorg/core-maintainers # prose
-/ROADMAP.yaml                  @xiaohuangbo @openrattleorg/core-maintainers # prose
-/antt/README.md                @xiaohuangbo @openrattleorg/core-maintainers # prose
-/rattle/README.md              @xiaohuangbo @openrattleorg/core-maintainers # prose
-/arm64-model/README.md         @xiaohuangbo @openrattleorg/core-maintainers # prose
-/.github/ISSUE_TEMPLATE/       @xiaohuangbo @openrattleorg/core-maintainers # prose
-/.github/pull_request_template.md @xiaohuangbo @openrattleorg/core-maintainers # prose
-/site/index.html               @xiaohuangbo @openrattleorg/core-maintainers # prose
-/site/llms.txt                 @xiaohuangbo @openrattleorg/core-maintainers # prose
+# Prose: plain-wording docs, issue and PR templates and the site's text.
+# Being owned, these come last so they override `*` and /.github/ above.
+# `# prose` keeps them out of the trusted base (no `## Soundness` needed).
+# The core team may merge them, except the project's two front pages, README.md
+# and the site: only the owner changes how Open Rattle presents itself.
+/README.md                     @xiaohuangbo # prose
+/CONTRIBUTING.yaml             @xiaohuangbo # prose
+/ROADMAP.yaml                  @xiaohuangbo # prose
+/antt/README.md                @xiaohuangbo # prose
+/rattle/README.md              @xiaohuangbo # prose
+/arm64-model/README.md         @xiaohuangbo # prose
+/.github/ISSUE_TEMPLATE/       @xiaohuangbo # prose
+/.github/pull_request_template.md @xiaohuangbo # prose
+/site/index.html               @xiaohuangbo # prose
+/site/llms.txt                 @xiaohuangbo # prose
