@@ -26,7 +26,7 @@ holds every number and lists every workflow with the way it takes machines.
   report   who and what used the machines in the last day, as one issue, and
            alarms for a workflow that always fails and for a required job
            that comes close to its time limit.
-  check    static, in the repo checks: every workflow is listed in the budget
+  check    static, in check-branch.yml: every workflow is listed in the budget
            and keeps to its kind, so a new workflow or job that takes
            machines without a budget fails here.
 

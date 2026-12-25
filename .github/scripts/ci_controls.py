@@ -15,7 +15,7 @@ fails this script. Each bug is a plausible regression, never a raise or a
 deleted body.
 
 This is the negative-control harness of the REDTEST-CHECKLIST.yaml check
-`ci-queue`; the repo checks job runs it.
+`ci-queue`; check-branch.yml runs it.
 """
 
 import pathlib

@@ -37,7 +37,7 @@ rattlesnake. This fork retired that name on 2026-12-21; the record is
 `MISTAKES.yaml`'s `invented-name` entry, `NAMING.yaml` and RFC
 `0000-packages.md`. The package manager is `cargo rattle`, its manifest is
 `Rattle.json`, its Bazel extension is `crates.bzl`. `naming.py --check` in the
-repo checks job enforces it, and it refused this folder until the copy went.
+repo checks enforce it, and it refused this folder until the copy went.
 
 Nothing is lost by leaving it out. `stack/cargo-rattle` in this repository is
 that same program, grown past the prototype: 3,569 lines with `pack`, `add`,

@@ -167,18 +167,18 @@ checks:
     labels:
       en: "the CI queue: closed pull requests' runs are stopped, main's runs are never cut short, the merge bot reads main's colour from runs that tested something"
     production_refs: [ci-automation]
-    automatic_entry: "python3 -B -m unittest test_ci_queue test_pr_closed test_automerge_gate (CI job: repo checks)"
+    automatic_entry: "python3 -B -m unittest test_ci_queue test_pr_closed test_automerge_gate (CI job: check a branch)"
     implementation: {product: implemented, test: implemented}
     execution: {state: not_run, evidence: null, blocked_reason: null}
     environment: {minimum: host}
-    negative_control: {required: true, detection: null, note: "automatic: .github/scripts/ci_controls.py plants each bug in a copy of .github/ and requires exactly its named tests to fail (CI job: repo checks)"}
+    negative_control: {required: true, detection: null, note: "automatic: .github/scripts/ci_controls.py plants each bug in a copy of .github/ and requires exactly its named tests to fail (CI job: check a branch)"}
     freshness: {state: missing}
     status: Not tested
   - id: repo-checks
     labels:
       en: "workflows lint clean, every path checks out on Windows, FORK-CHANGES lists every upstream edit"
     production_refs: []
-    automatic_entry: "CI job: repo checks"
+    automatic_entry: "CI job: check a branch"
     implementation: {product: implemented, test: implemented}
     execution: {state: not_run, evidence: null, blocked_reason: null}
     environment: {minimum: linux_host}
@@ -189,11 +189,11 @@ checks:
     labels:
       en: "every link, mounted folder, Bazel label and module that Rattle's build files name is in the tree; it compiles and proves nothing"
     production_refs: [rattle-compiler, rattle-library, rattle-logic, rattle-bootstrap, rattle-reference, rattle-examples, rattle-antt, x86-model, build-manifests]
-    automatic_entry: "python3 -B .github/scripts/rattle_refs.py (CI job: repo checks)"
+    automatic_entry: "python3 -B .github/scripts/rattle_refs.py (CI job: check a branch)"
     implementation: {product: implemented, test: implemented}
     execution: {state: not_run, evidence: null, blocked_reason: null}
     environment: {minimum: host}
-    negative_control: {required: true, detection: null, note: "automatic: test_rattle_refs.py plants a wrong name in a small tree for each module and requires it to be named; .github/scripts/ci_controls.py plants bugs in the check itself (CI job: repo checks)"}
+    negative_control: {required: true, detection: null, note: "automatic: test_rattle_refs.py plants a wrong name in a small tree for each module and requires it to be named; .github/scripts/ci_controls.py plants bugs in the check itself (CI job: check a branch)"}
     freshness: {state: missing}
     status: Not tested
   - id: rattle-bootstrap-weekly
@@ -211,11 +211,11 @@ checks:
     labels:
       en: "the reference semantics' copy of the compiler's types is up to date; its rules are not run"
     production_refs: [rattle-reference]
-    automatic_entry: "rattle/reference/mounts/generate.sh --check (CI job: repo checks)"
+    automatic_entry: "rattle/reference/mounts/generate.sh --check (CI job: check a branch)"
     implementation: {product: implemented, test: implemented}
     execution: {state: not_run, evidence: null, blocked_reason: null}
     environment: {minimum: host}
-    negative_control: {required: true, detection: null, note: "automatic: test_reference_mounts.py adds a parser case without its copy and requires --check to refuse it (CI job: repo checks)"}
+    negative_control: {required: true, detection: null, note: "automatic: test_reference_mounts.py adds a parser case without its copy and requires --check to refuse it (CI job: check a branch)"}
     freshness: {state: missing}
     status: Not tested
   - id: x86-run-host-tests
@@ -255,7 +255,7 @@ checks:
     labels:
       en: "the Windows model has every function that the compiler lets a program call, or says why not, and its Lean and AnTT tables agree"
     production_refs: [win-model]
-    automatic_entry: "python3 -B win-model/win-user/docs/check_lists.py (CI job: repo checks)"
+    automatic_entry: "python3 -B win-model/win-user/docs/check_lists.py (CI job: check a branch)"
     implementation: {product: implemented, test: implemented}
     execution: {state: not_run, evidence: null, blocked_reason: null}
     environment: {minimum: host}

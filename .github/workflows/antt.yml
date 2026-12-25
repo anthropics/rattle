@@ -1,4 +1,5 @@
-# CI for AnTT, stack/ and the repository's own checks, on free GitHub-hosted runners (public repo: no cost).
+# CI for AnTT and stack/, on free GitHub-hosted runners (public repo: no cost).
+# The repository's own checks are not a job here: they run in check-branch.yml (tools/check.py), on demand.
 # The full Rattle bootstrap needs 32 GiB and 4-6 hours on 12 cores, which a free runner cannot give, so it is not here.
 name: antt
 
@@ -141,8 +142,8 @@ jobs:
 
   antt:
     name: release build (Linux x86-64)
-    needs: [changes, repo]
-    if: ${{ !cancelled() && needs.changes.outputs.antt == 'true' && (github.event_name != 'pull_request' || needs.repo.result == 'success') }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.antt == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -164,8 +165,8 @@ jobs:
 
   stack:
     name: stack library tests (part ${{ matrix.part }})
-    needs: [changes, repo]
-    if: ${{ !cancelled() && needs.changes.outputs.stack == 'true' && (github.event_name != 'pull_request' || needs.repo.result == 'success') }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.stack == 'true' }}
     runs-on: ubuntu-latest
     # The first part builds and tests every crate; each part runs its share of
     # the controls: 9 to 17 minutes in December 2026, and a limit of 15 cut off parts
@@ -229,8 +230,8 @@ jobs:
   # is added there, never as a copy of this job.
   stack-rattle:
     name: stack library tests, built with Rattle (${{ matrix.target.name }})
-    needs: [changes, repo]
-    if: ${{ !cancelled() && needs.changes.outputs.stack == 'true' && (github.event_name != 'pull_request' || needs.repo.result == 'success') }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.stack == 'true' }}
     runs-on: ${{ matrix.target.runner }}
     timeout-minutes: 25
     strategy:
@@ -260,54 +261,6 @@ jobs:
           # shellcheck disable=SC2086 # CRATES is split into words on purpose
           stack/rattle.sh "$RUNNER_TEMP/rattle/package" $CRATES
 
-  repo:
-    name: repo checks (workflows, Windows paths, fork changes)
-    # Nothing at all starts on a pull request that `changes` sent back.
-    needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result == 'success') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read   # rustc_uses.py asks how often the Rattle job passed on main
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Whole history without file contents: the fork-changes check
-          # needs the merge base with upstream, not the old blobs.
-          fetch-depth: 0
-          filter: blob:none
-      - name: Get actionlint
-        env:
-          VERSION: 1.7.12
-          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: |
-          f="actionlint_${VERSION}_linux_amd64.tar.gz"
-          curl -fsSLO --retry 5 --retry-all-errors "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/$f"
-          echo "$SHA256  $f" | sha256sum -c -
-          tar xzf "$f" -C "$RUNNER_TEMP" actionlint
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          rm "$f"
-      - name: Get upstream's main, which FORK-CHANGES.yaml is compared with
-        run: |
-          for wait in 5 20 60 0; do
-            git fetch --quiet --filter=blob:none https://github.com/anthropics/rattle.git main:refs/upstream/main && break
-            [ "$wait" != 0 ] || exit 1
-            sleep "$wait"
-          done
-      # The list is in the script, which tools/check.py, the merge bot and land-pr.sh run too:
-      # a new quick check is a row there, never a step here.
-      - name: The quick checks of the whole tree (tree_checks.py)
-        env:
-          GH_TOKEN: ${{ github.token }}   # only read, and only when rustc leaves the stack's build
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: python3 -B .github/scripts/tree_checks.py --all --base "$BASE" --upstream refs/upstream/main
-      - name: Unit tests for the repo-check scripts
-        run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
-      - name: Each planted CI-automation bug fails exactly its named tests
-        run: python3 -B .github/scripts/ci_controls.py
-
   # The one check branch protection requires. It runs on every PR and fails
   # unless each job it needs passed or skipped itself on purpose, so adding a
   # job here makes it required without touching the protection settings.
@@ -318,7 +271,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, antt, stack, stack-rattle, repo]
+    needs: [changes, antt, stack, stack-rattle]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
