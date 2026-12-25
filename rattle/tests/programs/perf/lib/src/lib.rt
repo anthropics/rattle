@@ -1,0 +1,40 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Two kernels for the runtime benchmark: a pure integer loop and a byte scan.
+
+#![targets("x86_64-linux")]
+
+ghost { from native.List use length };
+
+/// `0 ^ 1 ^ ... ^ (n-1)`, a pure integer loop.
+#[total]
+pub fn burn(n: u32) -> u32
+    requires { n ≤ 200_000_000 }
+    ensures { result ≡ specs.burn_spec n }
+{
+    let mut i: u32 = 0;
+    let mut acc: u32 = 0;
+    while i < n {
+        acc = acc ^ i;
+        i += 1;
+    }
+    acc
+}
+
+/// How many bytes of `items` are below `limit`.
+#[total]
+pub fn count_below(items: &[u8], limit: u8) -> u32
+    requires { length items.now ≤ 3_999_000_000 }
+    ensures { result ≡ length (specs.below limit items.now) }
+{
+    let mut kept: u32 = 0;
+    let mut i: usize = 0;
+    while i < items.len() {
+        if items[i] < limit {
+            kept += 1;
+        }
+        i += 1;
+    }
+    kept
+}

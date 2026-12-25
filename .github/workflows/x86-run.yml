@@ -1,0 +1,90 @@
+# Host-side tests of x86-run's C files that need neither Lean nor a guest.
+# timers_fork.c checks that a forked runner starts with no timers (#136); its
+# negative control builds the same test with the reset taken out and must fail.
+name: x86-run
+
+on:
+  pull_request:
+    paths:
+      - "x86-model/x86-run/*.c"
+      - "x86-model/x86-run/*.h"
+      - "x86-model/x86-run/tests/**"
+      - ".github/workflows/x86-run.yml"
+  push:
+    branches: [main]
+    paths:
+      - "x86-model/x86-run/*.c"
+      - "x86-model/x86-run/*.h"
+      - "x86-model/x86-run/tests/**"
+      - ".github/workflows/x86-run.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: x86-run-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Nothing starts for a pull request nobody ran the checks on (pr_box.py).
+  ready:
+    name: the author ran the checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: The base's copy of the box check, never the pull request's own
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Its author ran tools/check.py (the line in the description)
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          [ -f base/.github/scripts/pr_box.py ] || { echo "::notice::pr_box.py is not on the base yet"; exit 0; }
+          python3 -B base/.github/scripts/pr_box.py "$PR"
+
+  host-tests:
+    needs: ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: A forked runner starts with no timers
+        working-directory: x86-model/x86-run
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -o /tmp/timers_fork tests/timers_fork.c timers.c
+          /tmp/timers_fork
+      - name: Negative control, the same test without the reset, fails
+        working-directory: x86-model/x86-run
+        run: |
+          sed 's/^  forget_timers();$/  \/\/ control: no reset/' tests/timers_fork.c > /tmp/control.c
+          grep -q 'control: no reset' /tmp/control.c
+          cc -std=gnu11 -I"$PWD/tests" -o /tmp/control /tmp/control.c timers.c
+          if out=$(/tmp/control); then echo "control passed, so the test cannot see the bug"; exit 1; fi
+          echo "$out" | grep "FAIL: the parent's withdrawal reached the child" > /dev/null
+      - name: Concurrent confine noted[] and persona stress test under TSan
+        working-directory: x86-model/x86-run
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -fsanitize=thread -pthread -o /tmp/confine_races tests/confine_races.c
+          /tmp/confine_races
+      - name: Timers table tracks only live timers
+        working-directory: x86-model/x86-run
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -o /tmp/timers_growth tests/timers_growth.c timers.c
+          /tmp/timers_growth
+      - name: Zero-length socket addresses name no peer
+        working-directory: x86-model/x86-run
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -pthread -o /tmp/send_zero_addr tests/send_zero_addr.c confine.c
+          /tmp/send_zero_addr

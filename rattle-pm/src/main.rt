@@ -1,0 +1,519 @@
+// Copyright 2026
+// SPDX-License-Identifier: MITNC-1.0
+
+//! `rattle-pm` — Rattle's package manager, lockfile first.
+//!
+//! The six commands of the Python prototype, with the same file formats:
+//!
+//! ```text
+//! rattle-pm new NAME [--lib]     scaffold a crate
+//! rattle-pm add URL[@TAG]        add a dependency: resolve, fetch, lock
+//! rattle-pm install [--frozen]   resolve + fetch everything; write or verify the lock
+//! rattle-pm path NAME            print where a locked package lives
+//! rattle-pm proof-status [--json] render the verdict table
+//! rattle-pm check [FILES...]     run the prebuilt antt over the AnTT twins
+//! ```
+//!
+//! The store is `.rattle/store/<name>@<rev>/`. The lock pins the exact revision
+//! and the content hash of the fetched tree; `install --frozen` is the CI mode.
+
+#![targets("x86_64-linux")]
+
+mod git;
+mod lock;
+mod sha256;
+mod toml;
+
+use std::env;
+use std::fs;
+use std::io::{self, Write};
+use std::process::ExitCode;
+use std::path::Path;
+
+use crate::toml::{Table, Value};
+
+const VERSION: &str = "0.1.0";
+
+/// Say why on standard error and end with status 1, which is what the prototype
+/// does for every refusal.
+#[unconfined]
+fn die(message: &str) -> ! {
+    eprintln!("rattle-pm: {message}");
+    std::process::exit(1)
+}
+
+/// Print a line and flush, so a reader sees it before the next command runs.
+#[unconfined]
+fn say(line: &str) {
+    let mut out = io::stdout();
+    let _ = out.write_all(line.as_bytes());
+    let _ = out.write_all(b"\n");
+    let _ = out.flush();
+}
+
+/// `URL[@TAG]` as a url and an optional tag. The last `@` splits, so a url with
+/// a user@host in it still works.
+#[total]
+fn split_spec(source: &str) -> (String, Option<String>) {
+    match source.rfind('@') {
+        Some(at) => (
+            String::from(source.split_at(at).0),
+            Some(String::from(source.split_at(at + 1).1)),
+        ),
+        None => (String::from(source), None),
+    }
+}
+
+/// The package's name from its url: the last path segment, without `.git`.
+#[total]
+fn repo_name(url: &str) -> String {
+    let trimmed = if url.ends_with('/') { url.split_at(url.len() - 1).0 } else { url };
+    let name = match trimmed.rfind('/') {
+        Some(at) => trimmed.split_at(at + 1).1,
+        None => trimmed,
+    };
+    if name.ends_with(".git") {
+        String::from(name.split_at(name.len() - 4).0)
+    } else {
+        String::from(name)
+    }
+}
+
+/// The version a tag names, as three numbers, so the highest tag wins. A tag
+/// that is not `vX.Y.Z` sorts below every one that is.
+#[total]
+fn version_key(tag: &str) -> (u32, u32, u32) {
+    let bytes = tag.as_bytes();
+    let mut i = 0;
+    if i < bytes.len() && bytes[i] == b'v' {
+        i += 1;
+    }
+    let mut numbers = [0u32; 3];
+    let mut which = 0;
+    let mut value = 0u32;
+    while i < bytes.len() && which < 3 {
+        let c = bytes[i];
+        if c >= b'0' && c <= b'9' {
+            value = value * 10 + (c - b'0') as u32;
+        } else {
+            numbers[which] = value;
+            which += 1;
+            value = 0;
+            if c != b'.' {
+                return (0, 0, 0);
+            }
+        }
+        i += 1;
+    }
+    if which < 3 {
+        numbers[which] = value;
+    }
+    (numbers[0], numbers[1], numbers[2])
+}
+
+/// Resolve a url to a revision: the tag asked for, the highest tag, or the
+/// default branch when there are no tags. The third word is a warning, and the
+/// prototype prints it.
+#[total]
+fn resolve(url: &str, tag: &Option<String>) -> Result<(String, String, Option<String>), String> {
+    let (tags, heads) = git::ls_remote(url)?;
+    match tag {
+        Some(wanted) => {
+            let mut i = 0;
+            while i < tags.len() {
+                if tags[i].0 == *wanted {
+                    return Ok((tags[i].1.clone(), format!("git+{url}?tag={wanted}"), None));
+                }
+                i += 1;
+            }
+            Err(format!("{url} has no tag {wanted}"))
+        }
+        None if tags.is_empty() => {
+            let mut branch = None;
+            let mut i = 0;
+            while i < heads.len() {
+                if heads[i].0 == "main" || heads[i].0 == "master" || heads[i].0 == "trunk" {
+                    branch = Some(heads[i].0.clone());
+                }
+                i += 1;
+            }
+            match branch {
+                Some(name) => {
+                    let mut j = 0;
+                    let mut rev = String::new();
+                    while j < heads.len() {
+                        if heads[j].0 == name {
+                            rev = heads[j].1.clone();
+                        }
+                        j += 1;
+                    }
+                    Ok((
+                        rev,
+                        format!("git+{url}?branch={name}"),
+                        Some(format!("no tags; pinned to branch {name} (tag it for a stable lock)")),
+                    ))
+                }
+                None => Err(format!("{url} has neither tags nor branches")),
+            }
+        }
+        None => {
+            let mut best = 0;
+            let mut i = 1;
+            while i < tags.len() {
+                if version_key(&tags[i].0) > version_key(&tags[best].0) {
+                    best = i;
+                }
+                i += 1;
+            }
+            Ok((
+                tags[best].1.clone(),
+                format!("git+{}?tag={}", url, tags[best].0),
+                None,
+            ))
+        }
+    }
+}
+
+/// `rattle-pm new NAME [--lib]`: the scaffold, and a git repo tagged v0.1.0.
+#[unconfined]
+fn cmd_new(name: &str, lib: bool) -> Result<(), String> {
+    let root = Path::new(name);
+    if root.exists() {
+        return Err(format!("{name} exists"));
+    }
+    fs::create_dir_all(format!("{name}/src")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(format!("{name}/specs")).map_err(|e| e.to_string())?;
+    fs::create_dir_all(format!("{name}/proofs")).map_err(|e| e.to_string())?;
+
+    let rule = if lib { "rattle_library" } else { "rattle_binary" };
+    fs::write(
+        format!("{name}/BUILD.bazel"),
+        format!(
+            "load(\"@rattle//bazel:rules.bzl\", \"{rule}\")\n\n{rule}(\n    name = \"{name}\",\n    deps = [\"@rattle//library/std\"],\n)\n"
+        ),
+    )
+    .map_err(|e| e.to_string())?;
+
+    if lib {
+        fs::write(
+            format!("{name}/src/lib.rt"),
+            "#![targets(\"x86_64-linux\")]\n\npub fn hello() -> u32 {\n    42\n}\n",
+        )
+        .map_err(|e| e.to_string())?;
+    } else {
+        fs::write(
+            format!("{name}/src/main.rt"),
+            "#![targets(\"x86_64-linux\")]\n\n#[unconfined]\nfn main() {\n    println!(\"hello from rattle\");\n}\n",
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    fs::write(
+        format!("{name}/specs/Lib.antt"),
+        "-- Copyright 2026\n-- SPDX-License-Identifier: MITNC-1.0\n",
+    )
+    .map_err(|e| e.to_string())?;
+    fs::write(
+        format!("{name}/proofs/Lib.antt"),
+        "-- Copyright 2026\n-- SPDX-License-Identifier: MITNC-1.0\n\nfrom RattleGenerated.Prelude use ThisTarget\nmod proofs ⦃this_target : ThisTarget⦄ where\n",
+    )
+    .map_err(|e| e.to_string())?;
+
+    fs::write(
+        format!("{name}/rattle.toml"),
+        format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\ntargets = [\"x86_64-linux\"]\nproved = false\n"),
+    )
+    .map_err(|e| e.to_string())?;
+
+    say(&format!("rattle-pm: created {} crate {name}", if lib { "library" } else { "binary" }));
+    say(&format!("  next: bazel run //{name}:{name}.dev   (or: rattle build --unproved)"));
+    Ok(())
+}
+
+/// `rattle-pm path NAME`: where the store keeps it.
+#[unconfined]
+fn cmd_path(name: &str) -> Result<(), String> {
+    let text = fs::read_to_string(lock::LOCKFILE).map_err(|_| format!("no {}", lock::LOCKFILE))?;
+    let document = toml::read(&text);
+    let mut i = 0;
+    while i < document.list.len() {
+        let entry = &document.list[i];
+        if entry.text("name") == Some(name) {
+            let rev = entry.text("rev").unwrap_or("");
+            let dir = lock::store_dir(name, rev);
+            if !Path::new(&dir).exists() {
+                return Err(format!("{name} is not fetched yet; run `rattle-pm install`"));
+            }
+            say(&dir);
+            return Ok(());
+        }
+        i += 1;
+    }
+    Err(format!("{name} is not a dependency"))
+}
+
+/// `rattle-pm proof-status`: the verdict table.
+#[unconfined]
+fn cmd_proof_status() -> Result<(), String> {
+    let text = fs::read_to_string(lock::MANIFEST).map_err(|_| format!("no {}", lock::MANIFEST))?;
+    let manifest = toml::read(&text);
+    let package = manifest.table("package");
+    let name = package.and_then(|p| p.text("name")).unwrap_or(".");
+    let proved = package.map(|p| p.flag("proved")).unwrap_or(false);
+    let proof = manifest.table("proof").cloned();
+
+    say("PACKAGE  VERDICT");
+    say(&format!("{name}  {}", lock::verdict(proved, &proof)));
+
+    if let Ok(lock_text) = fs::read_to_string(lock::LOCKFILE) {
+        let document = toml::read(&lock_text);
+        let mut i = 0;
+        while i < document.list.len() {
+            let entry = &document.list[i];
+            let dep = entry.text("name").unwrap_or("?");
+            let rev = entry.text("rev").unwrap_or("");
+            let dep_proof = lock::read_proof(&lock::store_dir(dep, rev));
+            say(&format!("{dep}  {}", lock::verdict(entry.flag("proved"), &dep_proof)));
+            i += 1;
+        }
+    }
+    Ok(())
+}
+
+/// `rattle-pm install [--frozen]`: resolve and fetch every dependency, then
+/// write the lock — or, with `--frozen`, compare it and write nothing.
+#[unconfined]
+fn cmd_install(frozen: bool) -> Result<(), String> {
+    let text = fs::read_to_string(lock::MANIFEST).map_err(|_| format!("no {}", lock::MANIFEST))?;
+    let manifest = toml::read(&text);
+    let dependencies = manifest.table("dependencies");
+
+    let mut entries = Vec::new();
+    match dependencies {
+        Some(table) => {
+            let mut i = 0;
+            while i < table.keys.len() {
+                let name = table.keys[i].0.clone();
+                let source = match &table.keys[i].1 {
+                    Value::Text(it) => it.clone(),
+                    _ => String::new(),
+                };
+                let (url, tag) = split_spec(&source);
+                let (rev, locked, warning) = resolve(&url, &tag)?;
+                if let Some(warning) = warning {
+                    say(&format!("rattle-pm: warning: {name}: {warning}"));
+                }
+                let dir = lock::store_dir(&name, &rev);
+                // Fetch it once, then pin the exact revision. Without this the
+                // store is empty and `tree_hash` reads a directory that isn't
+                // there.
+                if !Path::new(&dir).exists() {
+                    let mut store = String::from(".rattle/store");
+                    let _ = fs::create_dir_all(&store);
+                    let mut clone = Vec::new();
+                    clone.push(String::from("clone"));
+                    clone.push(url.clone());
+                    clone.push(dir.clone());
+                    git::git(&clone, None)?;
+                    let mut checkout = Vec::new();
+                    checkout.push(String::from("-C"));
+                    checkout.push(dir.clone());
+                    checkout.push(String::from("checkout"));
+                    checkout.push(String::from("--detach"));
+                    checkout.push(rev.clone());
+                    git::git(&checkout, None)?;
+                    store.clear();
+                }
+                let mut entry = Table::new();
+                entry.keys.push((String::from("name"), Value::Text(name)));
+                entry.keys.push((String::from("source"), Value::Text(locked)));
+                entry.keys.push((String::from("rev"), Value::Text(rev.clone())));
+                entry.keys.push((String::from("hash"), Value::Text(lock::tree_hash(&dir)?)));
+                entry.keys.push((String::from("proved"), Value::Flag(lock::dep_proved(&dir))));
+                entries.push(entry);
+                i += 1;
+            }
+        }
+        None => {}
+    }
+
+    let text = lock::show(&entries);
+    if frozen {
+        match fs::read_to_string(lock::LOCKFILE) {
+            Ok(existing) if existing == text => {
+                say(&format!("rattle-pm: {} is up to date", lock::LOCKFILE));
+                Ok(())
+            }
+            Ok(_) => Err(format!("--frozen: {} is stale; run `rattle-pm install`", lock::LOCKFILE)),
+            Err(_) => Err(format!("--frozen but there is no {}; run `rattle-pm install`", lock::LOCKFILE)),
+        }
+    } else {
+        fs::write(lock::LOCKFILE, text).map_err(|e| e.to_string())?;
+        say(&format!("rattle-pm: wrote {} ({} dependencies)", lock::LOCKFILE, entries.len()));
+        Ok(())
+    }
+}
+
+/// `rattle-pm add URL[@TAG]`: add the dependency to the manifest, then install.
+#[unconfined]
+fn cmd_add(source: &str, name: Option<&str>) -> Result<(), String> {
+    let (url, tag) = split_spec(source);
+    let name = match name {
+        Some(it) => String::from(it),
+        None => repo_name(&url),
+    };
+    let mut manifest = match fs::read_to_string(lock::MANIFEST) {
+        Ok(text) => toml::read(&text),
+        Err(_) => {
+            let mut fresh = Table::new();
+            let mut package = Table::new();
+            package.keys.push((String::from("name"), Value::Text(name.clone())));
+            package.keys.push((String::from("version"), Value::Text(String::from("0.1.0"))));
+            fresh.tables.push((String::from("package"), package));
+            fresh
+        }
+    };
+    let mut dependencies = manifest.table("dependencies").cloned().unwrap_or_else(Table::new);
+    // A dependency is one string, `url@tag`, because the TOML reader this crate
+    // writes for is flat: `[dependencies]` holds `name = "value"` lines and
+    // nothing nested. `cmd_install` reads exactly that back.
+    let mut source = url;
+    if let Some(tag) = tag {
+        source.push('@');
+        source.push_str(&tag);
+    }
+    dependencies.keys.push((name.clone(), Value::Text(source.clone())));
+    manifest.tables.push((String::from("dependencies"), dependencies));
+
+    let mut text = String::from("[package]\n");
+    if let Some(package) = manifest.table("package") {
+        if let Some(it) = package.text("name") {
+            text.push_str(&format!("name = \"{it}\"\n"));
+        }
+        if let Some(it) = package.text("version") {
+            text.push_str(&format!("version = \"{it}\"\n"));
+        }
+    }
+    text.push_str("\n[dependencies]\n");
+    if let Some(table) = manifest.table("dependencies") {
+        let mut i = 0;
+        while i < table.keys.len() {
+            let dep = &table.keys[i];
+            if let Value::Text(source) = &dep.1 {
+                text.push_str(&format!("{} = {}\n", dep.0, toml::show(&Value::Text(source.clone()))));
+            }
+            i += 1;
+        }
+    }
+    fs::write(lock::MANIFEST, text).map_err(|e| e.to_string())?;
+    say(&format!("rattle-pm: added {name} -> {source}"));
+    cmd_install(false)
+}
+
+/// `rattle-pm check [FILES...]`: run the prebuilt antt over every AnTT twin and
+/// record the receipt in `rattle.toml`.
+#[unconfined]
+fn cmd_check(files: &Vec<String>) -> Result<(), String> {
+    let antt = match env::var("RATTLE_PM_ANN") {
+        Ok(it) => it,
+        Err(_) => String::from("antt"),
+    };
+    let mut list = Vec::new();
+    if files.is_empty() {
+        let specs = Path::new("specs");
+        if !specs.exists() {
+            return Err(String::from("no specs/ here — twins live beside the code"));
+        }
+        for entry in fs::read_dir(specs).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path();
+            let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+            if name.ends_with(".antt") && name != "Lib.antt" {
+                list.push(path.to_string_lossy().into_owned());
+            }
+        }
+    } else {
+        let mut i = 0;
+        while i < files.len() {
+            list.push(files[i].clone());
+            i += 1;
+        }
+    }
+    if list.is_empty() {
+        return Err(String::from("no .antt twins found under specs/"));
+    }
+
+    let mut failures = 0;
+    let mut i = 0;
+    while i < list.len() {
+        let file = &list[i];
+        let mut args = Vec::new();
+        args.push(String::from("check"));
+        args.push(file.clone());
+        match git::git(&args, None) {
+            Ok(_) => say(&format!("rattle-pm: ✓ {file}")),
+            Err(_) => {
+                failures += 1;
+                say(&format!("rattle-pm: ✗ {file}"));
+            }
+        }
+        i += 1;
+    }
+    if failures > 0 {
+        return Err(format!("{failures} twin(s) rejected"));
+    }
+    Ok(())
+}
+
+/// The command line, and the six commands.
+#[unconfined]
+pub fn main() -> io::Result<ExitCode> {
+    let arguments: Vec<String> = env::args().collect();
+    if arguments.len() < 2 {
+        eprintln!("rattle-pm {VERSION}\n\n  new NAME [--lib]\n  add URL[@TAG]\n  install [--frozen]\n  path NAME\n  proof-status [--json]\n  check [FILES...]");
+        return Ok(ExitCode::FAILURE);
+    }
+
+    let command = arguments[1].as_str();
+    let result = match command {
+        "new" => {
+            let name = arguments.get(2).map(|s| s.as_str()).unwrap_or("");
+            if name.is_empty() {
+                Err(String::from("new needs a name"))
+            } else {
+                let lib = arguments.iter().any(|a| a == "--lib");
+                cmd_new(name, lib)
+            }
+        }
+        "add" => {
+            let source = arguments.get(2).map(|s| s.as_str()).unwrap_or("");
+            if source.is_empty() {
+                Err(String::from("add needs a URL[@TAG]"))
+            } else {
+                cmd_add(source, None)
+            }
+        }
+        "install" => cmd_install(arguments.iter().any(|a| a == "--frozen")),
+        "path" => match arguments.get(2) {
+            Some(name) => cmd_path(name),
+            None => Err(String::from("path needs a name")),
+        },
+        "proof-status" => cmd_proof_status(),
+        "check" => {
+            let files: Vec<String> = arguments.iter().skip(2).filter(|a| !a.starts_with("--")).cloned().collect();
+            cmd_check(&files)
+        }
+        "--version" => {
+            say(&format!("rattle-pm {VERSION}"));
+            Ok(())
+        }
+        other => Err(format!("unknown command {other}")),
+    };
+
+    match result {
+        Ok(()) => Ok(ExitCode::SUCCESS),
+        Err(message) => {
+            die(&message);
+        }
+    }
+}

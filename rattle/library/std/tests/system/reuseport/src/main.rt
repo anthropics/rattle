@@ -1,0 +1,214 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Two listeners share one port through `SO_REUSEPORT`, and each connection is answered by
+//! `sendfile` from a file that the program writes itself. The port is shared because the second
+//! `bind` to it succeeds, both listeners accept connections, and every byte that comes back
+//! matches the file.
+
+#![dialect(Rust)]
+
+use std::fs;
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::linux;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::Arc;
+use std::thread;
+
+/// `AF_INET`.
+const AF_INET: u32 = 2;
+/// `SOCK_STREAM | SOCK_CLOEXEC`.
+const STREAM: u32 = 0x8_0001;
+const SOL_SOCKET: u32 = 1;
+const SO_REUSEPORT: u32 = 15;
+const BACKLOG: u32 = 128;
+/// The file's size, and how much `sendfile` moves per connection.
+const SIZE: usize = 65536;
+/// How many connections the client makes. The owner of the port is chosen by a hash of the
+/// connection, so with this many, both listeners get some.
+const CONNECTIONS: usize = 128;
+/// The file's bytes repeat with this period, so the client can check them without storing them.
+const PERIOD: usize = 251;
+/// The file that the server sends.
+const FILE: &str = "reuseport-payload.bin";
+
+/// A listener on `127.0.0.1:port`, with `SO_REUSEPORT` set before the `bind`. A port of 0 is for
+/// Linux to pick, and the caller reads it back with `local_addr`.
+#[unconfined]
+fn listener(port: u16) -> io::Result<TcpListener> {
+    let answer = linux::socket(AF_INET, STREAM, 0);
+    if answer >= -4095 && answer < 0 {
+        return Err(io::Error::from_raw_os_error(-(answer as i32)));
+    }
+    let listener = unsafe { TcpListener::from_raw_fd(answer as i32) };
+    let descriptor = listener.as_raw_fd() as u32;
+
+    // Without this, the second `bind` to the same port fails with `EADDRINUSE`.
+    let enabled = [1u8, 0, 0, 0];
+    let option = linux::setsockopt_reuseport(descriptor, SOL_SOCKET, SO_REUSEPORT, Some(&enabled), 4);
+    if option >= -4095 && option < 0 {
+        return Err(io::Error::from_raw_os_error(-(option as i32)));
+    }
+
+    // `struct sockaddr_in`: the family, the port big-endian, the address, and eight zeros.
+    let address = [
+        2u8, 0, (port / 256) as u8, (port % 256) as u8, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    let bound = linux::bind(descriptor, Some(&address), 16);
+    if bound >= -4095 && bound < 0 {
+        return Err(io::Error::from_raw_os_error(-(bound as i32)));
+    }
+    let listening = linux::listen(descriptor, BACKLOG);
+    if listening >= -4095 && listening < 0 {
+        return Err(io::Error::from_raw_os_error(-(listening as i32)));
+    }
+    Ok(listener)
+}
+
+/// The file's bytes: a pattern that repeats every `PERIOD` bytes.
+fn payload() -> Vec<u8> {
+    let mut bytes = vec![0u8; SIZE];
+    let mut i = 0;
+    while i < SIZE {
+        bytes[i] = (i % PERIOD) as u8;
+        i += 1;
+    }
+    bytes
+}
+
+/// Whether `bytes` is the file's contents.
+fn is_payload(bytes: &[u8]) -> bool {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != (i % PERIOD) as u8 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Accept until `stop` is set, and answer each connection with the file. The tag is the byte that
+/// tells the two listeners apart.
+#[unconfined]
+fn serve(listener: TcpListener, tag: u8, file: Arc<File>, done: Arc<AtomicUsize>, stop: Arc<AtomicBool>) {
+    loop {
+        if stop.load(SeqCst) {
+            return;
+        }
+        match listener.accept() {
+            Ok((mut stream, _)) => {
+                let mut offset = [0u8; 8];
+                let _ = stream.write_all(&[tag]);
+                let _ = linux::sendfile(
+                    stream.as_raw_fd() as u32,
+                    file.as_raw_fd() as u32,
+                    Some(&mut offset),
+                    SIZE,
+                );
+                done.fetch_add(1, SeqCst);
+            }
+            Err(_) => {}
+        }
+    }
+}
+
+/// One connection: read the tag, then the file, and say which listener answered.
+#[unconfined]
+fn one(port: u16) -> Option<u8> {
+    match TcpStream::connect(("127.0.0.1", port)) {
+        Ok(mut stream) => {
+            let mut tag = [0u8; 1];
+            match stream.read_exact(&mut tag) {
+                Ok(()) => {
+                    let mut received = vec![0u8; SIZE];
+                    match stream.read_exact(&mut received) {
+                        Ok(()) => {
+                            if is_payload(&received) {
+                                Some(tag[0])
+                            } else {
+                                None
+                            }
+                        }
+                        Err(_) => None,
+                    }
+                }
+                Err(_) => None,
+            }
+        }
+        Err(_) => None,
+    }
+}
+
+#[unconfined]
+fn run() -> io::Result<()> {
+    let bytes = payload();
+    fs::write(FILE, &bytes)?;
+    let file = Arc::new(File::open(FILE)?);
+
+    let first = listener(0)?;
+    let port = first.local_addr()?.port();
+    let second = listener(port)?;
+    let shared = second.local_addr()?.port() == port;
+
+    // `accept` then answers at once, so each thread can see `stop` and return.
+    first.set_nonblocking(true)?;
+    second.set_nonblocking(true)?;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let done = Arc::new(AtomicUsize::new(0));
+
+    let file_one = file.clone();
+    let done_one = done.clone();
+    let stop_one = stop.clone();
+    let one_side = thread::spawn(move || serve(first, 1, file_one, done_one, stop_one));
+
+    let file_other = file.clone();
+    let done_other = done.clone();
+    let stop_other = stop.clone();
+    let other_side = thread::spawn(move || serve(second, 2, file_other, done_other, stop_other));
+
+    let mut served_one = 0;
+    let mut served_other = 0;
+    let mut verified = 0;
+    let mut i = 0;
+    while i < CONNECTIONS {
+        match one(port) {
+            Some(1) => {
+                served_one += 1;
+                verified += 1;
+            }
+            Some(2) => {
+                served_other += 1;
+                verified += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+
+    stop.store(true, SeqCst);
+    one_side.join();
+    other_side.join();
+
+    // The two counts go to the log, since which listener owns a connection is a hash of it.
+    eprintln!("listener 1 served {served_one}, listener 2 served {served_other}");
+
+    println!("shared port: {shared}");
+    println!("connections: {verified}");
+    println!("listener one served: {}", served_one > 0);
+    println!("listener two served: {}", served_other > 0);
+    println!("file: {SIZE} bytes verified");
+    Ok(())
+}
+
+#[unconfined]
+fn main() -> u8 {
+    match run() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

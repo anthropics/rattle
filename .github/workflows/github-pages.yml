@@ -1,0 +1,95 @@
+# Deploys site-pages/ (English + 简体中文) to GitHub Pages at https://rattle.fur0.com/.
+#
+# This file is separate from pages.yml on purpose: that one builds the merged
+# Open Rattle branch's page for Cloudflare. This one owns only site-pages/,
+# needs no secret, and never runs Jekyll.
+#
+# One-time setup — both are required, and the first is the one that makes
+# `configure-pages` fail with a message that does not explain itself:
+#   1. Settings → Pages → Build and deployment → Source: GitHub Actions.
+#      A branch source makes deploy-pages fail, and the two would fight over
+#      the same deployment. If you see the built-in "pages build and
+#      deployment" run next to this one, the source is still a branch.
+#   2. Settings → Pages → Custom domain: rattle.fur0.com, with DNS pointing at
+#      GitHub Pages. site-pages/CNAME carries the same name, so the published
+#      artifact and the setting agree; the preflight below checks that.
+#
+# The actions are pinned to commit SHAs, as this repository's policy requires
+# for any workflow that holds a write token.
+name: github-pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site-pages/**"
+      - ".github/workflows/github-pages.yml"
+  workflow_dispatch:
+
+# Least privilege: read the repo, write the Pages deployment, mint an OIDC token.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time, and never cancel one mid-deploy: deploy-pages would
+# leave the deployment half-written. A newer push waits its turn instead.
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Cheap checks that fail here, with the reason, instead of publishing a
+      # site that 404s or points its canonical URLs at the wrong host.
+      - name: Check the site before publishing it
+        run: |
+          set -euo pipefail
+          root=site-pages
+          domain=$(tr -d '[:space:]' < "$root/CNAME")
+          [ -n "$domain" ] || { echo "::error ::site-pages/CNAME is empty"; exit 1; }
+          for f in index.html zh/index.html assets/style.css assets/site.js; do
+            [ -s "$root/$f" ] || { echo "::error ::$root/$f is missing or empty"; exit 1; }
+          done
+          # Every absolute URL must name the custom domain, never the
+          # github.io fallback: a mismatch is what makes a search engine index
+          # a host the site is not served from.
+          if grep -rn "https://[a-z0-9-]*\.github\.io" "$root" --include="*.html" --include="*.xml" --include="*.txt"; then
+            echo "::error ::absolute URLs still name a github.io host, not $domain"
+            exit 1
+          fi
+          grep -q "https://$domain/" "$root/index.html" ||
+            { echo "::error ::index.html does not name https://$domain/"; exit 1; }
+          echo "publishing $root as https://$domain/"
+
+      # The four numbers on the page are read from GitHub, not typed. This
+      # rewrites site-pages/stats.json; it never fails the deploy, because a
+      # number that cannot be read must not take the page down with it.
+      - name: Refresh the live numbers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/site_stats.py
+
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+
+      # The site is static: publish the folder as it is. No build step, so
+      # nothing here can fetch, install or rewrite a page.
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: site-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

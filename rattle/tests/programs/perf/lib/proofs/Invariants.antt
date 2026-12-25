@@ -1,0 +1,25 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.perf.crate.given use burn-given, count_below-given
+from Rattle.perf.specs use below, burn_spec
+from native.List use length, take
+from std.Path use ◌≡◌
+
+abbrev pub burn {𝓁} : burn-given {𝓁, _}
+burn = record {
+  loop-i = λ now. (now.i ≤ now.args.n) × (now.acc ≡ burn_spec now.i);
+  loop-i-measure = λ now. now.args.n - now.i;
+}
+
+abbrev pub count_below {𝓁} : count_below-given {𝓁, _}
+count_below = record {
+  loop-i = λ now.
+      ((now.kept ≤ now.i) × (now.i ≤ length now.items.now))
+      × (now.kept ≡ length (below now.args.limit (take now.i now.items.now)));
+  loop-i-measure = λ now. length now.items - now.i;
+}

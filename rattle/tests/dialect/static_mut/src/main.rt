@@ -1,0 +1,33 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! `static mut`: a writable static, reachable only through `unsafe`.
+
+#![dialect(Rust)]
+
+static mut COUNTER: u32 = 0;
+static mut FLAG: bool = false;
+static PINNED: u32 = 7;
+
+fn bump(by: u32) -> u32 {
+    unsafe {
+        COUNTER = COUNTER + by;
+        COUNTER
+    }
+}
+
+fn main() {
+    // A read-only static needs no `unsafe`, and is not affected by the mutable one.
+    println!("{}", PINNED);
+
+    println!("{}", bump(3));
+    println!("{}", bump(4));
+
+    unsafe {
+        FLAG = true;
+        COUNTER = COUNTER + 1;
+    }
+
+    println!("{}", unsafe { COUNTER });
+    println!("{}", unsafe { FLAG });
+}

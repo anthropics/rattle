@@ -1,0 +1,17 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# `heap::allocate` refuses a block over 256 KiB by its contract, so this checks the
+# `Allocator` path (`alloc::Heap`), which maps a large block on its own. Unproved: the
+# point is what the allocator does at run time, and the raw-pointer writes would need
+# hand-written proofs. The interpreter is off: filling 1 GiB one byte at a time takes
+# more steps than its limit allows.
+program_test(
+    name = "large_alloc",
+    proved = False,
+    interpret = False,
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

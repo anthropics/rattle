@@ -109,7 +109,7 @@ impl Solver<'_> {
 /// Any other item would store the witness as it is.
 fn has_body(item: &Item) -> bool {
     use ItemKind::{Const, Function, Static, ThreadLocal};
-    matches!(item.kind(), Const(_) | Function(_) | Static(_) | ThreadLocal(_))
+    matches!(item.kind(), Const(_) | Function(_) | Static(_, _) | ThreadLocal(_))
 }
 
 /// What a `dyn` has to list for this pointer to it to have this trait.

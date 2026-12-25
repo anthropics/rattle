@@ -1,0 +1,16 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# Each `core::arch::x86_64` intrinsic is a `Simd` operation, so this checks what
+# the backend emits for it against scalar code at run time. Unproved: the point
+# is the code, and the interpreter is off because it would take more steps than
+# its limit allows.
+program_test(
+    name = "arch_probe",
+    proved = False,
+    interpret = False,
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

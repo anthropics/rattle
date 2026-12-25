@@ -1,0 +1,19 @@
+-- Copyright 2026
+-- SPDX-License-Identifier: MITNC-1.0
+
+-- The AnTT twins: what the package manager's functions are specified to do.
+--
+-- There is nothing to state here yet, and that is the honest answer rather than
+-- a placeholder.
+--
+-- `tree_hash` is a framed SHA-256 over a package's files: `length(path) ‖ path ‖
+-- length(contents) ‖ contents` per file, paths POSIX and sorted, git metadata
+-- left out. Stating it needs SHA-256 in AnTT, and this crate has none, so the
+-- only way to write it down would be `axiom` — which assumes the very thing
+-- worth proving. `verdict` is the same shape: a function of the manifest alone,
+-- which is what lets a lock say what a package proved, but it is not definable
+-- here either.
+--
+-- What is wanted, in the order it gets easier, is written out in
+-- `proofs/Lib.antt`. The contracts the code itself carries are in `src/lock.rt`
+-- and `src/sha256.rt`.

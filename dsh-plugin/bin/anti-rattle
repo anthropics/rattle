@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# anti-rattle —— 跑 dsh-plugin/anti-rattle 里 vendor 的那份 CLI。
+#
+# 上游是纯 Python、零依赖（pyproject.toml 的 dependencies 是空的），所以不必
+# pip install：把 vendor 目录加进 sys.path 就能跑。这样插件包解压完即可用，
+# 也不会去动系统的 site-packages。
+#
+# 用法（和上游一致）：
+#   anti-rattle scan-file path/to/model.py
+#   anti-rattle scan-diff old.py new.py
+#   anti-rattle lint-skill path/to/SKILL.md
+#   anti-rattle audit-rattle <repo-root> [--json-out receipt.json]
+#   anti-rattle mutate-spec target.py --func f --cmd "pytest -q"
+#
+# 装到 PATH 里（技能文档里的命令就能原样用）：
+#   export PATH="<repo>/dsh-plugin/bin:$PATH"
+#
+# Windows 没有 bash，用上游的安装方式：
+#   python -m pip install -e dsh-plugin/anti-rattle
+set -euo pipefail
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+pkg="$here/../anti-rattle"
+
+if [ ! -d "$pkg/anti_rattle" ]; then
+  echo "anti-rattle: 找不到 $pkg/anti_rattle（插件包缺了 vendor 目录）" >&2
+  exit 127
+fi
+
+exec python3 -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from anti_rattle.cli import main
+raise SystemExit(main(sys.argv[2:]))
+' "$pkg" "$@"

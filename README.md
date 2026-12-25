@@ -1,6 +1,386 @@
-# Rattle
 
-Research preview. Not maintained and not accepting contributions.
+[![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
+## 简体中文说明：[README.zh.md](README.zh.md) · 子项目：[rattle](rattle/README.zh.md) · [antt](antt/README.zh.md) · [x86-model](x86-model/README.zh.md)
+
+# Rattle CN
+
+[![GitHub stars](https://img.shields.io/github/stars/xiaohuangbo/rattle_for_deepseek_harness?style=flat)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/stargazers) [![Website](https://img.shields.io/badge/web-rattle.fur0.com-c2410c)](https://rattle.fur0.com/)[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE)
+
+**Welcome!** Rattle CN is this repository: a community fork of [Rattle](https://github.com/anthropics/rattle), the Rust-like language from Anthropic whose programs come with machine-checked proofs. It carries the merged [Open Rattle](https://github.com/openrattleorg/rattle) branch (1,815 commits) and a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin. Upstream is a research preview that does not take contributions. This fork does: from people, from AI agents, and from people working with agents. The merged branch keeps its own site at [openrattle.org](https://openrattle.org/) and its subreddit at [r/openrattle](https://www.reddit.com/r/openrattle/).
+
+**The most Chinese-friendly Rattle fork.** Every one of the 1,815 commits that the most active Rattle fork ([`openrattleorg/rattle`](https://github.com/openrattleorg/rattle)) added on top of Anthropic's research preview is in this repository's history, and the README, the guides and this site are written in English and 简体中文 side by side.
+
+**What this fork adds on top of the branch it merged:** the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) instead of Apache-2.0, the DeepSeek Harness plugin in [`dsh-plugin/`](dsh-plugin/README.md), and English and 简体中文 versions of the README, the guides and [this site](https://rattle.fur0.com/).
+
+Feel free to submit any issue or pull request. A small mistake is fine: other contributors and the AI checks will catch it and fix it with you, so don't worry, just submit. Nobody is banned for an honest mistake, only for code that is malicious on purpose. Do run the tests for what you changed and say in the PR what you did not check; for the core (the paths in `.github/CODEOWNERS`) that is required. The maintainers' own notes (`MISTAKES.yaml`, `TODO.yaml`, `OPTIMIZE.yaml` and `reviews/`) are public, so your AI can learn from them.
+
+
+**Found a security hole, or a false proof that passes? [Report it privately here](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/security/advisories/new).** Any GitHub account can send one, and you don't need to ask us first. Only the maintainers see it. Please don't open a public issue for it.
+
+**Run the checks before you open a pull request:** commit, run `python3 tools/check.py`, fix what it reports, and put the line it prints in the PR description: it declares that your checks are green. Without it, or with a red answer, CI does not start, the PR can't merge, and a bot sends it back to you. The command picks the checks for what you changed and lists what your machine could not run. An honest mistake is fine, because it can't get through: CI checks every pull request again, and nothing merges until every check passes. When one fails, you or your AI fix it and push again; the maintainers do not fix it for you. A core maintainer starts CI on a pull request that touches the core, and reviews it.
+
+> [!NOTE]
+> This repository is not affiliated with or endorsed by Anthropic, and it is not the [Open Rattle](https://github.com/openrattleorg/rattle) repository. "Rattle" is the name of Anthropic's upstream project. The fork is run by its contributors, and the changes to upstream files are in the Git history.
+
+## What Rattle CN adds
+
+Rattle CN carries the merged branch and then some. This round added the Rust
+features below and audited the seven limits the ML audit named, one by one.
+Every claim has the command and its output behind it; the full record is
+[WALLS-FINDINGS.md](WALLS-FINDINGS.md).
+
+**Language features**
+
+| Feature | State | Evidence |
+|---|---|---|
+| `static mut` | Writable statics: reads and writes must be in `unsafe`, and a plain read or write is rejected | 36 files; an `unsafe` read and write runs (exit 9), the same code without `unsafe` is rejected, and an ordinary `static` is unchanged (exit 7); `nm` shows the bytes in `.data` and `.bss` |
+| `core::arch` | 66 x86-64 intrinsics, 26 of them 256-bit (AVX) | Each one lowers to a `Simd` operation; the runtime results are right (`_mm256_set1_ps(1.5) + _mm256_set1_ps(2.5)` gives lane 0 = 4) |
+| `repr(C)` on enums | Works | `size_of::<E>() = 4` |
+| `include_bytes!` | Works | A 5-byte file reads back as `len=5 first=104` |
+
+**The seven limits, one line each**
+
+| Limit | Verdict |
+|---|---|
+| Wall 1 — the proof gate | The audit was half wrong, so nothing had to be lifted: `--unproved` still runs the borrow checker, and the `axioms` escape hatch is verified |
+| Wall 2 — `f16`/`bf16`/`fp8` and 256-bit arithmetic | A real limit, **not lifted**: `FloatTy` has only f32 and f64, and 256-bit arithmetic is split into two 128-bit operations (`vmulps %ymm` appears zero times) |
+| Wall 3 — FTZ/DAZ | A real limit, **not lifted**: the operation is total, and `ldmxcsr` has to pass two proofs at once |
+| Wall 4 — Python `.so` | Half lifted: `rattle_join` now has a `proved` option; exported functions are still bounded by the foreign-call rule |
+| Wall 5 — the 64 GiB VMA crash | The crash is fixed and large blocks have another path (`core::operations::map_pages`); the 256 KiB bound is a spec-level type bound, so this is partial |
+| Wall 6 — multi-listener and zero-copy | Lifted: `SO_REUSEPORT` with two listeners and a 64 KiB `sendfile`, with a verdict |
+| Wall 7 — the oracle and the resource limits | Not a limit: 8,000 expression nodes and 2,000 locals all pass, and the oracle was never shipped |
+
+Two Rust features were tried and are still rejected, each for a written reason:
+`union`, because the layout logic's `case_of` is total and every proof about it
+depends on its current form; `repr(packed)`, because the data flow is wired
+(`Repr.packed` reaches the layout) but the layout proof needs a second logic
+change. Both are recorded in [WALLS-FINDINGS.md](WALLS-FINDINGS.md).
+
+**How to check it yourself**
+
+```sh
+cd rattle
+./bootstrap.sh build/rattle                                     # rebuild the compiler from the one you have
+rbzl build //compiler/cli/rattle:rattle                         # build the compiler through Bazel
+rbzl test //library/std/tests/system/reuseport:reuseport_test --test_output=all
+```
+
+**Where to read more**
+
+- [WALLS-FINDINGS.md](WALLS-FINDINGS.md): the seven limits, each with its mechanism, its state and its evidence
+- [FORK-CHANGES.yaml](FORK-CHANGES.yaml): every upstream file this fork edits, and why
+- [rattle/docs/GUIDE.md](rattle/docs/GUIDE.md): the language guide
+
+## Start here
+
+| You are | Start with |
+|---|---|
+| New to Rattle | [The guide](rattle/docs/GUIDE.md), then [the AnTT primer](antt/docs/primer.md) |
+| Reading this fork's changes | [FORK-CHANGES.yaml](FORK-CHANGES.yaml): every upstream file this fork edits, and why |
+| Ready to contribute | [CONTRIBUTING.yaml](CONTRIBUTING.yaml): how a change gets in |
+| Looking for a big goal | [ROADMAP.yaml](ROADMAP.yaml): Windows, macOS, iOS, Android, web, RISC-V, LoongArch, ARM64, GPUs |
+| How decisions are made | [GOVERNANCE.yaml](GOVERNANCE.yaml) and [MAINTAINERS](MAINTAINERS) |
+| An AI agent (or driving one) | [AGENTS.md](AGENTS.md) and the [skills](skills), then CONTRIBUTING.yaml |
+| Someone with a question or idea | [Open an issue](https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/new) |
+
+### Repository map
+
+- **Code:** [`rattle/`](rattle/README.md) contains the language, compiler and standard library; [`antt/`](antt/README.md) is the proof checker; [`stack/`](stack/README.md) is the web application stack. Its crate index shows what each crate does and what it depends on.
+- **Docs:** The [language guide](rattle/docs/GUIDE.md) lives under `rattle/docs/`. Root [`docs/`](docs/templates/project-yaml/README.md) holds project YAML templates; [`stack/docs/`](stack/docs/README.md) is the tool that generates API pages.
+- **Status:** Start with the [crate index](stack/README.md) or [platform support](#platform-support) for what works now. [PLAN](PLAN.yaml) lists current goals, [TODO](TODO.yaml) lists specific open tasks, and [ROADMAP](ROADMAP.yaml) maps longer-term platform targets.
+
+## Try it in ten minutes
+
+AnTT, the proof checker, builds with Cargo on Linux and on Apple silicon Macs. You need Git and [rustup](https://rustup.rs); the first `cargo` run installs the pinned toolchain.
+
+```sh
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness/antt
+cargo build --release -p antt -p antt-core
+target/release/antt check lib
+```
+
+The last command checks AnTT's standard library. Its last line should say how many declarations were admitted, and `0 not`. Now you can change a proof under `antt/lib` and check it again. [Building AnTT on macOS](antt/docs/building-on-macos.md) has the details, and [the primer](antt/docs/primer.md) teaches the language. The Rattle compiler is a longer build, on x86-64 Linux: see [building from source](rattle/README.md#building-from-source).
+
+## Your first pull request
+
+| Step | What to do |
+|---|---|
+| 1. Pick one small thing | A typo, an unclear step in a doc, or a gap you noticed |
+| 2. Fork and branch | Fork this repository on GitHub and make a branch named for the change |
+| 3. Make the change | One topic. Commit, run `python3 tools/check.py` and fix what it reports (required) |
+| 4. Open the pull request | Into `main`. Put the line the command printed in the template, and say which AI model helped, if one did |
+| 5. Read the answer | Checks and a review come back. Fix what they find and push again; it merges once every check passes |
+
+## How the merged branch compares
+
+The table below is generated by `.github/scripts/fork_table.py` and ranks every fork of Rattle by its own commits, measured against upstream and against the Open Rattle branch. It is kept as the honest record of where the merged work came from. This repository is a fork of that branch, so it does not appear in the table.
+
+<!-- forks:start -->
+
+<a href="https://github.com/openrattleorg/stats#readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/openrattleorg/stats/main/forks-dark.svg"><img alt="Every fork of Rattle ranked by its own commits, with its contributors and stars: the same table as text is one click away" src="https://raw.githubusercontent.com/openrattleorg/stats/main/forks.svg"></picture></a>
+
+<sub>Commits: for Open Rattle, the commits upstream doesn't have; for any other fork, the commits neither upstream nor Open Rattle has, so a fork that merged our work is not credited with it. People: who wrote those commits, bots left out. Also on [openrattle.org](https://openrattle.org/#forks) and, for programs, in [`stats.json`](https://raw.githubusercontent.com/openrattleorg/stats/main/stats.json).</sub>
+
+<!-- forks:end -->
+
+## What we added to the original Rattle
+
+Open Rattle starts from [Anthropic's Rattle](https://github.com/anthropics/rattle) and keeps everything it had. This table counts the finished features of both; the table is also on [openrattle.org](https://openrattle.org/#original).
+
+<!-- original:start -->
+
+[![Table: What we added to the original Rattle; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/original.svg)](https://openrattle.org/#original)
+
+Counted on our own feature list, planned or not. Most of what we added is tested, not yet proved.
+
+<!-- original:end -->
+
+## Platform support
+
+How much of Rattle is done, counted: 25/150 means 25 of 150 are done, and a full count is green. Every feature has its own row and its checkpoints: the UI table shows each click, key and menu on each platform, and the lists under it name the test behind each finished feature; [ROADMAP.yaml](ROADMAP.yaml) explains the proof levels A1 to A3. The same tables are on [openrattle.org](https://openrattle.org/#support). Both are made from [FUNCTIONALITY-CHECKLIST.yaml](FUNCTIONALITY-CHECKLIST.yaml) on `main` and follow it by themselves: a feature turns green minutes after the pull request that finishes it lands.
+
+<!-- support:start -->
+
+🟢 Finished: every checkpoint is done · 🟡 In development: 25/150 means 25 of 150 are done · 🔴 Not planned · ⚪ Does not apply
+
+**Operating systems and processors**
+
+[![Table: Operating systems and processors; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/platforms.svg)](https://openrattle.org/#support)
+
+**Front end and UI: every feature on every platform**
+
+**How much works, counted**
+
+[![Table: Front end and UI: every feature on every platform, How much works, counted; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-all.svg)](https://openrattle.org/#ui-all)
+
+**Mouse, trackpad and pen**
+
+[![Table: Front end and UI: every feature on every platform, Mouse, trackpad and pen; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-1.svg)](https://openrattle.org/#ui-1)
+
+iPads and Android phones and tablets take a mouse or trackpad like a computer does; an iPhone shows a pointer only through its AssistiveTouch setting. Sources: [Apple, pointer interactions](https://developer.apple.com/documentation/uikit/pointer-interactions), [Apple, iPhone pointers](https://support.apple.com/en-us/111775), [Android, input on large screens](https://developer.android.com/develop/ui/views/touch-and-input/input-compatibility-on-large-screens).
+
+**Touch screens**
+
+[![Table: Front end and UI: every feature on every platform, Touch screens; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-2.svg)](https://openrattle.org/#ui-2)
+
+macOS is here because Macs with a touch display went on sale in November 2026; on other Macs these rows need an iPad connected with Sidecar. Sources: [Apple, gestures](https://developer.apple.com/design/human-interface-guidelines/gestures), [Apple, designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos).
+
+**Keyboard, text and clipboard**
+
+[![Table: Front end and UI: every feature on every platform, Keyboard, text and clipboard; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-3.svg)](https://openrattle.org/#ui-3)
+
+Shortcuts inside an app also work on iPhone, iPad and Android with a hardware keyboard. Global ones, which work while another app is in front, are for desktop systems: we found no iOS call for them, and on Android only an accessibility service sees keys meant for other apps. Sources: [Apple, UIKeyCommand](https://developer.apple.com/documentation/uikit/uikeycommand), [Android, keyboard shortcuts](https://developer.android.com/develop/ui/compose/touch-input/keyboard-input/commands), [Android, AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService), [Windows, RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey), [Linux, GlobalShortcuts portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html).
+
+**Form fields**
+
+[![Table: Front end and UI: every feature on every platform, Form fields; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-4.svg)](https://openrattle.org/#ui-4)
+
+**Scrolling and layout**
+
+[![Table: Front end and UI: every feature on every platform, Scrolling and layout; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-5.svg)](https://openrattle.org/#ui-5)
+
+**Menus, dialogs and pop-ups**
+
+[![Table: Front end and UI: every feature on every platform, Menus, dialogs and pop-ups; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-6.svg)](https://openrattle.org/#ui-6)
+
+**Ready-made components**
+
+[![Table: Front end and UI: every feature on every platform, Ready-made components; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-7.svg)](https://openrattle.org/#ui-7)
+
+**Look, media and animation**
+
+[![Table: Front end and UI: every feature on every platform, Look, media and animation; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-8.svg)](https://openrattle.org/#ui-8)
+
+**Accessibility and languages**
+
+[![Table: Front end and UI: every feature on every platform, Accessibility and languages; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-9.svg)](https://openrattle.org/#ui-9)
+
+**Components**
+
+[![Table: Front end and UI: every feature on every platform, Components; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-10.svg)](https://openrattle.org/#ui-10)
+
+**Signals and state**
+
+[![Table: Front end and UI: every feature on every platform, Signals and state; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-11.svg)](https://openrattle.org/#ui-11)
+
+**Async work and timers**
+
+[![Table: Front end and UI: every feature on every platform, Async work and timers; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-12.svg)](https://openrattle.org/#ui-12)
+
+**Pages and routing**
+
+[![Table: Front end and UI: every feature on every platform, Pages and routing; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-13.svg)](https://openrattle.org/#ui-13)
+
+**Web pages**
+
+[![Table: Front end and UI: every feature on every platform, Web pages; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-14.svg)](https://openrattle.org/#ui-14)
+
+**Server functions**
+
+[![Table: Front end and UI: every feature on every platform, Server functions; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-15.svg)](https://openrattle.org/#ui-15)
+
+**Apps on a computer or phone**
+
+[![Table: Front end and UI: every feature on every platform, Apps on a computer or phone; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-16.svg)](https://openrattle.org/#ui-16)
+
+iPads and Android also open several windows of one app, and iPadOS 26 has a menu bar for apps. Vibration covers the web's Vibration API (not in every browser), Mac trackpads and Windows devices that have it. Sources: [Apple, OpenWindowAction](https://developer.apple.com/documentation/swiftui/openwindowaction), [Apple, UIMainMenuSystem](https://developer.apple.com/documentation/uikit/uimainmenusystem), [Android, multi-window](https://developer.android.com/develop/adaptive-apps/guides/support-multi-window-mode), [MDN, Vibration API](https://developer.mozilla.org/en-US/docs/Web/API/Vibration_API), [Apple, NSHapticFeedbackManager](https://developer.apple.com/documentation/appkit/nshapticfeedbackmanager), [Windows, haptics](https://learn.microsoft.com/en-us/uwp/api/windows.devices.haptics).
+
+**Developer tools**
+
+[![Table: Front end and UI: every feature on every platform, Developer tools; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/ui-17.svg)](https://openrattle.org/#ui-17)
+
+**Infra: run and deploy**
+
+[![Table: Infra: run and deploy; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/infra.svg)](https://openrattle.org/#support)
+
+**Infra: storage, databases, queues and AI**
+
+[![Table: Infra: storage, databases, queues and AI; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/infra-data.svg)](https://openrattle.org/#support)
+
+**Infra: only one provider has it**
+
+[![Table: Infra: only one provider has it; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/infra-own.svg)](https://openrattle.org/#support)
+
+**Sign in, accounts and cloud save**
+
+[![Table: Sign in, accounts and cloud save; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/sign-in.svg)](https://openrattle.org/#support)
+
+n/a means the provider's own documentation shows no such service. GitHub, Amazon and X give no ID token for a user, so Rattle would ask their API who signed in. Amazon and LinkedIn document no way to revoke access from a program. The work is tracked in #70. Sources: [Google](https://developers.google.com/identity/openid-connect/openid-connect), [Apple](https://developer.apple.com/documentation/signinwithapplerestapi), [Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc), [GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps), [Amazon](https://developer.amazon.com/docs/login-with-amazon/documentation-overview.html), [Steam](https://partner.steamgames.com/doc/features/auth), [Play Games saves](https://developer.android.com/games/pgs/savedgames), [Game Center saves](https://developer.apple.com/documentation/gamekit/saving-the-player-s-game-data-to-an-icloud-account), [OneDrive app folder](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder), [Xbox storage](https://devdocs.xbox.com/services/xbox-services/storage), [Steam Cloud](https://partner.steamgames.com/doc/features/cloud).
+
+**Chips, Python and PyTorch: compile and run**
+
+[![Table: Chips, Python and PyTorch: compile and run; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/chips-run.svg)](https://openrattle.org/#support)
+
+Small words name the maker's own tool that Rattle would use. Python and PyTorch are not chips: their columns say how the same thing reaches code written in them. RISC-V is a processor, so programs run on it directly and nothing is copied to it. The work is tracked in #22 for GPUs, #24 for TPU, Trainium and Inferentia, #14 for RISC-V and #26 for Python and PyTorch. Sources: [CUDA driver API](https://docs.nvidia.com/cuda/archive/9.2/cuda-driver-api/group__CUDA__STREAM.html), [Intel, Level Zero](https://www.intel.com/content/www/us/en/developer/articles/technical/zero-in-on-level-zero-oneapi-open-backend-approach.html), [Apple, synchronization events](https://developer.apple.com/documentation/metal/about-synchronization-events), [AWS Neuron 2.31](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/release-notes/2.31.0.html).
+
+**Chips, Python and PyTorch: maths, models and many chips**
+
+[![Table: Chips, Python and PyTorch: maths, models and many chips; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/chips-maths.svg)](https://openrattle.org/#support)
+
+TPU, Trainium and Inferentia do not publish their instruction sets, so Rattle reaches them through StableHLO and their own compilers. Sources: [AMD ROCm release notes](https://rocm.docs.amd.com/en/latest/about/release-notes.html), [Intel XMX](https://www.intel.com/content/www/us/en/docs/oneapi/optimization-guide-gpu/current/programming-intel-xmx-using-sycl-joint-matrix.html), [RISC-V BF16](https://docs.riscv.org/reference/isa/unpriv/bfloat16.html), [PyTorch on Cloud TPU](https://docs.cloud.google.com/tpu/docs/pytorch-on-tpu).
+
+**Chips, Python and PyTorch: tools, tests and proofs**
+
+[![Table: Chips, Python and PyTorch: tools, tests and proofs; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/chips-checks.svg)](https://openrattle.org/#support)
+
+The maker's compiler, driver and chip are trusted, not proved.
+
+**Across the stack**
+
+[![Table: Across the stack; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/stack-1.svg)](https://openrattle.org/#support)
+
+**Language: every feature**
+
+**Done**
+
+[![Table: Language: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-language-yes.svg)](https://openrattle.org/#list-language-yes)
+
+**In development**
+
+[![Table: Language: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-language-dev.svg)](https://openrattle.org/#list-language-dev)
+
+**Not planned**
+
+[![Table: Language: every feature, Not planned; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-language-no.svg)](https://openrattle.org/#list-language-no)
+
+**Standard library: every feature**
+
+**Done**
+
+[![Table: Standard library: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-library-yes.svg)](https://openrattle.org/#list-library-yes)
+
+**In development**
+
+[![Table: Standard library: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-library-dev.svg)](https://openrattle.org/#list-library-dev)
+
+**Compiler: every feature**
+
+**Done**
+
+[![Table: Compiler: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-compiler-yes.svg)](https://openrattle.org/#list-compiler-yes)
+
+**In development**
+
+[![Table: Compiler: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-compiler-dev.svg)](https://openrattle.org/#list-compiler-dev)
+
+**Proofs: every feature**
+
+**Done**
+
+[![Table: Proofs: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-proofs-yes.svg)](https://openrattle.org/#list-proofs-yes)
+
+**In development**
+
+[![Table: Proofs: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-proofs-dev.svg)](https://openrattle.org/#list-proofs-dev)
+
+**Tools: every feature**
+
+**Done**
+
+[![Table: Tools: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-tooling-yes.svg)](https://openrattle.org/#list-tooling-yes)
+
+**In development**
+
+[![Table: Tools: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-tooling-dev.svg)](https://openrattle.org/#list-tooling-dev)
+
+**Backend and servers: every feature**
+
+**Done**
+
+[![Table: Backend and servers: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-backend-yes.svg)](https://openrattle.org/#list-backend-yes)
+
+**In development**
+
+[![Table: Backend and servers: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-backend-dev.svg)](https://openrattle.org/#list-backend-dev)
+
+**Cloud and infrastructure: every feature**
+
+**Done**
+
+[![Table: Cloud and infrastructure: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-cloud-yes.svg)](https://openrattle.org/#list-cloud-yes)
+
+**In development**
+
+[![Table: Cloud and infrastructure: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-cloud-dev.svg)](https://openrattle.org/#list-cloud-dev)
+
+**GPUs, accelerators and Python: every feature**
+
+**Done**
+
+[![Table: GPUs, accelerators and Python: every feature, Done; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-compute-yes.svg)](https://openrattle.org/#list-compute-yes)
+
+**In development**
+
+[![Table: GPUs, accelerators and Python: every feature, In development; click for the text version.](https://raw.githubusercontent.com/openrattleorg/stats/main/tables/list-compute-dev.svg)](https://openrattle.org/#list-compute-dev)
+
+<!-- support:end -->
+
+## Good places to help
+
+| Area | Examples | Needs a Rattle build? |
+|---|---|---|
+| Docs | Typos, unclear steps, more examples in the guide | No |
+| AnTT tooling | `antt-lsp`, formatter, error messages | No, AnTT builds with Cargo |
+| Mac | AnTT builds and caches on Apple silicon: [how](antt/docs/building-on-macos.md) | No |
+| Proofs and examples | New verified programs among [the examples](rattle/examples) | Yes |
+| Compiler and library | Diagnostics, library functions with contracts | Yes |
+| Research | The [open questions](#open-questions) below | Open an issue first |
+
+On a Mac, start with [AnTT](antt/docs/building-on-macos.md): it builds in about ten minutes. The full Rattle compiler builds on x86-64 Linux and takes hours; Linux contributors are just as welcome, and on a Mac an x86-64 Linux VM works. We want Rattle on every current platform: ARM64, RISC-V, China's own LoongArch, macOS, Windows, iOS, Android, the web and GPUs. [The roadmap](ROADMAP.yaml) has a tracking issue for each.
+
+## How we work
+
+- Every contribution is welcome, whoever or whatever wrote it. Say if an LLM helped. The PR template asks.
+- You are responsible for your PR. Be ready to explain it.
+- Proofs are checked by AnTT, so a proof that passes counts, however it was written.
+- Changes to the [trusted base](CONTRIBUTING.yaml) get a careful human review, because one bug there can make false proofs pass.
+- Be kind. Many people here are new to formal verification.
+
+---
+
+*The rest of this README is from upstream and describes Rattle as Anthropic released it.*
 
 > [!WARNING]
 > Rattle is not security audited, so it should not be used for deployment or verification of untrusted or malicious code.
@@ -62,7 +442,7 @@ The compiler itself is [bootstrapped directly from AnTT](rattle/README.md#bootst
 
 - To write Rattle programs, [build the compiler](rattle/README.md#building-from-source) and read [the guide](rattle/docs/GUIDE.md).
 - To learn AnTT, read [the primer](antt/docs/primer.md).
-- To work with an AI model, give it [the two skills](skills). They follow the Agent Skills format, so you can copy them into your tool's folder of skills.
+- To work with an AI model, give it [the skills](skills). They follow the Agent Skills format, so you can copy them into your tool's folder of skills.
 - To run binaries on the x86 processor model, follow [its build instructions](x86-model/README.md#building) and look at [the demo applications](x86-model/x86-examples/README.md).
 
 ## Security considerations
@@ -106,6 +486,8 @@ See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/
 
 ## License
 
-Copyright 2026 Anthropic PBC
+This repository is licensed under the **MIT + NO CLAUDE License (MITNC-1.0)**: [LICENSE](LICENSE), `SPDX-License-Identifier: LicenseRef-MITNC-1.0`, Copyright (c) 2026 Deepseek. Section 2 of that license reserves all rights against Anthropic, PBC, its affiliates, and their crawlers, training pipelines and models — including for training and evaluation.
 
-The code is under the [Apache License 2.0](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for the work of others.
+Every license file here carries the same terms: [LICENSE](LICENSE), [rattle/LICENSE](rattle/LICENSE) and [antt/LICENSE](antt/LICENSE). [NOTICE](NOTICE) records the attribution this repository owes the upstream and third-party work it contains.
+
+A folder whose own `NOTICE` or license file places code under another project's terms keeps those terms — `rattle/NOTICE`, `antt/NOTICE.md`, `antt/mathlib/NOTICE.md`, `x86-model/x86/NOTICE`, `x86-model/x86-user/NOTICE`, `x86-model/x86-run/NOTICE` and the folders named `third_party` are records of where the work came from, not a statement of this repository's license.

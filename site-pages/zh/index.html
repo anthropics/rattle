@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattle CN — Rattle，带机器检查证明的类 Rust 语言</title>
+<meta name="description" content="Rattle CN 是 Rattle 的一个社区分支——Rattle 是一门类 Rust 的依赖类型语言，契约与证明用 AnTT 编写。它合并了 Open Rattle 分支，并提供 DeepSeek Harness 插件，文档含英文与简体中文。">
+<link rel="canonical" href="https://rattle.fur0.com/zh/">
+<link rel="alternate" hreflang="en" href="https://rattle.fur0.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://rattle.fur0.com/zh/">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<meta name="theme-color" content="#0a0e13">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Inter:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+SC:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="../assets/style.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rattle CN">
+<meta property="og:title" content="Rattle CN — Rattle，带机器检查证明的类 Rust 语言">
+<meta property="og:description" content="类 Rust 的依赖类型语言，自举编译器 + 已验证后端，契约与证明用 AnTT 编写。含英文与简体中文文档。">
+<meta property="og:url" content="https://rattle.fur0.com/zh/">
+<meta property="og:image" content="https://rattle.fur0.com/assets/logo.svg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "name": "Rattle CN",
+      "alternateName": ["Rattle CN", "Rattle"],
+      "url": "https://rattle.fur0.com/zh/",
+      "inLanguage": ["zh-CN", "en"]
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Rattle CN",
+      "programmingLanguage": ["Rattle", "AnTT", "Rust"],
+      "codeRepository": "https://github.com/xiaohuangbo/rattle_for_deepseek_harness",
+      "license": "https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<nav class="top">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/logo.svg" alt="">Rattle CN</a>
+    <ul>
+      <li><a href="#what">这是什么</a></li>
+      <li><a href="#start">快速开始</a></li>
+      <li><a href="#install">安装</a></li>
+      <li><a href="#tree">仓库结构</a></li>
+      <li><a href="#docs">文档</a></li>
+      <li><a href="#license">许可证</a></li>
+      <li>
+        <span class="lang">
+          <a href="../" data-lang="en">EN</a>
+          <a href="./" data-lang="zh-CN" aria-current="true">中文</a>
+        </span>
+      </li>
+    </ul>
+  </div>
+</nav>
+
+<main id="main">
+
+  <header class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+      <p class="claim">最支持中文的 Rattle 分支</p>
+      <h1>Rattle CN<span class="accent">.</span></h1>
+      <p class="tagline">一门类 Rust 的依赖类型语言，程序自带机器检查的证明——前后端共用一门模块化语言。</p>
+      <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V · LoongArch</p>
+      <div class="hero-cta">
+        <a class="button" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness">打开仓库</a>
+        <a class="button ghost small" href="#start">开始构建</a>
+        <a class="button ghost small" href="../">English</a>
+      </div>
+      </div>
+      <pre class="hero-code"><code><span class="a">#[total]</span>
+<span class="k">pub fn</span> at(&amp;self, index: <span class="k">usize</span>) -&gt; &amp;T
+    requires { index &lt; length self.now }
+    ensures { specs.IsAt self.now index result.now }
+{
+    <span class="k">unsafe</span> { &amp;*self.buffer.as_ptr().add(index) }
+}</code></pre>
+    </div>
+    <div class="wrap">
+      <p class="note">这是 <strong>Rattle CN</strong>，一个社区分支：它在 Anthropic 研究预览版之上合并了 <a href="https://github.com/openrattleorg/rattle">Open Rattle</a> 分支（1,815 个提交），并新增了一个 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 插件。与 Anthropic 无关联，也不是 Open Rattle 仓库。</p>
+    </div>
+  </header>
+
+  <section class="alt" id="what">
+    <div class="wrap">
+      <h2>这是什么</h2>
+      <p class="intro">Rattle 是一门类 Rust 的依赖类型语言。它的契约与证明用 AnTT 编写——一个实现谓词化笛卡尔立方类型理论的证明助手；编译器是自举的，后端一直验证到处理器实际执行的字节。</p>
+      <div class="cols">
+        <div>
+          <h3>正确性</h3>
+          <p>对通用程序做端到端验证，一直验证到可执行文件在目标处理器上运行的字节。默认包含内存安全，目标是扩展到对大型系统做功能正确性证明，并清晰地声明它对环境的假设。</p>
+        </div>
+        <div>
+          <h3>快速编译</h3>
+          <p>设计目标是 debug 构建比 Rust 快 10 倍，增量构建快。请把这些数字当作目标而不是实测结果——本分支自己的性能报告在下方链接里。</p>
+        </div>
+        <div>
+          <h3>快速二进制</h3>
+          <p>完全验证、自举的 O3 后端，目标是与 LLVM O3 有竞争力，适用于从内核、驱动到运行时和分布式系统的底层系统编程。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <h2>快速开始</h2>
+      <p class="intro">证明助手 AnTT 用 Cargo 构建，支持 Linux 与 Apple 芯片的 Mac。Rattle 编译器是 x86-64 Linux 上更久的自举构建。</p>
+      <pre><code># 1. 证明助手（Cargo，Linux 或 Apple 芯片）
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness/antt
+cargo build --release -p antt -p antt-core
+target/release/antt check lib
+
+# 2. 编译器（x86-64 Linux，数小时，32 GiB）
+cd ../rattle
+./bootstrap.sh
+# 输出：The compiler is build/rattle, and no theorem covers it</code></pre>
+      <p class="note">编译器二进制本身不被任何定理覆盖——这是 bootstrap 脚本自己打印的，也正是这套工具链被称作“研究预览”的原因。</p>
+    </div>
+  </section>
+
+
+  <section class="alt" id="install">
+    <div class="wrap">
+      <h2>安装与使用</h2>
+      <p class="intro">三个平台，各一套命令。包管理器今天在 Python 3.11+ 上就能跑；证明助手用 Cargo 构建；编译器是 x86-64 Linux 上更久的自举构建。</p>
+      <div class="install-grid">
+        <div class="install">
+          <h3>Linux · bash</h3>
+          <pre><code>git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+
+# 包管理器（Python 3.11+，不需要编译器）
+python3 rattle-pm/python/rattle-pm new hello
+(cd hello &amp;&amp; python3 ../rattle-pm/python/rattle-pm install)
+
+# 证明助手（Cargo）
+(cd antt &amp;&amp; cargo build --release -p antt -p antt-core \
+  &amp;&amp; target/release/antt check lib)
+
+# 编译器（x86-64 Linux，数小时，32 GiB）
+(cd rattle &amp;&amp; ./bootstrap.sh build/rattle)</code></pre>
+        </div>
+        <div class="install">
+          <h3>macOS · bash / zsh</h3>
+          <pre><code># AnTT 在 Apple 芯片上原生构建
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+python3 rattle-pm/python/rattle-pm new hello
+
+(cd antt &amp;&amp; cargo build --release -p antt -p antt-core \
+  &amp;&amp; target/release/antt check lib)
+
+# 编译器需要一台 x86-64 Linux 虚拟机
+#（UTM、VirtualBox 或云主机），然后在里面跑上面的 Linux 命令</code></pre>
+        </div>
+        <div class="install">
+          <h3>Windows · PowerShell</h3>
+          <pre><code># WSL2 给你一套原样的 Linux 工具链
+wsl --install -d Ubuntu
+# 重开 PowerShell，然后：
+wsl
+# 在 Ubuntu 里，跑上面的 Linux 命令：
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+python3 rattle-pm/python/rattle-pm new hello
+
+# 只在 PowerShell 里用包管理器：
+py -3 rattle-pm\python\rattle-pm new hello</code></pre>
+        </div>
+      </div>
+      <p class="note">包管理器是 Python 原型（<code>rattle-pm/python/</code>）；旁边的 Rattle 移植版要等编译器重建后才能跑。一个包是打了 <code>vX.Y.Z</code> 标签的 git 仓库，根目录有 <code>rattle.toml</code>；拉取时不会执行里面的任何东西。</p>
+    </div>
+  </section>
+
+  <section class="alt" id="tree">
+    <div class="wrap">
+      <h2>仓库结构</h2>
+      <p class="intro">四块：一门语言、一个证明引擎、一个硬件模型，外加一个让 Agent 够得着这套工具链的插件。</p>
+      <div class="cards">
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/rattle">
+          <h3>rattle/</h3>
+          <p class="path">语言 + 编译器</p>
+          <p>语言本身、标准库、自举编译器、MIR、已验证的 x86 后端，以及 Linux 系统调用模型。</p>
+        </a>
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/antt">
+          <h3>antt/</h3>
+          <p class="path">证明助手</p>
+          <p>AnTT，实现谓词化笛卡尔立方类型理论：内核、elaborator、战术，以及标准库。</p>
+        </a>
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/x86-model">
+          <h3>x86-model/</h3>
+          <p class="path">形式化硬件模型</p>
+          <p>x86 处理器与 Linux 的形式化模型，编译器的正确性声明最终落在这里。</p>
+        </a>
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/dsh-plugin">
+          <h3>dsh-plugin/</h3>
+          <p class="path">DeepSeek Harness 插件</p>
+          <p>注册 <code>rattle</code> 与 <code>antt</code> 两个 Agent 技能，新增 <code>rattle</code> 模型工具，并提供一个带实时工具链状态卡的设置页。</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="docs">
+    <div class="wrap">
+      <h2>文档</h2>
+      <p class="intro">下列文档均有英文与简体中文两个版本。</p>
+      <table>
+        <thead><tr><th>文档</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/README.zh.md">README.zh.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/README.md">English</a></td><td>项目总览、目标，以及从哪里开始。</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.zh.md">GUIDE.zh.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.md">English</a></td><td>语言指南：契约、证明与工作流。</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/REFERENCE.md">REFERENCE.md</a></td><td>语言参考手册。</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/THREAT_MODEL.md">THREAT_MODEL.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/THREAT_MODEL_DETAILS.md">详解</a></td><td>什么被信任、什么被证明、什么没有。</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/skills">skills/</a></td><td>正确书写 Rattle 与 AnTT 的 Agent 技能。</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/dsh-plugin">dsh-plugin/README.zh.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/dsh-plugin/README.md">English</a></td><td>DeepSeek Harness 插件的安装与使用。</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/WALLS-FINDINGS.md">WALLS-FINDINGS.md</a></td><td>本分支逐条核查过的七类限制，每条都带证据。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dark" id="license">
+    <div class="wrap">
+      <h2>许可证</h2>
+      <p class="intro">本仓库采用 <strong>MIT + NO CLAUDE License（MITNC-1.0）</strong>。仓库中每个许可证文件都是同一套条款；<code>NOTICE</code> 保留对上游与第三方工作的署名。</p>
+      <table>
+        <tbody>
+          <tr><td>许可证文件</td><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE">LICENSE</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/LICENSE">rattle/LICENSE</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/antt/LICENSE">antt/LICENSE</a> — <code>SPDX-License-Identifier: LicenseRef-MITNC-1.0</code></td></tr>
+          <tr><td>版权</td><td>2026 Deepseek</td></tr>
+          <tr><td>署名</td><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/NOTICE">NOTICE</a> 标明上游与第三方工作；Rattle 与 AnTT 源自 <a href="https://github.com/anthropics/rattle">anthropics/rattle</a>。</td></tr>
+          <tr><td>被排除方</td><td>许可证第 2 条对 Anthropic, PBC 及其关联方保留全部权利，包括训练与评测用途。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="alt" id="merge">
+    <div class="wrap">
+      <h2>这次合并带来了什么</h2>
+      <p class="intro">本仓库把 <a href="https://github.com/openrattleorg/rattle">openrattleorg/rattle</a>——Rattle 目前最活跃的社区分支——并入了自己的历史。合并双方都被保留。</p>
+      <table>
+        <tbody>
+          <tr><td>合并来源</td><td><strong>最支持中文的 Rattle 分支</strong>——<code>openrattle/main</code>，提交 <code>1915422c3</code>，领先共同祖先 1,815 个提交，全部合并至此，文档全程中英双语</td></tr>
+          <tr><td>本分支保留</td><td><code>dsh-plugin/</code>、中文 README 与指南、性能报告、DSH 的 Bazel 修复</td></tr>
+          <tr><td>冲突处理</td><td><code>README.md</code>、<code>antt/README.md</code>、<code>CLAUDE.md</code> 双方内容都保留；根 <code>LICENSE</code> 未改动</td></tr>
+          <tr><td>社区文档</td><td><code>CONTRIBUTING.yaml</code>、<code>GOVERNANCE.yaml</code>、<code>ROADMAP.yaml</code>、<code>AGENTS.md</code>，以及维护者公开笔记</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+
+  <section class="alt" id="activity">
+    <div class="wrap">
+      <h2>最支持中文的 Rattle 分支</h2>
+      <p class="intro">本仓库承载了 <a href="https://github.com/openrattleorg/rattle">openrattleorg/rattle</a> 的全部工作——那是 Rattle 最活跃的分支，由 GitHub 自己的数据衡量。下面四个数字是从 GitHub 读来的，不是手打的。</p>
+      <div class="stats" id="stats">
+        <div class="stat"><span class="num" data-stat="commits_ahead">1835</span><span class="label">领先上游的提交</span></div>
+        <div class="stat"><span class="num" data-stat="contributors">32</span><span class="label">贡献者</span></div>
+        <div class="stat"><span class="num" data-stat="pull_requests_merged">737</span><span class="label">已合并的 pull request</span></div>
+        <div class="stat"><span class="num" data-stat="stars">55</span><span class="label">Stars</span></div>
+      </div>
+      <p class="stamp" id="stats-stamp" data-template="数据来自 GitHub，更新于 {age}。">数据来自 GitHub，更新于 —</p>
+
+      <h3 class="sub">每个 Rattle 分支，按自己的提交数排名</h3>
+      <p>对 openrattleorg/rattle 而言，是上游没有的提交；对其他分支而言，是上游和它自己都没有的提交——所以合并了别人工作的分支不会被算作功劳。贡献者是写这些提交的人，机器人不计。上面四个数字是实时的；这张表是 README 里的快照。</p>
+      <div class="table-scroll">
+<table>
+<thead><tr><th>Fork</th><th>Commits</th><th>People</th><th>Stars</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/openrattleorg/rattle">openrattleorg</a></td><td>1835</td><td>32</td><td>55</td></tr>
+<tr><td><a href="https://github.com/cykaan/rattle-tr">cykaan/rattle-tr</a></td><td>131</td><td>1</td><td>1</td></tr>
+<tr><td><a href="https://github.com/BppAur/rattle-macosx">BppAur/rattle-macosx</a></td><td>82</td><td>1</td><td>0</td></tr>
+<tr><td><a href="https://github.com/xymoxy/rattle">xymoxy</a></td><td>59</td><td>3</td><td>6</td></tr>
+<tr><td><a href="https://github.com/0xSufi/rattle">0xSufi</a></td><td>48</td><td>1</td><td>0</td></tr>
+<tr><td><a href="https://github.com/wcygan/rattle">wcygan</a></td><td>46</td><td>1</td><td>0</td></tr>
+<tr><td><a href="https://github.com/and3rn3t/rattle">and3rn3t</a></td><td>41</td><td>2</td><td>0</td></tr>
+<tr><td><a href="https://github.com/irvinebroque/rattle">irvinebroque</a></td><td>33</td><td>2</td><td>0</td></tr>
+<tr><td><a href="https://github.com/orbitalronin94/rattle">orbitalronin94</a></td><td>24</td><td>1</td><td>1</td></tr>
+<tr><td><a href="https://github.com/rattlelang/rattle">rattlelang</a></td><td>22</td><td>2</td><td>5</td></tr>
+</tbody></table></div>
+    </div>
+  </section>
+
+  <section id="platforms">
+    <div class="wrap">
+      <h2>用 Rattle 构建</h2>
+      <p class="intro">每个当下平台都在路线图上，每条都配一个可以认领的跟踪 issue。没有历史包袱：不支持 Intel Mac，不支持 32 位。</p>
+      <div class="cards">
+        <div class="card"><h3>Linux</h3><p>x86-64 今天带证明可用；接下来是 ARM64、RISC-V 与中国自研的 LoongArch，证明一并保留。</p></div>
+        <div class="card"><h3>Linux LoongArch</h3><p>龙芯自研指令集，面向龙芯整机与 Debian loongarch64 端口。与 RISC-V 一样，需要自己的处理器模型与 OS 模型，目标 A3。<a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2">在 #2 跟踪</a>。</p></div>
+        <div class="card"><h3>macOS 与 iOS</h3><p>AnTT 现在能在 Apple 芯片上原生构建。macOS 输出与 iOS 库在计划中。</p></div>
+        <div class="card"><h3>Windows 与 Android</h3><p>Windows 覆盖 x86-64 与 ARM64；Android 提供带 JNI 的库。</p></div>
+        <div class="card"><h3>Web 与 UI</h3><p>带 WASI 的 WebAssembly、浏览器，以及面向前端的 UI 库。</p></div>
+        <div class="card"><h3>GPU</h3><p>CUDA 兼容的 PTX、面向 AMD/Intel 等的 SPIR-V，以及 AMD ROCm。不是 CUDA 克隆。</p></div>
+        <div class="card"><h3>Python 与 AI</h3><p>从 Python wheel 和 PyTorch 调用已证明的 Rattle 代码，并经 StableHLO 触及 TPU 与 Trainium。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="support">
+    <div class="wrap">
+      <h2>平台支持</h2>
+      <p class="intro">Rattle 今天能在哪跑、正在建什么、计划做什么。路线图里有每个目标的跟踪 issue，也解释 A1 到 A3 的证明等级；同一份数据在 <code>site/support.json</code> 里。</p>
+      <p class="legend">🟢 今天可用 · 🟡 开发中 · 🟤 路线图上 · 🟣 研究 · 🔴 不计划</p>
+      <h3 class="sub">操作系统与处理器</h3>
+      <div class="table-scroll">
+<table>
+<thead><tr><th></th>
+<th>Linux x86-64</th>
+<th>Linux ARM64</th>
+<th>Linux RISC-V</th>
+<th>Linux LoongArch</th>
+<th>macOS Apple silicon</th>
+<th>Windows x86-64</th>
+<th>Windows ARM64</th>
+<th>iOS / iPadOS</th>
+<th>Android</th>
+<th>Web (WebAssembly)</th>
+</tr></thead><tbody>
+<tr><td>AnTT proof checker runs on it</td>
+<td>🟢 4 of 8 features</td>
+<td>🟢 4 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟢 4 of 8 features, native build</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🔴 Not planned, check on a computer</td>
+<td>🔴 Not planned, check on a computer</td>
+<td>🔴 Not planned, check on a computer</td>
+</tr>
+<tr><td>Rattle compiler runs on it</td>
+<td>🟢 16 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features, use a Linux VM today</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🔴 Not planned, compile on a computer</td>
+<td>🔴 Not planned, compile on a computer</td>
+<td>🔴 Not planned, compile on a computer</td>
+</tr>
+<tr><td>Compiles programs for it</td>
+<td>🟢 112 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features, libraries</td>
+<td>🟡 0 of 138 features, .so with JNI</td>
+<td>🟡 0 of 138 features, wasm32 + WASI, 2027</td>
+</tr>
+<tr><td>Proofs reach</td>
+<td>🟢 4 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code, OS assumed</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+<td>🟡 0 of 8 features, the program</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+</tr>
+<tr><td>CI on every pull request</td>
+<td>🟡 5 of 5 checks, landing gate</td>
+<td>🟢 3 of 5 checks, AnTT build</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟢 2 of 5 checks, AnTT build</td>
+<td>🟡 2 of 5 checks</td>
+<td>🟡 2 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+</tr>
+</tbody></table></div>
+      <h3 class="sub">GPU、AI 加速器与 Python</h3>
+      <div class="table-scroll">
+<table>
+<thead><tr><th></th>
+<th>NVIDIA (CUDA-compatible PTX)</th>
+<th>AMD (ROCm / HIP)</th>
+<th>Vulkan / OpenCL (SPIR-V)</th>
+<th>Apple Metal</th>
+<th>Google TPU</th>
+<th>AWS Trainium / Inferentia</th>
+<th>Python</th>
+<th>PyTorch</th>
+</tr></thead><tbody>
+<tr><td>Status</td>
+<td>🟡 0 of 1 feature</td>
+<td>🟡 0 of 1 feature</td>
+<td>🟡 0 of 1 feature</td>
+<td>🟡 0 of 1 feature, via a translation layer</td>
+<td>🟡 0 of 1 feature, via StableHLO</td>
+<td>🟡 0 of 1 feature, via StableHLO</td>
+<td>🟡 0 of 1 feature, wheels</td>
+<td>🟡 0 of 1 feature, torch.library operators</td>
+</tr>
+<tr><td>Proofs reach</td>
+<td>🟡 0 of 8 features, the kernel</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features, the Rattle code</td>
+<td>🟡 0 of 8 features, the operator</td>
+</tr>
+</tbody></table></div>
+      <h3 class="sub">全栈</h3>
+      <div class="table-scroll">
+<table>
+<thead><tr><th></th>
+<th>Proof tooling</th>
+<th>Front end and UI</th>
+<th>Backend and servers</th>
+<th>Cloud infrastructure</th>
+</tr></thead><tbody>
+<tr><td>Status</td>
+<td>🟡 10 of 27 features</td>
+<td>🟡 79 of 107 features</td>
+<td>🟡 23 of 29 features</td>
+<td>🟡 5 of 6 features</td>
+</tr>
+</tbody></table></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h4>项目</h4>
+        <ul>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness">仓库</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/README.md">README（English）</a></li>
+          <li><a href="https://github.com/openrattleorg/rattle">Open Rattle 上游</a></li>
+          <li><a href="https://github.com/anthropics/rattle">Anthropic 的 Rattle</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>文档</h4>
+        <ul>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.zh.md">语言指南</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.md">Language guide</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/skills">Agent 技能</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>本站</h4>
+        <ul>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/site-pages">site-pages/ 源码</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/.github/workflows">部署工作流</a></li>
+          <li><a href="../">English</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="small-print">Rattle CN 由 <code>github-pages</code> 工作流从 <code>site-pages/</code> 构建。Rattle 与 AnTT 归其各自作者所有；本分支与 Anthropic 无关联，也未获其认可。</p>
+  </div>
+</footer>
+
+<script src="../assets/live-stats.js" defer></script>
+</body>
+</html>

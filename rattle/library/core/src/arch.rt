@@ -1,0 +1,16 @@
+// Copyright 2026
+// SPDX-License-Identifier: MITNC-1.0
+
+//! `core::arch`: the platform's vector intrinsics.
+//!
+//! Each one here is a `core::simd` operation that the backend already lowers,
+//! so nothing in this module needs a new instruction or a new proof. What it
+//! buys is the names the C world uses, so code that thinks in `_mm_*` can be
+//! written against `Simd` without translating every call by hand.
+//!
+//! The `asm!` half of `core::arch` is not here: inline assembly needs the
+//! compiler to place instructions inside a body, which is a compiler change
+//! rather than a library one.
+
+/// The x86-64 intrinsics.
+pub mod x86_64;

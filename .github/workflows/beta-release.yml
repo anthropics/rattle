@@ -1,0 +1,217 @@
+# Publishes a beta build as a GitHub Release marked "pre-release".
+#
+# Manual only: run it from the Actions tab, or with
+# `gh workflow run beta-release.yml`. Nothing publishes on its own.
+#
+# The version is never typed: it is one more than the highest v0.0.N already
+# published, so the first release is v0.0.1 and two runs cannot pick the same
+# number. A commit that already has a beta release is skipped, so running it
+# twice cannot publish the same build twice; tick "force" to publish anyway.
+#
+# The release notes carry a File / SHA-256 table, the way HMCL's do, so a
+# reader can check what they downloaded instead of trusting the page.
+#
+# What is built: the AnTT proof checker (`antt`, `antt-core`) on the five native
+# runners — every platform ROADMAP.yaml calls current — and the DeepSeek Harness
+# plugin tarball. The Rattle compiler is not here: it is a self-hosted build of
+# hours, and it belongs in the release pipeline of a real version, not in a beta
+# per push.
+name: beta-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (default: the next v0.0.N)"
+        required: false
+      force:
+        description: "Publish even if this commit already has a beta release"
+        required: false
+        type: boolean
+        default: false
+
+# The publish step creates a release and attaches files to it.
+permissions:
+  contents: write
+
+# One release at a time. A second push waits: two runs planning at once would
+# both read the same highest version and one of them would have to fail.
+concurrency:
+  group: beta-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Work out the version, or skip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      skip: ${{ steps.plan.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Plan the release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WANT_VERSION: ${{ inputs.version }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/beta_release.py plan | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build AnTT (${{ matrix.target }})
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ${{ matrix.os }}
+    # AnTT takes about 14 minutes on a Linux arm64 runner and longer on the
+    # Apple silicon one; 60 was close enough to the observed build that a slow
+    # runner turned into a timeout. The queue is not covered by this either way.
+    timeout-minutes: 90
+    # Only the macOS entry sets `allow-failure`. A macOS runner outage must not
+    # hold the other four platforms' release back; a real build error there is
+    # still visible as the job's annotation.
+    continue-on-error: ${{ matrix.allow-failure == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Every platform ROADMAP.yaml calls current. Intel Macs, 32-bit x86
+          # and 32-bit ARM are out of scope there. Each runner builds for its
+          # own host, so `target` is the host triple and names the archive.
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            archive: tar.gz
+          # Apple silicon only: Intel Macs are out of scope (ROADMAP.yaml).
+          # `macos-latest` is what built the v0.0.1 and v0.0.2 macOS assets.
+          # `macos-14` is refused outright by this account ("the configuration
+          # 'macos-14-arm64-us-default' is not supported"), and `macos-latest`
+          # can sit in the queue with no runner at all, so this one entry is
+          # allowed to fail: the release still publishes the other four, and
+          # the macOS job's annotation says why it is missing.
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            allow-failure: true
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            archive: zip
+    defaults:
+      run:
+        working-directory: antt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: antt
+      - name: Build
+        run: cargo build --release -p antt -p antt-core
+      - name: The standard library still checks
+        run: ./target/release/antt check lib
+      - name: Package
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          version="${{ needs.plan.outputs.version }}"
+          target="${{ matrix.target }}"
+          stage="dist/${target}"
+          mkdir -p "$stage"
+          for bin in antt antt-core; do
+            src="antt/target/release/${bin}"
+            [ -f "$src.exe" ] && src="$src.exe"
+            cp "$src" "$stage/"
+          done
+          cd dist
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            tar -a -c -f "antt-${version}-${target}.zip" "$target"
+          else
+            tar -czf "antt-${version}-${target}.tar.gz" "$target"
+          fi
+          ls -l
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        # Windows packs a .zip, so this step has nothing to upload there. It
+        # used to run on every runner with if-no-files-found: error, which is
+        # what failed the Windows build after it had already compiled.
+        if: matrix.archive == 'tar.gz'
+        with:
+          name: beta-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.archive == 'zip'
+        with:
+          name: beta-${{ matrix.target }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  plugin:
+    name: Pack the DeepSeek Harness plugin
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pack
+        working-directory: dsh-plugin
+        run: bash scripts/pack-offline.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: beta-plugin
+          path: dsh-plugin/dist/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish the pre-release
+    needs: [plan, build, plugin]
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: beta-*
+          path: release
+          merge-multiple: true
+      - name: Write the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${{ needs.plan.outputs.version }}"
+          ls -l release
+          python3 -B .github/scripts/beta_release.py notes release "$version" > release/NOTES.md
+          cat release/NOTES.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${{ needs.plan.outputs.version }}"
+          files=()
+          for f in release/*; do
+            [ "$(basename "$f")" = "NOTES.md" ] && continue
+            files+=("$f")
+          done
+          gh release create "$version" "${files[@]}" \
+            --repo "$GH_REPO" \
+            --title "$version" \
+            --prerelease \
+            --notes-file release/NOTES.md
+          gh release view "$version" --repo "$GH_REPO"

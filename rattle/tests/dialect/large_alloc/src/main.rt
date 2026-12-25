@@ -1,0 +1,50 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A large block from `alloc::Heap`: each size is filled with a pattern, read back, and freed.
+//! `heap::allocate` cannot take these sizes, since its contract caps a block at 256 KiB.
+
+#![dialect(Rust)]
+
+use std::alloc::{Allocator, Heap};
+
+fn probe(size: usize) -> bool {
+    let heap = Heap;
+    let block = match heap.allocate(size, 8) {
+        Ok(block) => block,
+        Err(_) => return false,
+    };
+    unsafe {
+        let mut index = 0;
+        while index < size {
+            *block.add(index) = (index % 251) as u8;
+            index += 1;
+        }
+        let mut check = 0;
+        while check < size {
+            if *block.add(check) != (check % 251) as u8 {
+                return false;
+            }
+            check += 1;
+        }
+        heap.deallocate(block, size, 8);
+    }
+    true
+}
+
+fn main() {
+    let mut all = true;
+    let quarter = probe(256 * 1024);
+    println!("256 KiB {}", if quarter { "ok" } else { "refused" });
+    all = all && quarter;
+    let one = probe(1024 * 1024);
+    println!("1 MiB {}", if one { "ok" } else { "refused" });
+    all = all && one;
+    let sixteen = probe(16 * 1024 * 1024);
+    println!("16 MiB {}", if sixteen { "ok" } else { "refused" });
+    all = all && sixteen;
+    let giant = probe(1024 * 1024 * 1024);
+    println!("1 GiB {}", if giant { "ok" } else { "refused" });
+    all = all && giant;
+    println!("{}", if all { "ok" } else { "FAILED" });
+}

@@ -1,0 +1,32 @@
+# Daily, frees the claims on issues that have gone quiet: a friendly reminder
+# after two days, a release after three (.github/scripts/stale_claims.py has the
+# rules). CONTRIBUTING.yaml tells contributors so. It runs main's code only.
+name: release-stale-claims
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: release-stale-claims
+
+jobs:
+  release:
+    if: github.repository == 'openrattleorg/rattle'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Release claims after three quiet days
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -B .github/scripts/stale_claims.py

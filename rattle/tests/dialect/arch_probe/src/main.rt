@@ -1,0 +1,102 @@
+// Copyright 2026
+// SPDX-License-Identifier: MITNC-1.0
+
+//! Each `core::arch::x86_64` intrinsic against scalar code, at run time.
+//!
+//! Every one of them is a `Simd` operation, so this checks what the backend
+//! emits for it: the program is compiled and run, and each line names the
+//! intrinsic and whether it agreed with the scalar answer.
+//!
+//! Unproved, since the point is the code, and not interpreted, since the
+//! interpreter would take more steps than its limit allows.
+
+#![dialect(Rust)]
+
+use core::arch::x86_64::*;
+use core::simd::Simd;
+
+/// Prints what one intrinsic gave, and whether that was the scalar answer.
+#[partial]
+#[unconfined]
+fn check(name: &str, ok: bool) -> bool {
+    println!("{name} {}", if ok { "ok" } else { "FAILED" });
+    ok
+}
+
+fn main() {
+    let mut all = true;
+
+    // ---- Minimums, maximums, absolute values and square roots ----
+
+    let (a, b) = (_mm_setr_ps(1.5, -2.0, 3.0, 9.0), _mm_setr_ps(-4.0, 2.5, 3.0, 0.0));
+    all = check("min_ps", _mm_min_ps(a, b).to_array() == [-4.0, -2.0, 3.0, 0.0]) && all;
+    all = check("max_ps", _mm_max_ps(a, b).to_array() == [1.5, 2.5, 3.0, 9.0]) && all;
+    all = check("sqrt_ps", _mm_sqrt_ps(_mm_setr_ps(4.0, 9.0, 16.0, 25.0)).to_array() == [2.0, 3.0, 4.0, 5.0]) && all;
+
+    let (d, e) = (Simd::<f64, 2>::from_array([4.0, -9.0]), Simd::<f64, 2>::from_array([-1.0, 16.0]));
+    all = check("min_pd", _mm_min_pd(d, e).to_array() == [-1.0, -9.0]) && all;
+    all = check("max_pd", _mm_max_pd(d, e).to_array() == [4.0, 16.0]) && all;
+    all = check("sqrt_pd", _mm_sqrt_pd(Simd::<f64, 2>::from_array([4.0, 2.25])).to_array() == [2.0, 1.5]) && all;
+
+    let (x, y) = (_mm_setr_epi32(1, -5, 7, 0), _mm_setr_epi32(-3, 2, 7, 4));
+    all = check("min_epi32", _mm_min_epi32(x, y).to_array() == [-3, -5, 7, 0]) && all;
+    all = check("max_epi32", _mm_max_epi32(x, y).to_array() == [1, 2, 7, 4]) && all;
+    all = check("abs_epi32", _mm_abs_epi32(_mm_setr_epi32(-1, 2, -3, 4)).to_array() == [1, 2, 3, 4]) && all;
+
+    let (wide, narrow) = (
+        _mm256_setr_ps(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0),
+        _mm256_setr_ps(-1.0, -2.0, -3.0, -4.0, 5.0, -6.0, 7.0, -8.0),
+    );
+    all = check(
+        "min_ps256",
+        _mm256_min_ps(wide, narrow).to_array() == [-1.0, -2.0, -3.0, -4.0, 5.0, -6.0, 7.0, -8.0],
+    ) && all;
+    all = check(
+        "max_ps256",
+        _mm256_max_ps(wide, narrow).to_array() == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+    ) && all;
+    all = check(
+        "sqrt_ps256",
+        _mm256_sqrt_ps(_mm256_setr_ps(1.0, 4.0, 9.0, 16.0, 25.0, 36.0, 49.0, 64.0)).to_array()
+            == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+    ) && all;
+
+    let (left, right) = (
+        _mm256_setr_epi32(1, -5, 7, 0, 9, -11, 13, 2),
+        _mm256_setr_epi32(-3, 2, 7, 4, -9, 11, 13, -2),
+    );
+    all = check("min_epi32_256", _mm256_min_epi32(left, right).to_array() == [-3, -5, 7, 0, -9, -11, 13, -2]) && all;
+    all = check("max_epi32_256", _mm256_max_epi32(left, right).to_array() == [1, 2, 7, 4, 9, 11, 13, 2]) && all;
+    all = check(
+        "abs_epi32_256",
+        _mm256_abs_epi32(_mm256_setr_epi32(-1, 2, -3, 4, -5, 6, -7, 8)).to_array()
+            == [1, 2, 3, 4, 5, 6, 7, 8],
+    ) && all;
+
+    // ---- Comparisons ----
+    //
+    // A comparison gives all ones where it holds, and zero elsewhere.
+
+    all = check("cmpeq_epi32", _mm_cmpeq_epi32(x, y).to_array() == [0, 0, -1, 0]) && all;
+    all = check("cmpgt_epi32", _mm_cmpgt_epi32(x, y).to_array() == [-1, 0, 0, 0]) && all;
+    all = check("cmpeq_epi32_256", _mm256_cmpeq_epi32(left, right).to_array() == [0, 0, -1, 0, 0, 0, -1, 0]) && all;
+    all = check(
+        "cmpgt_epi32_256",
+        _mm256_cmpgt_epi32(left, right).to_array() == [-1, 0, 0, 0, -1, 0, 0, -1],
+    ) && all;
+
+    // ---- Setting, lowest lane first ----
+
+    all = check("setr_ps", _mm_setr_ps(1.0, 2.0, 3.0, 4.0).to_array() == [1.0, 2.0, 3.0, 4.0]) && all;
+    all = check("setr_epi32", _mm_setr_epi32(4, 3, 2, 1).to_array() == [4, 3, 2, 1]) && all;
+    all = check(
+        "setr_ps256",
+        _mm256_setr_ps(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0).to_array() == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+    ) && all;
+    all = check(
+        "setr_epi32_256",
+        _mm256_setr_epi32(8, 7, 6, 5, 4, 3, 2, 1).to_array() == [8, 7, 6, 5, 4, 3, 2, 1],
+    ) && all;
+
+    println!("{}", if all { "ok" } else { "FAILED" });
+}

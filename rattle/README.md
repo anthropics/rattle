@@ -1,6 +1,12 @@
 # Rattle
 
-This folder contains the Rattle language: its compiler, program logic, standard library and examples. If you are new to Rattle, build the compiler below and then read [the guide](docs/GUIDE.md).
+> This is Rattle CN's copy of Rattle. The fork's overview is in [README.md](../README.md); the changes it makes to upstream files are in [FORK-CHANGES.yaml](../FORK-CHANGES.yaml).
+>
+> 简体中文：[README.zh.md](README.zh.md)
+
+*This README is from upstream. "We" in it means the Rattle authors at Anthropic, not Open Rattle.*
+
+This folder contains the Rattle language: its compiler, program logic, standard library and examples. If you are new to Rattle, start with [the guide](docs/GUIDE.md). Building the compiler takes hours (see [Building from source](#building-from-source)).
 
 ## How it works
 
@@ -12,7 +18,7 @@ This folder contains the Rattle language: its compiler, program logic, standard 
 
 ## Bootstrapping
 
-The Rattle compiler is written in Rattle, so something else has to compile it first. We use AnTT for this, which means that you can [build the whole toolchain from source](#building-from-source) without a prebuilt Rattle binary.
+The Rattle compiler is written in Rattle, so something else has to compile it first. Rattle uses AnTT for this, which means that you can [build the whole toolchain from source](#building-from-source) without a prebuilt Rattle binary.
 
 1. **Build AnTT**: Cargo builds AnTT, which can run programs as well as check proofs. This currently trusts the production implementation of AnTT in Rust.
 2. **Build a first compiler**: AnTT runs a small Rattle compiler that is itself written in AnTT, with a reference front end and a simple, verified backend. This compiles the real compiler's source into an executable.
@@ -22,7 +28,7 @@ The final `rattle` executable is not verified, since it statically links AnTT an
 
 ## Limitations
 
-Rattle only supports x86-64 Linux. The language and standard library are [incomplete](docs/GUIDE.md#what-is-missing).
+Rattle currently targets x86-64 Linux. Other targets are tracked in [ROADMAP.yaml](../ROADMAP.yaml). The language and standard library are [incomplete](docs/GUIDE.md#what-is-missing).
 
 A verified program can still abort by running out of stack or heap, and the backend's theorem allows a stack overflow at any call. [The threat model](docs/THREAT_MODEL.md) enumerates the trusted base and lists known holes.
 

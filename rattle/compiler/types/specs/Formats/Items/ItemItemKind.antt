@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
+from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
 from Rattle.encoding.specs.Primitives use one_of
 from Rattle.types.specs.Formats.Definitions.Definition use format as format_of_Definition
 from Rattle.types.specs.Formats.Items.ItemImpl use format as format_of_Impl
@@ -18,5 +19,5 @@ format = one_of [ do it ← format_of_Definition; return (ItemKind.Type it),
     do it ← format_of_Signature; return (ItemKind.Function it),
     do it ← format_of_Ty; return (ItemKind.Alias it),
     do it ← format_of_Ty; return (ItemKind.Const it),
-    do it ← format_of_Ty; return (ItemKind.Static it),
+    do it ← format_of_Ty; do is_mutable ← format_of_bool; return (ItemKind.Static it is_mutable),
     do it ← format_of_Ty; return (ItemKind.ThreadLocal it) ]

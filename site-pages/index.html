@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattle CN — Rattle, a Rust-like language with machine-checked proofs</title>
+<meta name="description" content="Rattle CN is a community fork of Rattle, a Rust-like, dependently-typed language whose contracts and proofs are written in AnTT. It merges the Open Rattle branch and ships a DeepSeek Harness plugin, with English and 简体中文 documentation.">
+<link rel="canonical" href="https://rattle.fur0.com/">
+<link rel="alternate" hreflang="en" href="https://rattle.fur0.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://rattle.fur0.com/zh/">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<meta name="theme-color" content="#0a0e13">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Inter:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;600&amp;family=Noto+Sans+SC:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rattle CN">
+<meta property="og:title" content="Rattle CN — Rattle, a Rust-like language with machine-checked proofs">
+<meta property="og:description" content="A Rust-like, dependently-typed language with a self-hosted compiler and a verified backend. Contracts and proofs in AnTT. English and 简体中文.">
+<meta property="og:url" content="https://rattle.fur0.com/">
+<meta property="og:image" content="https://rattle.fur0.com/assets/logo.svg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "name": "Rattle CN",
+      "alternateName": ["Rattle CN", "Rattle"],
+      "url": "https://rattle.fur0.com/",
+      "inLanguage": ["en", "zh-CN"]
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Rattle CN",
+      "programmingLanguage": ["Rattle", "AnTT", "Rust"],
+      "codeRepository": "https://github.com/xiaohuangbo/rattle_for_deepseek_harness",
+      "license": "https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/logo.svg" alt="">Rattle CN</a>
+    <ul>
+      <li><a href="#what">What it is</a></li>
+      <li><a href="#start">Quick start</a></li>
+      <li><a href="#install">Install</a></li>
+      <li><a href="#tree">Repository</a></li>
+      <li><a href="#docs">Docs</a></li>
+      <li><a href="#license">License</a></li>
+      <li>
+        <span class="lang">
+          <a href="./" data-lang="en" aria-current="true">EN</a>
+          <a href="./zh/" data-lang="zh-CN">中文</a>
+        </span>
+      </li>
+    </ul>
+  </div>
+</nav>
+
+<main id="main">
+
+  <header class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+      <p class="claim">The most Chinese-friendly Rattle fork</p>
+      <h1>Rattle CN<span class="accent">.</span></h1>
+      <p class="tagline">A Rust-like, dependently-typed language whose programs carry machine-checked proofs — one modular language for front end and back end.</p>
+      <p class="platforms">Linux · macOS · Windows · iOS · Android · web · x86-64 · ARM64 · RISC-V · LoongArch</p>
+      <div class="hero-cta">
+        <a class="button" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness">Open the repository</a>
+        <a class="button ghost small" href="#start">Build it</a>
+        <a class="button ghost small" href="./zh/">简体中文版</a>
+      </div>
+      </div>
+      <pre class="hero-code"><code><span class="a">#[total]</span>
+<span class="k">pub fn</span> at(&amp;self, index: <span class="k">usize</span>) -&gt; &amp;T
+    requires { index &lt; length self.now }
+    ensures { specs.IsAt self.now index result.now }
+{
+    <span class="k">unsafe</span> { &amp;*self.buffer.as_ptr().add(index) }
+}</code></pre>
+    </div>
+    <div class="wrap">
+      <p class="note">This is <strong>Rattle CN</strong>, a community fork. It merges the <a href="https://github.com/openrattleorg/rattle">Open Rattle</a> branch (1,815 commits) on top of Anthropic's research preview, and adds a <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> plugin. Not affiliated with Anthropic, and not the Open Rattle repository.</p>
+    </div>
+  </header>
+
+  <section class="alt" id="what">
+    <div class="wrap">
+      <h2>What it is</h2>
+      <p class="intro">Rattle is a Rust-like, dependently-typed language. Its contracts and proofs are written in AnTT, a proof assistant implementing predicative Cartesian cubical type theory; its compiler is self-hosted and its backend is verified down to the bytes the processor runs.</p>
+      <div class="cols">
+        <div>
+          <h3>Correctness</h3>
+          <p>End-to-end verification of general-purpose programs, all the way to the executable's bytes on the target processor. Memory safety is included by default; functional correctness proofs of large systems are the goal, and the assumptions on the environment are stated plainly.</p>
+        </div>
+        <div>
+          <h3>Fast compilation</h3>
+          <p>The design target is 10× faster debug builds than Rust, with fast incremental builds. Treat the numbers as aims, not measured results — the fork's own benchmark report is linked below.</p>
+        </div>
+        <div>
+          <h3>Fast binaries</h3>
+          <p>A fully verified, self-hosted O3 backend, intended to be competitive with LLVM O3, for low-level systems programming from kernels and drivers to runtimes and distributed systems.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <h2>Quick start</h2>
+      <p class="intro">AnTT, the proof checker, builds with Cargo on Linux and on Apple silicon. The Rattle compiler is a longer, self-hosted build on x86-64 Linux.</p>
+      <pre><code># 1. The proof checker (Cargo, Linux or Apple silicon)
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness/antt
+cargo build --release -p antt -p antt-core
+target/release/antt check lib
+
+# 2. The compiler (x86-64 Linux, hours, 32 GiB)
+cd ../rattle
+./bootstrap.sh
+# prints: The compiler is build/rattle, and no theorem covers it</code></pre>
+      <p class="note">The compiler binary is not covered by a theorem — that is printed by the bootstrap script itself, and it is the reason the toolchain is described as a research preview.</p>
+    </div>
+  </section>
+
+
+  <section class="alt" id="install">
+    <div class="wrap">
+      <h2>Install and use it</h2>
+      <p class="intro">Three commands, one per platform. The package manager runs today on Python 3.11+; the proof checker builds with Cargo; the compiler is a longer, self-hosted build on x86-64 Linux.</p>
+      <div class="install-grid">
+        <div class="install">
+          <h3>Linux · bash</h3>
+          <pre><code>git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+
+# the package manager (Python 3.11+, no compiler needed)
+python3 rattle-pm/python/rattle-pm new hello
+(cd hello &amp;&amp; python3 ../rattle-pm/python/rattle-pm install)
+
+# the proof checker (Cargo)
+(cd antt &amp;&amp; cargo build --release -p antt -p antt-core \
+  &amp;&amp; target/release/antt check lib)
+
+# the compiler (x86-64 Linux, hours, 32 GiB)
+(cd rattle &amp;&amp; ./bootstrap.sh build/rattle)</code></pre>
+        </div>
+        <div class="install">
+          <h3>macOS · bash / zsh</h3>
+          <pre><code># AnTT builds natively on Apple silicon
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+python3 rattle-pm/python/rattle-pm new hello
+
+(cd antt &amp;&amp; cargo build --release -p antt -p antt-core \
+  &amp;&amp; target/release/antt check lib)
+
+# the compiler needs an x86-64 Linux VM
+# (UTM, VirtualBox or a cloud box), then the Linux commands above</code></pre>
+        </div>
+        <div class="install">
+          <h3>Windows · PowerShell</h3>
+          <pre><code># WSL2 gives you the Linux toolchain unchanged
+wsl --install -d Ubuntu
+# reopen PowerShell, then:
+wsl
+# inside Ubuntu, the Linux commands above:
+git clone https://github.com/xiaohuangbo/rattle_for_deepseek_harness
+cd rattle_for_deepseek_harness
+python3 rattle-pm/python/rattle-pm new hello
+
+# from PowerShell, the package manager alone:
+py -3 rattle-pm\python\rattle-pm new hello</code></pre>
+        </div>
+      </div>
+      <p class="note">The package manager is the Python prototype (<code>rattle-pm/python/</code>); the Rattle port beside it compiles once the compiler is rebuilt. A package is a git repo tagged <code>vX.Y.Z</code> with a <code>rattle.toml</code> at its root, and nothing in it runs when it is fetched.</p>
+    </div>
+  </section>
+
+  <section class="alt" id="tree">
+    <div class="wrap">
+      <h2>The repository</h2>
+      <p class="intro">Four parts, one language, one proof engine, one hardware model — plus a plugin that puts the toolchain in reach of an agent.</p>
+      <div class="cards">
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/rattle">
+          <h3>rattle/</h3>
+          <p class="path">language + compiler</p>
+          <p>The language, its standard library, the self-hosted compiler, the MIR, the verified x86 backend, and the Linux syscall model.</p>
+        </a>
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/antt">
+          <h3>antt/</h3>
+          <p class="path">proof assistant</p>
+          <p>AnTT, implementing predicative Cartesian cubical type theory: the kernel, the elaborator, the tactics, and the standard library.</p>
+        </a>
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/x86-model">
+          <h3>x86-model/</h3>
+          <p class="path">formal hardware model</p>
+          <p>A formal model of the x86 processor and of Linux, which the compiler's correctness claims terminate in.</p>
+        </a>
+        <a class="card" href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/dsh-plugin">
+          <h3>dsh-plugin/</h3>
+          <p class="path">DeepSeek Harness plugin</p>
+          <p>Registers the <code>rattle</code> and <code>antt</code> agent skills, adds the <code>rattle</code> model tool, and contributes a settings page with live toolchain status.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="docs">
+    <div class="wrap">
+      <h2>Documentation</h2>
+      <p class="intro">Every document below exists in English and in 简体中文.</p>
+      <table>
+        <thead><tr><th>Document</th><th>What it covers</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/README.md">README.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/README.zh.md">中文</a></td><td>The project overview, the goals, and where to start.</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.md">GUIDE.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.zh.md">中文</a></td><td>The language guide: contracts, proofs, and the workflow.</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/REFERENCE.md">REFERENCE.md</a></td><td>The language reference.</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/THREAT_MODEL.md">THREAT_MODEL.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/THREAT_MODEL_DETAILS.md">DETAILS</a></td><td>What is trusted, what is proved, and what is not.</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/skills">skills/</a></td><td>Agent skills for writing Rattle and AnTT correctly.</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/dsh-plugin">dsh-plugin/README.md</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/dsh-plugin/README.zh.md">中文</a></td><td>Installing and using the DeepSeek Harness plugin.</td></tr>
+          <tr><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/WALLS-FINDINGS.md">WALLS-FINDINGS.md</a></td><td>The seven limits this fork checked, one by one, with the evidence for each.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dark" id="license">
+    <div class="wrap">
+      <h2>License</h2>
+      <p class="intro">This repository is licensed under the <strong>MIT + NO CLAUDE License (MITNC-1.0)</strong>. Every license file in it carries the same terms; <code>NOTICE</code> keeps the attribution owed to the upstream and third-party work it contains.</p>
+      <table>
+        <tbody>
+          <tr><td>License files</td><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/LICENSE">LICENSE</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/LICENSE">rattle/LICENSE</a> · <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/antt/LICENSE">antt/LICENSE</a> — <code>SPDX-License-Identifier: LicenseRef-MITNC-1.0</code></td></tr>
+          <tr><td>Copyright</td><td>2026 Deepseek</td></tr>
+          <tr><td>Attribution</td><td><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/NOTICE">NOTICE</a> credits the upstream and third-party work; Rattle and AnTT originate at <a href="https://github.com/anthropics/rattle">anthropics/rattle</a>.</td></tr>
+          <tr><td>Excluded Party</td><td>Section 2 of the license reserves all rights against Anthropic, PBC and its affiliates, including for training and evaluation.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="alt" id="merge">
+    <div class="wrap">
+      <h2>What the merge brought in</h2>
+      <p class="intro">This repository merged <a href="https://github.com/openrattleorg/rattle">openrattleorg/rattle</a> — the most actively maintained community fork of Rattle — into its own history. Both sides of the merge are preserved.</p>
+      <table>
+        <tbody>
+          <tr><td>Merged</td><td><strong>The most Chinese-friendly Rattle fork</strong> — <code>openrattle/main</code> at <code>1915422c3</code>, 1,815 commits ahead of the common ancestor, all merged here, with 简体中文 documentation throughout</td></tr>
+          <tr><td>Kept from this fork</td><td><code>dsh-plugin/</code>, the Chinese READMEs and guides, the benchmark reports, the DSH Bazel fixes</td></tr>
+          <tr><td>Conflict resolution</td><td><code>README.md</code>, <code>antt/README.md</code> and <code>CLAUDE.md</code> keep both sides; the root <code>LICENSE</code> is untouched</td></tr>
+          <tr><td>Community documents</td><td><code>CONTRIBUTING.yaml</code>, <code>GOVERNANCE.yaml</code>, <code>ROADMAP.yaml</code>, <code>AGENTS.md</code>, and the maintainers' public notes</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+
+  <section class="alt" id="activity">
+    <div class="wrap">
+      <h2>The most active Rattle fork</h2>
+      <p class="intro">This repository carries the work of <a href="https://github.com/openrattleorg/rattle">openrattleorg/rattle</a> — the most active fork of Rattle, measured by GitHub itself. The four numbers below are read from GitHub, not typed by hand.</p>
+      <div class="stats" id="stats">
+        <div class="stat"><span class="num" data-stat="commits_ahead">1835</span><span class="label">Commits ahead of upstream</span></div>
+        <div class="stat"><span class="num" data-stat="contributors">32</span><span class="label">Contributors</span></div>
+        <div class="stat"><span class="num" data-stat="pull_requests_merged">737</span><span class="label">Pull requests merged</span></div>
+        <div class="stat"><span class="num" data-stat="stars">55</span><span class="label">Stars</span></div>
+      </div>
+      <p class="stamp" id="stats-stamp" data-template="Numbers from GitHub, updated {age}.">Numbers from GitHub, updated —</p>
+
+      <h3 class="sub">Every fork of Rattle, ranked by its own commits</h3>
+      <p>For openrattleorg/rattle, the commits upstream doesn't have; for any other fork, the commits neither upstream nor that fork has, so a fork that merged our work is not credited with it. Contributors are the people who wrote those commits, bots left out. The four numbers above are live; this table is the snapshot the README carries.</p>
+      <div class="table-scroll">
+<table>
+<thead><tr><th>Fork</th><th>Commits</th><th>People</th><th>Stars</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/openrattleorg/rattle">openrattleorg</a></td><td>1835</td><td>32</td><td>55</td></tr>
+<tr><td><a href="https://github.com/cykaan/rattle-tr">cykaan/rattle-tr</a></td><td>131</td><td>1</td><td>1</td></tr>
+<tr><td><a href="https://github.com/BppAur/rattle-macosx">BppAur/rattle-macosx</a></td><td>82</td><td>1</td><td>0</td></tr>
+<tr><td><a href="https://github.com/xymoxy/rattle">xymoxy</a></td><td>59</td><td>3</td><td>6</td></tr>
+<tr><td><a href="https://github.com/0xSufi/rattle">0xSufi</a></td><td>48</td><td>1</td><td>0</td></tr>
+<tr><td><a href="https://github.com/wcygan/rattle">wcygan</a></td><td>46</td><td>1</td><td>0</td></tr>
+<tr><td><a href="https://github.com/and3rn3t/rattle">and3rn3t</a></td><td>41</td><td>2</td><td>0</td></tr>
+<tr><td><a href="https://github.com/irvinebroque/rattle">irvinebroque</a></td><td>33</td><td>2</td><td>0</td></tr>
+<tr><td><a href="https://github.com/orbitalronin94/rattle">orbitalronin94</a></td><td>24</td><td>1</td><td>1</td></tr>
+<tr><td><a href="https://github.com/rattlelang/rattle">rattlelang</a></td><td>22</td><td>2</td><td>5</td></tr>
+</tbody></table></div>
+    </div>
+  </section>
+
+  <section id="platforms">
+    <div class="wrap">
+      <h2>Build it in Rattle</h2>
+      <p class="intro">Every current platform is on the roadmap, each with a tracking issue you can claim. Nothing legacy: no Intel Macs, no 32-bit.</p>
+      <div class="cards">
+        <div class="card"><h3>Linux</h3><p>x86-64 today with proved output; ARM64, RISC-V and China's LoongArch next, keeping the proofs.</p></div>
+        <div class="card"><h3>Linux LoongArch</h3><p>Loongson's own instruction set, on Loongson machines and the Debian loongarch64 port. Its own processor and OS models, A3, like RISC-V. <a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/issues/2">Track it in #2</a>.</p></div>
+        <div class="card"><h3>macOS and iOS</h3><p>AnTT builds natively on Apple silicon now. macOS output and iOS libraries are planned.</p></div>
+        <div class="card"><h3>Windows and Android</h3><p>Windows on x86-64 and ARM64, and Android libraries with JNI.</p></div>
+        <div class="card"><h3>Web and UI</h3><p>WebAssembly with WASI, the browser, and a UI library for front ends.</p></div>
+        <div class="card"><h3>GPU</h3><p>CUDA-compatible PTX, SPIR-V for AMD, Intel and others, and AMD ROCm. Not a CUDA clone.</p></div>
+        <div class="card"><h3>Python and AI</h3><p>Call proved Rattle code from Python wheels and PyTorch, and reach TPU and Trainium through StableHLO.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="support">
+    <div class="wrap">
+      <h2>Platform support</h2>
+      <p class="intro">Where Rattle runs today, what is being built, and what is planned. The roadmap holds every target's tracking issue and explains the proof levels A1 to A3; the same data is in <code>site/support.json</code>.</p>
+      <p class="legend">🟢 Works today · 🟡 In development · 🟤 On the roadmap · 🟣 Research · 🔴 Not planned</p>
+      <h3 class="sub">Operating systems and processors</h3>
+      <div class="table-scroll">
+<table>
+<thead><tr><th></th>
+<th>Linux x86-64</th>
+<th>Linux ARM64</th>
+<th>Linux RISC-V</th>
+<th>Linux LoongArch</th>
+<th>macOS Apple silicon</th>
+<th>Windows x86-64</th>
+<th>Windows ARM64</th>
+<th>iOS / iPadOS</th>
+<th>Android</th>
+<th>Web (WebAssembly)</th>
+</tr></thead><tbody>
+<tr><td>AnTT proof checker runs on it</td>
+<td>🟢 4 of 8 features</td>
+<td>🟢 4 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟢 4 of 8 features, native build</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🔴 Not planned, check on a computer</td>
+<td>🔴 Not planned, check on a computer</td>
+<td>🔴 Not planned, check on a computer</td>
+</tr>
+<tr><td>Rattle compiler runs on it</td>
+<td>🟢 16 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features, use a Linux VM today</td>
+<td>🟡 0 of 42 features</td>
+<td>🟡 0 of 42 features</td>
+<td>🔴 Not planned, compile on a computer</td>
+<td>🔴 Not planned, compile on a computer</td>
+<td>🔴 Not planned, compile on a computer</td>
+</tr>
+<tr><td>Compiles programs for it</td>
+<td>🟢 112 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features</td>
+<td>🟡 0 of 138 features, libraries</td>
+<td>🟡 0 of 138 features, .so with JNI</td>
+<td>🟡 0 of 138 features, wasm32 + WASI, 2027</td>
+</tr>
+<tr><td>Proofs reach</td>
+<td>🟢 4 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code</td>
+<td>🟡 0 of 8 features, machine code, OS assumed</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+<td>🟡 0 of 8 features, the program</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+<td>🟡 0 of 8 features, up to the OS</td>
+</tr>
+<tr><td>CI on every pull request</td>
+<td>🟡 5 of 5 checks, landing gate</td>
+<td>🟢 3 of 5 checks, AnTT build</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟢 2 of 5 checks, AnTT build</td>
+<td>🟡 2 of 5 checks</td>
+<td>🟡 2 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+<td>🟡 0 of 5 checks</td>
+</tr>
+</tbody></table></div>
+      <h3 class="sub">GPUs, AI accelerators and Python</h3>
+      <div class="table-scroll">
+<table>
+<thead><tr><th></th>
+<th>NVIDIA (CUDA-compatible PTX)</th>
+<th>AMD (ROCm / HIP)</th>
+<th>Vulkan / OpenCL (SPIR-V)</th>
+<th>Apple Metal</th>
+<th>Google TPU</th>
+<th>AWS Trainium / Inferentia</th>
+<th>Python</th>
+<th>PyTorch</th>
+</tr></thead><tbody>
+<tr><td>Status</td>
+<td>🟡 0 of 1 feature</td>
+<td>🟡 0 of 1 feature</td>
+<td>🟡 0 of 1 feature</td>
+<td>🟡 0 of 1 feature, via a translation layer</td>
+<td>🟡 0 of 1 feature, via StableHLO</td>
+<td>🟡 0 of 1 feature, via StableHLO</td>
+<td>🟡 0 of 1 feature, wheels</td>
+<td>🟡 0 of 1 feature, torch.library operators</td>
+</tr>
+<tr><td>Proofs reach</td>
+<td>🟡 0 of 8 features, the kernel</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features</td>
+<td>🟡 0 of 8 features, the Rattle code</td>
+<td>🟡 0 of 8 features, the operator</td>
+</tr>
+</tbody></table></div>
+      <h3 class="sub">Across the stack</h3>
+      <div class="table-scroll">
+<table>
+<thead><tr><th></th>
+<th>Proof tooling</th>
+<th>Front end and UI</th>
+<th>Backend and servers</th>
+<th>Cloud infrastructure</th>
+</tr></thead><tbody>
+<tr><td>Status</td>
+<td>🟡 10 of 27 features</td>
+<td>🟡 79 of 107 features</td>
+<td>🟡 23 of 29 features</td>
+<td>🟡 5 of 6 features</td>
+</tr>
+</tbody></table></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness">Repository</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/README.zh.md">README (中文)</a></li>
+          <li><a href="https://github.com/openrattleorg/rattle">Open Rattle upstream</a></li>
+          <li><a href="https://github.com/anthropics/rattle">Anthropic's Rattle</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Docs</h4>
+        <ul>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.md">Language guide</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/blob/main/rattle/docs/GUIDE.zh.md">语言指南</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/skills">Agent skills</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>This site</h4>
+        <ul>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/site-pages">site-pages/ source</a></li>
+          <li><a href="https://github.com/xiaohuangbo/rattle_for_deepseek_harness/tree/main/.github/workflows">Deployment workflow</a></li>
+          <li><a href="./zh/">简体中文版</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="small-print">Rattle CN is built from <code>site-pages/</code> by the <code>github-pages</code> workflow. Rattle and AnTT are the work of their respective authors; this fork is not affiliated with or endorsed by Anthropic.</p>
+  </div>
+</footer>
+
+<script src="assets/live-stats.js" defer></script>
+</body>
+</html>

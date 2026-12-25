@@ -1,0 +1,164 @@
+// Copyright 2026
+// SPDX-License-Identifier: MITNC-1.0
+
+//! SHA-256, and the length-framed tree hash that `rattle.lock` pins.
+//!
+//! The prototype hashes a package tree by framing each file as
+//! `length(path) ‖ path ‖ length(contents) ‖ contents`, with POSIX paths and
+//! git metadata left out. This is that, byte for byte: the same framing, the
+//! same digest, so a lock written by the Python `rattle-pm` and one written
+//! here agree.
+
+/// The sixty-four round constants: the first 32 bits of the cube roots of the
+/// first 64 primes.
+const K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+/// The eight words the digest starts from: the first 32 bits of the square
+/// roots of the first 8 primes.
+const INIT: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+/// One 64-byte block, one round of the compression function.
+#[total]
+fn compress(state: &mut [u32; 8], block: &[u8])
+    requires { length block ≥ 64 }
+{
+    let mut w = [0u32; 64];
+    let mut i = 0;
+    while i < 16 {
+        w[i] = (block[i * 4] as u32) << 24
+            | (block[i * 4 + 1] as u32) << 16
+            | (block[i * 4 + 2] as u32) << 8
+            | (block[i * 4 + 3] as u32);
+        i += 1;
+    }
+    while i < 64 {
+        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        i += 1;
+    }
+
+    let mut a = state[0];
+    let mut b = state[1];
+    let mut c = state[2];
+    let mut d = state[3];
+    let mut e = state[4];
+    let mut f = state[5];
+    let mut g = state[6];
+    let mut h = state[7];
+
+    let mut t = 0;
+    while t < 64 {
+        let big_s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let choose = (e & f) ^ ((!e) & g);
+        let temp1 = h.wrapping_add(big_s1).wrapping_add(choose).wrapping_add(K[t]).wrapping_add(w[t]);
+        let big_s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let majority = (a & b) ^ (a & c) ^ (b & c);
+        let temp2 = big_s0.wrapping_add(majority);
+
+        h = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(temp1);
+        d = c;
+        c = b;
+        b = a;
+        a = temp1.wrapping_add(temp2);
+        t += 1;
+    }
+
+    state[0] = state[0].wrapping_add(a);
+    state[1] = state[1].wrapping_add(b);
+    state[2] = state[2].wrapping_add(c);
+    state[3] = state[3].wrapping_add(d);
+    state[4] = state[4].wrapping_add(e);
+    state[5] = state[5].wrapping_add(f);
+    state[6] = state[6].wrapping_add(g);
+    state[7] = state[7].wrapping_add(h);
+}
+
+/// The 32-byte digest of `bytes`.
+#[total]
+pub fn digest(bytes: &[u8]) -> [u8; 32] {
+    let mut state = INIT;
+    let mut offset = 0;
+    while offset + 64 <= bytes.len() {
+        compress(&mut state, bytes.split_at(offset).1);
+        offset += 64;
+    }
+
+    // The tail: the rest, one 0x80 byte, zeros, and the length in bits as the
+    // last eight bytes. Two blocks when the rest does not leave room.
+    let rest = bytes.len() - offset;
+    let mut tail = [0u8; 128];
+    let mut i = 0;
+    while i < rest {
+        tail[i] = bytes[offset + i];
+        i += 1;
+    }
+    tail[rest] = 0x80;
+    let bits = (bytes.len() as u64).wrapping_mul(8);
+    // The length goes at the end of the block that carries it: offset 56 when
+    // the message fits in one block, offset 120 when the padding needs two.
+    // Writing it at 120 always is what made every input of 1 to 55 bytes hash
+    // wrong, while the empty string and 56 bytes happened to come out right.
+    let base = if rest < 56 { 56 } else { 120 };
+    let mut j = 0;
+    while j < 8 {
+        tail[base + j] = (bits >> (56 - 8 * j)) as u8;
+        j += 1;
+    }
+    let blocks = if rest < 56 { 1 } else { 2 };
+    let mut b = 0;
+    while b < blocks {
+        compress(&mut state, tail.split_at(b * 64).1);
+        b += 1;
+    }
+
+    let mut out = [0u8; 32];
+    let mut k = 0;
+    while k < 8 {
+        out[k * 4] = (state[k] >> 24) as u8;
+        out[k * 4 + 1] = (state[k] >> 16) as u8;
+        out[k * 4 + 2] = (state[k] >> 8) as u8;
+        out[k * 4 + 3] = state[k] as u8;
+        k += 1;
+    }
+    out
+}
+
+/// The 64 hex digits of a digest, lower case.
+#[total]
+pub fn hex(sum: &[u8; 32]) -> String {
+    let digits = "0123456789abcdef";
+    let mut out = String::new();
+    let mut i = 0;
+    while i < 32 {
+        out.push(digits.as_bytes()[(sum[i] >> 4) as usize] as char);
+        out.push(digits.as_bytes()[(sum[i] & 0xf) as usize] as char);
+        i += 1;
+    }
+    out
+}
+
+/// The length of `bytes` as eight big-endian bytes, which is how the tree hash
+/// frames a path and a file.
+#[total]
+pub fn frame_len(out: &mut Vec<u8>, bytes: usize) {
+    let mut i = 0;
+    while i < 8 {
+        out.push((bytes >> (56 - 8 * i)) as u8);
+        i += 1;
+    }
+}

@@ -1,0 +1,15 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# `static mut` is the writable-static feature: the reads and writes in `main` are inside
+# `unsafe`, and the program prints the values it observes.
+program_test(
+    name = "static_mut",
+    # The feature is the `unsafe` rule at type-check time; the generated proof for a
+    # `static mut` read is not complete yet.
+    proved = False,
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

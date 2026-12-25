@@ -1,0 +1,65 @@
+# The landing gate: ./devloop.sh --landing, AnTT's full check.
+#
+# Manual only. On a free runner it takes about 14 minutes and builds every
+# test program, so it does not run on a push or a pull request any more: the
+# jobs in antt.yml finish in minutes and cover the same tree. Run this one
+# from the Actions tab, or with
+#
+#   gh workflow run landing-gate.yml --ref BRANCH
+#
+# before landing a change under antt/. The merge bot holds an antt code change
+# until this gate passed on its head, so a change that needs merging needs a
+# run of this workflow on that commit.
+#
+# It is not a required check and does not join ci-ok (#5): a run started by
+# hand cannot report on a pull request that nobody ran it for.
+#
+# The job keeps its name, `devloop --landing (Linux x86-64)`: the merge bot
+# looks for that name in a commit's checks (.github/scripts/automerge_gate.py),
+# and a rename would make every antt change look untested.
+name: landing-gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and never cancelled mid-run: the gate is started on purpose,
+# and a cancelled one says nothing about the change.
+concurrency:
+  group: landing-gate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  landing:
+    name: devloop --landing (Linux x86-64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: antt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The gate checks its table of invisible characters against Python's
+      # Unicode data, which must be 15.1.0: CPython 3.13 has it, the runner's
+      # own 3.14 has 16.0.0 (antt/tools/invisible-characters/README.md).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # devloop builds in DEVLOOP_TARGET_DIR, not in antt/target. Only the
+          # foreground's target/ is cached: the whole directory is 32 GB (22 GB
+          # of test-program builds, 7.8 GB of recursion audit, 2.1 GB of lanes),
+          # which is over the 10 GB a GitHub cache may hold.
+          workspaces: antt -> target/devloop/target
+      - name: Gate
+        env:
+          FMT_CHECK: "1"
+          DEVLOOP_TARGET_DIR: target/devloop
+          # One lane at a time: all at once peaked at 38 GB; the runner has 16.
+          DEVLOOP_SERIAL: "1"
+        run: ./devloop.sh --landing

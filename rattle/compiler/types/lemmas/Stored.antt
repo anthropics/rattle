@@ -244,7 +244,7 @@ mod _ (table : Table) (P : Option Ty → Type 0)
   plain_kind-holds generics (ItemKind.Function _) plain = (All-nil _, All-nil _, holds None refl)
   plain_kind-holds generics (ItemKind.Alias _) plain = (All-nil _, All-nil _, holds None refl)
   plain_kind-holds generics (ItemKind.Const _) plain = (All-nil _, All-nil _, holds None refl)
-  plain_kind-holds generics (ItemKind.Static _) plain = (All-nil _, All-nil _, holds None refl)
+  plain_kind-holds generics (ItemKind.Static _ _) plain = (All-nil _, All-nil _, holds None refl)
   plain_kind-holds generics (ItemKind.ThreadLocal _) plain = (All-nil _, All-nil _, holds None refl)
 
 abbrev pub AdmitsEach : Outlines → Table → Type 0
@@ -329,7 +329,7 @@ mod _ (items : Items) (outlines : Outlines) (has : EachListed outlines (Meets it
   lists_kind-known (ItemKind.Function _) listed = grind
   lists_kind-known (ItemKind.Alias _) listed = grind
   lists_kind-known (ItemKind.Const _) listed = grind
-  lists_kind-known (ItemKind.Static _) listed = grind
+  lists_kind-known (ItemKind.Static _ _) listed = grind
   lists_kind-known (ItemKind.ThreadLocal _) listed = grind
 
   no_family : (table : Table) (part : Part)
