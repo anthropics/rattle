@@ -427,6 +427,107 @@ pub unsafe fn create_directory(path: *const u16) -> bool {
     unsafe { raw_create_directory(path, 0) as u32 != 0 }
 }
 
+#[system_call = "kernel32!RemoveDirectoryW"]
+unsafe fn raw_remove_directory(path: *const u16) -> isize;
+
+pub unsafe fn remove_directory(path: *const u16) -> bool {
+    unsafe { raw_remove_directory(path) as u32 != 0 }
+}
+
+#[system_call = "kernel32!DeleteFileW"]
+unsafe fn raw_delete_file(path: *const u16) -> isize;
+
+pub unsafe fn delete_file(path: *const u16) -> bool {
+    unsafe { raw_delete_file(path) as u32 != 0 }
+}
+
+#[system_call = "kernel32!MoveFileExW"]
+unsafe fn raw_move_file(from: *const u16, to: *const u16, flags: u32) -> isize;
+
+pub unsafe fn move_file(from: *const u16, to: *const u16, flags: u32) -> bool {
+    unsafe { raw_move_file(from, to, flags) as u32 != 0 }
+}
+
+#[system_call = "kernel32!CreateHardLinkW"]
+unsafe fn raw_create_hard_link(link: *const u16, original: *const u16, security: usize) -> isize;
+
+pub unsafe fn create_hard_link(link: *const u16, original: *const u16) -> bool {
+    unsafe { raw_create_hard_link(link, original, 0) as u32 != 0 }
+}
+
+#[system_call = "kernel32!GetFinalPathNameByHandleW"]
+unsafe fn raw_get_final_path_name(file: usize, out: *mut u16, room: u32, flags: u32) -> isize;
+
+/// The number of units, without the zero, or the room that it needs with it. 0 is an error.
+pub unsafe fn get_final_path_name(file: usize, out: *mut u16, room: u32) -> u32 {
+    unsafe { raw_get_final_path_name(file, out, room, 0) as u32 }
+}
+
+#[system_call = "kernel32!DeviceIoControl"]
+unsafe fn raw_device_io_control(
+    file: usize,
+    code: u32,
+    input: usize,
+    input_size: u32,
+    out: *mut u16,
+    size: u32,
+    done: *mut u32,
+    place: usize,
+) -> isize;
+
+/// What a link leads to, in Windows's own layout. The size is in bytes.
+pub unsafe fn get_reparse_point(file: usize, out: *mut u16, size: u32, done: &mut u32) -> bool {
+    unsafe { raw_device_io_control(file, 0x9_00a8, 0, 0, out, size, done, 0) as u32 != 0 }
+}
+
+/// Windows's `WIN32_FIND_DATAW`: an entry of a folder.
+#[derive(Drop)]
+#[repr(C)]
+pub struct FoundEntry {
+    pub attributes: u32,
+    /// The lower half is first here,
+    pub created: [u32; 2],
+    pub accessed: [u32; 2],
+    pub written: [u32; 2],
+    /// and the upper half here.
+    pub size: [u32; 2],
+    /// The kind of a reparse point.
+    pub tag: u32,
+    pub reserved: u32,
+    /// A zero follows it.
+    pub name: [u16; 260],
+    pub short_name: [u16; 14],
+}
+
+#[system_call = "kernel32!FindFirstFileExW"]
+unsafe fn raw_find_first_file(
+    pattern: *const u16,
+    level: u32,
+    out: *mut FoundEntry,
+    operation: u32,
+    filter: usize,
+    flags: u32,
+) -> isize;
+
+/// A handle for `find_next_file` and `find_close`, or `usize::MAX`. It leaves out short names.
+pub unsafe fn find_first_file(pattern: *const u16, out: &mut FoundEntry) -> usize {
+    unsafe { raw_find_first_file(pattern, 1, out, 0, 0, 2) as usize }
+}
+
+#[system_call = "kernel32!FindNextFileW"]
+unsafe fn raw_find_next_file(search: usize, out: *mut FoundEntry) -> isize;
+
+pub unsafe fn find_next_file(search: usize, out: &mut FoundEntry) -> bool {
+    unsafe { raw_find_next_file(search, out) as u32 != 0 }
+}
+
+#[system_call = "kernel32!FindClose"]
+unsafe fn raw_find_close(search: usize) -> isize;
+
+pub unsafe fn find_close(search: usize) -> bool {
+    unsafe { raw_find_close(search) as u32 != 0 }
+}
+
 #[system_call = "kernel32!GetFullPathNameW"]
 unsafe fn raw_get_full_path_name(path: *const u16, room: u32, out: *mut u16, name: usize) -> isize;
 

@@ -52,131 +52,25 @@ static i64 failure(DWORD error) {
 
 static i64 last(void) { return failure(GetLastError()); }
 
-// ---- Open files ----
-
-// What Linux calls an open file description. Descriptors made by `dup` share one.
-// A file keeps its own position, since a positioned read must not move it.
-struct file {
-    HANDLE handle;
-    enum { STREAM, DISK, DIRECTORY } kind;
-    u32 flags;
-    LONG references;
-    SRWLOCK lock;
-    u64 position;
-    // The entries of a directory that have been read but not yet given.
-    char *entries;
-    FILE_ID_BOTH_DIR_INFO *next;
-    BOOL is_started;
-};
-
-enum { FILES = 8192, ENTRIES = 1 << 16 };
-static struct file *files[FILES];
-static SRWLOCK table = SRWLOCK_INIT;
-
-static void let_go(struct file *it) {
-    if (InterlockedDecrement(&it->references)) return;
-    if (it->handle) CloseHandle(it->handle);
-    free(it->entries);
-    free(it);
-}
-
-static struct file *hold(i64 number) {
-    struct file *it = NULL;
-    AcquireSRWLockShared(&table);
-    if ((u32)number < FILES) it = files[(u32)number];
-    if (it) InterlockedIncrement(&it->references);
-    ReleaseSRWLockShared(&table);
-    return it;
-}
-
-static i64 install(struct file *it, u32 from) {
-    AcquireSRWLockExclusive(&table);
-    u32 number = from;
-    while (number < FILES && files[number]) number++;
-    if (number < FILES) files[number] = it;
-    ReleaseSRWLockExclusive(&table);
-    if (number < FILES) return number;
-    let_go(it);
-    return -EMFILE;
-}
-
-static struct file *new_file(HANDLE handle, int kind, u32 flags) {
-    struct file *it = calloc(1, sizeof *it);
-    if (!it) {
-        CloseHandle(handle);
-        return NULL;
-    }
-    it->handle = handle;
-    it->kind = kind;
-    it->flags = flags;
-    it->references = 1;
-    return it;
-}
-
-i64 rattle_sys_close(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
-    struct file *it = NULL;
-    AcquireSRWLockExclusive(&table);
-    if ((u32)number < FILES) {
-        it = files[(u32)number];
-        files[(u32)number] = NULL;
-    }
-    ReleaseSRWLockExclusive(&table);
-    if (!it) return -EBADF;
-    let_go(it);
-    return 0;
-}
-
-i64 rattle_sys_fcntl_getfl(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    i64 flags = it->flags;
-    let_go(it);
-    return flags;
-}
-
 // ---- Paths ----
 
 // A path of Linux names a drive as `/C:/`, and one of Windows is taken as well.
 // `*out` is absolute, has the prefix that lifts the limit on its length, and is
 // the caller's to free.
-static i64 resolve(i64 directory, const char *path, wchar_t **out) {
+static i64 resolve(const char *path, wchar_t **out) {
     if (!path) return -EFAULT;
     if (!*path) return -ENOENT;
     if (path[0] == '/' && ((path[1] | 32) >= 'a' && (path[1] | 32) <= 'z') && path[2] == ':') path++;
     int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
     if (!size) return -EILSEQ;
-    BOOL is_absolute = path[0] == '/' || path[0] == '\\' || (path[0] && path[1] == ':');
-    wchar_t *base = NULL;
-    DWORD base_size = 0;
-    if (!is_absolute && (int32_t)directory != -100) {
-        struct file *it = hold(directory);
-        if (!it) return -EBADF;
-        i64 error = 0;
-        if (it->kind != DIRECTORY) {
-            error = -ENOTDIR;
-        } else {
-            base = malloc(32768 * sizeof *base);
-            base_size = base ? GetFinalPathNameByHandleW(it->handle, base, 32768, 0) : 0;
-            if (!base) error = -ENOMEM;
-            else if (!base_size || base_size >= 32768) error = last();
-        }
-        let_go(it);
-        if (error) {
-            free(base);
-            return error;
-        }
-        base[base_size++] = '\\';
-    }
-    wchar_t *whole = malloc((base_size + size) * sizeof *whole);
+    wchar_t *whole = malloc(size * sizeof *whole);
     wchar_t *full = malloc((32768 + 8) * sizeof *full);
     if (!whole || !full) {
-        free(base), free(whole), free(full);
+        free(whole), free(full);
         return -ENOMEM;
     }
-    if (base_size) memcpy(whole, base, base_size * sizeof *whole);
-    MultiByteToWideChar(CP_UTF8, 0, path, -1, whole + base_size, size);
-    for (wchar_t *it = whole + base_size; *it; it++) if (*it == '/') *it = '\\';
-    free(base);
+    MultiByteToWideChar(CP_UTF8, 0, path, -1, whole, size);
+    for (wchar_t *it = whole; *it; it++) if (*it == '/') *it = '\\';
     wchar_t *start = full + 8;
     DWORD length = GetFullPathNameW(whole, 32768, start, NULL);
     free(whole);
@@ -212,112 +106,9 @@ static i64 failure_at(wchar_t *path, DWORD error) {
     return -ENOENT;
 }
 
-static const DWORD SHARED = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-
-i64 rattle_sys_openat(i64 directory, i64 name, i64 flags, i64 mode, i64 e, i64 f) {
-    enum { CREATE = 0100, EXCLUSIVE = 0200, TRUNCATE = 01000, WANTS_DIRECTORY = 0200000, NO_LINK = 0400000,
-        TEMPORARY = 020000000 };
-    if (flags & TEMPORARY) return -EOPNOTSUPP;
-    if (!strcmp(name ? (const char *)name : "", "/dev/null")) name = (i64) "//./NUL";
-    wchar_t *path;
-    i64 error = resolve(directory, (const char *)name, &path);
-    if (error) return error;
-    static const DWORD accesses[] = {GENERIC_READ, GENERIC_WRITE | FILE_READ_ATTRIBUTES, GENERIC_READ | GENERIC_WRITE};
-    if ((flags & 3) == 3) {
-        free(path);
-        return -EINVAL;
-    }
-    DWORD access = accesses[flags & 3];
-    // CREATE_ALWAYS would also reset attributes, so truncate afterwards.
-    DWORD creation = !(flags & CREATE) ? OPEN_EXISTING : flags & EXCLUSIVE ? CREATE_NEW : OPEN_ALWAYS;
-    DWORD found = GetFileAttributesW(path);
-    BOOL is_directory = found != INVALID_FILE_ATTRIBUTES && (found & FILE_ATTRIBUTE_DIRECTORY);
-    HANDLE handle = INVALID_HANDLE_VALUE;
-    if (is_directory && ((flags & 3) || (flags & CREATE))) {
-        error = flags & EXCLUSIVE ? -EEXIST : -EISDIR;
-    } else if (found != INVALID_FILE_ATTRIBUTES && !is_directory && (flags & WANTS_DIRECTORY)) {
-        error = -ENOTDIR;
-    } else if (found != INVALID_FILE_ATTRIBUTES && (found & FILE_ATTRIBUTE_REPARSE_POINT) && (flags & NO_LINK)) {
-        error = -ELOOP;
-    } else {
-        handle = CreateFileW(path, access, SHARED, NULL, creation, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
-        if (handle == INVALID_HANDLE_VALUE) error = failure_at(path, GetLastError());
-    }
-    free(path);
-    if (error) return error;
-    int kind = is_directory ? DIRECTORY : GetFileType(handle) == FILE_TYPE_DISK ? DISK : STREAM;
-    if ((flags & TRUNCATE) && (flags & 3) && kind == DISK) {
-        FILE_END_OF_FILE_INFO end = {0};
-        if (!SetFileInformationByHandle(handle, FileEndOfFileInfo, &end, sizeof end)) {
-            error = last();
-            CloseHandle(handle);
-            return error;
-        }
-    }
-    struct file *it = new_file(handle, kind, (u32)flags & 02003);
-    return it ? install(it, 0) : -ENOMEM;
-}
-
-i64 rattle_sys_mkdir(i64 name, i64 mode, i64 c, i64 d, i64 e, i64 f) {
-    wchar_t *path;
-    i64 error = resolve(-100, (const char *)name, &path);
-    if (error) return error;
-    if (!CreateDirectoryW(path, NULL)) error = failure_at(path, GetLastError());
-    free(path);
-    return error;
-}
-
-i64 rattle_sys_unlinkat(i64 directory, i64 name, i64 flags, i64 d, i64 e, i64 f) {
-    wchar_t *path;
-    i64 error = resolve(directory, (const char *)name, &path);
-    if (error) return error;
-    DWORD found = GetFileAttributesW(path);
-    if (flags & 0x200) {
-        if (!RemoveDirectoryW(path)) error = failure_at(path, GetLastError());
-    } else if (found != INVALID_FILE_ATTRIBUTES && (found & FILE_ATTRIBUTE_DIRECTORY)) {
-        // A link to a directory is a directory here, and is removed as one.
-        if (!(found & FILE_ATTRIBUTE_REPARSE_POINT)) error = -EISDIR;
-        else if (!RemoveDirectoryW(path)) error = last();
-    } else if (!DeleteFileW(path)) {
-        error = failure_at(path, GetLastError());
-    }
-    free(path);
-    return error;
-}
-i64 rattle_sys_unlink(i64 name, i64 b, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_unlinkat(-100, name, 0, 0, 0, 0); }
-i64 rattle_sys_rmdir(i64 name, i64 b, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_unlinkat(-100, name, 0x200, 0, 0, 0); }
-
-i64 rattle_sys_renameat2(i64 from_directory, i64 from, i64 to_directory, i64 to, i64 flags, i64 f) {
-    if (flags & ~(i64)1) return -EINVAL;
-    wchar_t *old, *new;
-    i64 error = resolve(from_directory, (const char *)from, &old);
-    if (error) return error;
-    error = resolve(to_directory, (const char *)to, &new);
-    if (!error) {
-        if (!MoveFileExW(old, new, flags & 1 ? 0 : MOVEFILE_REPLACE_EXISTING)) error = failure_at(old, GetLastError());
-        free(new);
-    }
-    free(old);
-    return error;
-}
-i64 rattle_sys_renameat(i64 a, i64 b, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_renameat2(a, b, c, d, 0, 0); }
-i64 rattle_sys_rename(i64 from, i64 to, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_renameat2(-100, from, -100, to, 0, 0); }
-
-i64 rattle_sys_faccessat(i64 directory, i64 name, i64 mode, i64 d, i64 e, i64 f) {
-    wchar_t *path;
-    i64 error = resolve(directory, (const char *)name, &path);
-    if (error) return error;
-    DWORD found = GetFileAttributesW(path);
-    if (found == INVALID_FILE_ATTRIBUTES) error = failure_at(path, GetLastError());
-    else if ((mode & 2) && (found & FILE_ATTRIBUTE_READONLY) && !(found & FILE_ATTRIBUTE_DIRECTORY)) error = -EACCES;
-    free(path);
-    return error;
-}
-i64 rattle_sys_access(i64 name, i64 mode, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_faccessat(-100, name, mode, 0, 0, 0); }
-
 i64 rattle_sys_chdir(i64 name, i64 b, i64 c, i64 d, i64 e, i64 f) {
     wchar_t *path;
-    i64 error = resolve(-100, (const char *)name, &path);
+    i64 error = resolve((const char *)name, &path);
     if (error) return error;
     // The current directory takes no such prefix.
     if (!SetCurrentDirectoryW(path + (wcsncmp(path, L"\\\\?\\", 4) || path[5] != ':' ? 0 : 4)))
@@ -350,54 +141,6 @@ i64 rattle_sys_getcwd(i64 buffer, i64 size, i64 c, i64 d, i64 e, i64 f) {
 static const i64 EPOCH = 11644473600;
 static i64 seconds_of(u64 time) { return (i64)(time / 10000000) - EPOCH; }
 static u32 nanoseconds_of(u64 time) { return (u32)(time % 10000000) * 100; }
-
-i64 rattle_sys_getdents64(i64 number, i64 buffer, i64 size, i64 d, i64 e, i64 f) {
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    if (it->kind != DIRECTORY) {
-        let_go(it);
-        return -ENOTDIR;
-    }
-    AcquireSRWLockExclusive(&it->lock);
-    i64 used = 0;
-    if (!it->entries && !(it->entries = malloc(ENTRIES))) used = -ENOMEM;
-    while (used >= 0) {
-        if (!it->next) {
-            BOOL good = GetFileInformationByHandleEx(it->handle,
-                it->is_started ? FileIdBothDirectoryInfo : FileIdBothDirectoryRestartInfo, it->entries, ENTRIES);
-            if (!good) {
-                if (GetLastError() != ERROR_NO_MORE_FILES && !used) used = last();
-                break;
-            }
-            it->is_started = TRUE;
-            it->next = (FILE_ID_BOTH_DIR_INFO *)it->entries;
-        }
-        FILE_ID_BOTH_DIR_INFO *entry = it->next;
-        int units = entry->FileNameLength / 2;
-        int length = WideCharToMultiByte(CP_UTF8, 0, entry->FileName, units, NULL, 0, NULL, NULL);
-        u16 record = (u16)((19 + length + 1 + 7) & ~7);
-        if (used + record > (u32)size) {
-            if (!used) used = -EINVAL;
-            break;
-        }
-        u8 *to = (u8 *)buffer + used;
-        memset(to, 0, record);
-        used += record;
-        u64 file = entry->FileId.QuadPart;
-        i64 next = 1;
-        memcpy(to, &file, 8);
-        memcpy(to + 8, &next, 8);
-        memcpy(to + 16, &record, 2);
-        BOOL is_link = (entry->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
-            && (entry->EaSize == IO_REPARSE_TAG_SYMLINK || entry->EaSize == IO_REPARSE_TAG_MOUNT_POINT);
-        to[18] = is_link ? 10 : entry->FileAttributes & FILE_ATTRIBUTE_DIRECTORY ? 4 : 8;
-        WideCharToMultiByte(CP_UTF8, 0, entry->FileName, units, (char *)to + 19, length, NULL, NULL);
-        it->next = entry->NextEntryOffset ? (FILE_ID_BOTH_DIR_INFO *)((char *)entry + entry->NextEntryOffset) : NULL;
-    }
-    ReleaseSRWLockExclusive(&it->lock);
-    let_go(it);
-    return used;
-}
 
 // ---- Time ----
 
@@ -498,39 +241,4 @@ i64 rattle_sys_sched_getaffinity(i64 thread, i64 size, i64 out, i64 d, i64 e, i6
     if (!GetProcessAffinityMask(GetCurrentProcess(), &own, &all)) return last();
     memcpy((void *)out, &own, 8);
     return 8;
-}
-
-i64 rattle_sys_ioctl_tcgets(i64 number, i64 b, i64 out, i64 d, i64 e, i64 f) {
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    DWORD mode;
-    i64 result = GetConsoleMode(it->handle, &mode) ? 0 : -ENOTTY;
-    let_go(it);
-    if (!result && out) memset((void *)out, 0, 36);
-    return result;
-}
-
-i64 rattle_sys_ioctl_tiocgwinsz(i64 number, i64 b, i64 out, i64 d, i64 e, i64 f) {
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    CONSOLE_SCREEN_BUFFER_INFO info;
-    BOOL good = GetConsoleScreenBufferInfo(it->handle, &info);
-    let_go(it);
-    if (!good) return -ENOTTY;
-    u16 size[4] = {(u16)(info.srWindow.Bottom - info.srWindow.Top + 1), (u16)(info.srWindow.Right - info.srWindow.Left + 1)};
-    memcpy((void *)out, size, sizeof size);
-    return 0;
-}
-
-// ---- Start ----
-
-__attribute__((constructor)) static void open_standard_files(void) {
-    static const DWORD standard[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
-    for (int i = 0; i < 3; i++) {
-        HANDLE it = GetStdHandle(standard[i]);
-        // Closing a descriptor must not close the handle that a stop reports to.
-        if (it && it != INVALID_HANDLE_VALUE
-            && DuplicateHandle(GetCurrentProcess(), it, GetCurrentProcess(), &it, 0, FALSE, DUPLICATE_SAME_ACCESS))
-            files[i] = new_file(it, STREAM, i ? 1 : 0);
-    }
 }

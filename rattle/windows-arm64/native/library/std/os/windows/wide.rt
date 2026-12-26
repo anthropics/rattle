@@ -86,6 +86,19 @@ fn full_path(path: &[u16]) -> io::Result<Vec<u16>> {
     }
 }
 
+/// Without the `\\?\` or `\??\` at its start, if a drive or a share follows. `of_path` puts it back for a long path.
+pub(crate) fn plain_text_of(path: &[u16]) -> io::Result<String> {
+    let has_prefix = starts_with(path, QUESTION)
+        || path.len() > 4 && path[0] == BACKSLASH && path[1] == QUESTION && path[2] == QUESTION && path[3] == BACKSLASH;
+    if !has_prefix { return text_of(path); }
+    let rest = path.split_at(4).1;
+    if rest.len() > 1 && rest[1] == 58 { return text_of(rest); }
+    let is_share = rest.len() > 4 && rest[0] == 85 && rest[1] == 78 && rest[2] == 67 && rest[3] == BACKSLASH;
+    let mut text = String::from(if is_share { "\\\\" } else { "\\\\?\\" });
+    text.push_str(text_of(rest.split_at(if is_share { 4 } else { 0 }).1)?.as_str());
+    Ok(text)
+}
+
 /// An error if the units aren't valid UTF-16.
 pub(crate) fn text_of(units: &[u16]) -> io::Result<String> {
     let size = text::to_narrow(units, &mut []).map_err(error_of)?;

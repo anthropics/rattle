@@ -1,0 +1,27 @@
+//! Removing a file, or an empty folder.
+
+use os::windows::folder;
+use crate::fs::{AsPath, File};
+use crate::io;
+use crate::os::windows::{error_of, wide};
+
+/// Not a folder, and not a file that is read-only.
+#[partial]
+#[unconfined]
+pub fn remove_file<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    folder::remove_file(wide::of_path(path.as_ref().bytes())?.as_slice()).map_err(error_of)
+}
+
+impl File {
+    #[partial]
+    #[unconfined]
+    pub fn remove<P: AsPath + Drop>(path: P) -> io::Result<()> {
+        remove_file(path)
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn remove_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
+        folder::remove(wide::of_path(path.as_ref().bytes())?.as_slice()).map_err(error_of)
+    }
+}

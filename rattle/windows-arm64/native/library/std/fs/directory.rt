@@ -1,0 +1,115 @@
+//! Reading a folder.
+
+use os::windows::file::Status;
+use os::windows::folder::Listing;
+use crate::ffi::OsString;
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::{AsPath, FileType, Metadata};
+use crate::io::{self, Errno, Error};
+use crate::os::windows::{error_of, wide};
+use crate::path::PathBuf;
+use crate::sync::Arc;
+
+const PATH_NOT_FOUND: Errno = Errno(3);
+const DOT: u16 = 46;
+
+/// Its entries in the order that Windows gives them, without `.` and `..`.
+#[partial]
+#[unconfined]
+pub fn read_dir<P: AsPath + Drop>(path: P) -> io::Result<ReadDir> {
+    let path = path.as_ref();
+    // With the star it would be the current folder's.
+    if path.bytes().is_empty() { return Err(Error::from_errno(PATH_NOT_FOUND)); }
+    let pattern = wide::of_path(path.join("*").as_path().bytes())?;
+    let listing = Listing::first(pattern.as_slice()).map_err(error_of)?;
+    Ok(ReadDir { folder: Arc::new(path.to_path_buf()), listing, is_fresh: true })
+}
+
+#[derive(Drop)]
+pub struct ReadDir {
+    folder: Arc<PathBuf>,
+    /// None when nothing is left.
+    listing: Option<Listing>,
+    /// Whether the listing is at an entry that wasn't given yet.
+    is_fresh: bool,
+}
+
+impl Iterator for ReadDir {
+    type Item = io::Result<DirEntry>;
+
+    /// A name that isn't valid UTF-16 is an error, and the entries after it still come.
+    fn next(&mut self) -> Option<io::Result<DirEntry>> {
+        loop {
+            let listing = self.listing.as_mut()?;
+            if !self.is_fresh {
+                match listing.next() {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        self.listing = None;
+                        return None;
+                    }
+                    Err(code) => {
+                        self.listing = None;
+                        return Some(Err(error_of(code)));
+                    }
+                }
+            }
+            self.is_fresh = false;
+            let name = listing.name();
+            if is_dots(name) { continue; }
+            let status = listing.status();
+            return Some(match wide::text_of(name) {
+                Ok(text) => {
+                    Ok(DirEntry { folder: self.folder.clone(), name: OsString::from_vec(text.into_bytes()), status })
+                }
+                Err(error) => Err(error),
+            });
+        }
+    }
+}
+
+impl Debug for ReadDir {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ReadDir").field(&*self.folder).finish()
+    }
+}
+
+#[derive(Drop)]
+pub struct DirEntry {
+    folder: Arc<PathBuf>,
+    name: OsString,
+    status: Status,
+}
+
+impl DirEntry {
+    pub fn file_name(&self) -> OsString {
+        self.name.clone()
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.folder.as_path().join(&self.name)
+    }
+
+    /// As the folder has it, which can be older than what the file itself says. A link's own.
+    pub fn metadata(&self) -> io::Result<Metadata> {
+        Ok(Metadata::of(self.status))
+    }
+
+    pub fn file_type(&self) -> io::Result<FileType> {
+        Ok(Metadata::of(self.status).file_type())
+    }
+
+    pub(super) fn status(&self) -> Status {
+        self.status
+    }
+}
+
+impl Debug for DirEntry {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("DirEntry").field(&self.path()).finish()
+    }
+}
+
+fn is_dots(name: &[u16]) -> bool {
+    name.len() == 1 && name[0] == DOT || name.len() == 2 && name[0] == DOT && name[1] == DOT
+}

@@ -15,6 +15,8 @@ pub const GENERIC_WRITE: u32 = 0x4000_0000;
 pub const APPENDING: u32 = 0x12_0114;
 /// Enough for `status`, and allowed even if another program has the file for itself alone.
 pub const READ_ATTRIBUTES: u32 = 0x80;
+/// For `set_read_only` and `set_times`.
+pub const WRITE_ATTRIBUTES: u32 = 0x100;
 
 pub const CREATE_NEW: u32 = 1;
 pub const OPEN_EXISTING: u32 = 3;
@@ -78,7 +80,7 @@ impl Status {
     }
 }
 
-fn handle_of(file: u32) -> usize {
+pub(super) fn handle_of(file: u32) -> usize {
     if file <= 2 { calls::get_std_handle(file) } else { file.cast_signed() as isize as usize }
 }
 
@@ -207,8 +209,16 @@ pub fn unlock(file: u32) -> Result<(), Code> {
 pub fn set_read_only(file: u32, is_read_only: bool) -> Result<(), Code> {
     let old = status(file)?.attributes & !READ_ONLY;
     let new = if is_read_only { old | READ_ONLY } else if old == 0 { NORMAL } else { old };
-    // Four times and the attributes. A zero leaves each as it is.
-    let information = [0u64, 0, 0, 0, new as u64];
+    change(file, [0, 0, 0, 0, new as u64])
+}
+
+/// In units of 100 ns since 1601, and not 0. `None` leaves a time as it is.
+pub fn set_times(file: u32, accessed: Option<u64>, written: Option<u64>) -> Result<(), Code> {
+    change(file, [0, accessed.unwrap_or(0), written.unwrap_or(0), 0, 0])
+}
+
+/// The times of creation, access, writing and change, and the attributes. A zero leaves each as it is.
+fn change(file: u32, information: [u64; 5]) -> Result<(), Code> {
     done(unsafe { calls::set_file_information(handle_of(file), 0, information.as_ptr() as *const u8, 40) })
 }
 
@@ -222,7 +232,7 @@ pub fn set_size(file: u32, size: u64) -> Result<(), Code> {
     done(unsafe { calls::set_file_information(handle_of(file), 6, start, 8) })
 }
 
-fn joined(low: u32, high: u32) -> u64 {
+pub(super) fn joined(low: u32, high: u32) -> u64 {
     (high as u64) << 32 | low as u64
 }
 

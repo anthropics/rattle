@@ -19,10 +19,6 @@ use crate::os::windows::error_of;
 use crate::string::String;
 use crate::vec::Vec;
 
-// For the folders, which still use Linux's calls.
-pub(super) const AT_FDCWD: u32 = 0xffff_ff9c;
-pub(super) const READING: u32 = 0x8_0100;
-
 /// An open file. Dropping it closes it.
 pub struct File {
     descriptor: u32,

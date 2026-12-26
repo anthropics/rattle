@@ -4,8 +4,12 @@ use os::windows::file;
 use crate::error;
 use crate::fmt::{self, Debug, Display, Formatter};
 use crate::fs::{AsPath, File, OpenOptions, Permissions};
-use crate::io::{self, Error, ErrorKind, message};
+use crate::io::{self, Error, ErrorKind, Read, Write, message};
 use crate::os::windows::error_of;
+use crate::vec::Vec;
+
+/// `copy` reads this many at a time.
+const COPIED_BYTES: usize = 1 << 16;
 
 impl File {
     /// New bytes at the end are zeros.
@@ -89,7 +93,14 @@ pub fn copy<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<u6
         return Err(Error::with_message(message));
     }
     let mut target = OpenOptions::new().write(true).create(true).truncate(true).open(to.as_ref())?;
-    let count = io::copy(&mut source, &mut target)?;
+    let mut buffer = Vec::zeroed(COPIED_BYTES);
+    let mut count = 0u64;
+    loop {
+        let size = source.read(buffer.as_mut_slice())?;
+        if size == 0 { break; }
+        target.write_all(buffer.as_slice().split_at(size).0)?;
+        count += size as u64;
+    }
     if target.metadata()?.is_file() {
         target.set_permissions(status.permissions())?;
     }

@@ -1,0 +1,158 @@
+//! Making folders, and removing them with all that they hold.
+
+use os::windows::file::{FOLDER, OPEN_LINK, READ_ONLY, Status};
+use os::windows::folder;
+use crate::fmt::Debug;
+use crate::fs::attributes::set_read_only;
+use crate::fs::{AsPath, File, ReadDir, read_dir, symlink_metadata};
+use crate::io::{self, ErrorKind};
+use crate::os::windows::{error_of, wide};
+use crate::path::{PathBuf, RefPath};
+use crate::vec::Vec;
+
+#[partial]
+#[unconfined]
+pub fn create_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    DirBuilder::new().create(path)
+}
+
+/// Also those above it. It is no error if they are there.
+#[partial]
+#[unconfined]
+pub fn create_dir_all<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    DirBuilder::new().recursive(true).create(path)
+}
+
+#[derive(Debug, Drop)]
+pub struct DirBuilder {
+    recursive: bool,
+}
+
+impl DirBuilder {
+    pub fn new() -> DirBuilder {
+        DirBuilder { recursive: false }
+    }
+
+    pub fn recursive(&mut self, recursive: bool) -> &mut DirBuilder {
+        self.recursive = recursive;
+        self
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn create<P: AsPath + Drop>(&self, path: P) -> io::Result<()> {
+        if self.recursive { self.create_all(path.as_ref()) } else { File::create_dir(path) }
+    }
+
+    #[partial]
+    #[unconfined]
+    fn create_all(&self, path: RefPath<'_>) -> io::Result<()> {
+        let mut missing = Vec::new();
+        for ancestor in path.ancestors() {
+            if ancestor.as_os_str().is_empty() { break; }
+            match create_missing(ancestor) {
+                Ok(()) => break,
+                Err(error) if error.kind() == ErrorKind::NotFound => missing.push(ancestor),
+                Err(error) => return Err(error),
+            }
+        }
+        while let Some(next) = missing.pop() { create_missing(next)?; }
+        Ok(())
+    }
+}
+
+#[partial]
+#[unconfined]
+fn create_missing(path: RefPath<'_>) -> io::Result<()> {
+    let outcome = File::create_dir(path);
+    // For the root of a drive the error says that access is denied.
+    if outcome.is_err() && path.is_dir() { Ok(()) } else { outcome }
+}
+
+/// An empty one.
+#[partial]
+#[unconfined]
+pub fn remove_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    File::remove_dir(path)
+}
+
+/// Also what is read-only. Of a link it removes only the link. It stops at the first error.
+#[partial]
+#[unconfined]
+pub fn remove_dir_all<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    let path = path.as_ref();
+    let found = symlink_metadata(path)?.status();
+    if found.is_link() { return remove_one(path, &found); }
+    let mut open: Vec<Emptied> = Vec::new();
+    open.push(Emptied::open(path)?);
+    while let Some(mut folder) = open.pop() {
+        let Some(entry) = folder.entries.next() else {
+            folder.finish()?;
+            continue;
+        };
+        open.push(folder);
+        let entry = entry?;
+        let (path, status) = (entry.path(), entry.status());
+        let outcome = if status.attributes & FOLDER != 0 && !status.is_link() {
+            match Emptied::open(path.as_path()) {
+                Ok(child) => {
+                    open.push(child);
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            remove_one(path.as_path(), &status)
+        };
+        match outcome {
+            // Somebody else removed it.
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            outcome => outcome?,
+        }
+    }
+    Ok(())
+}
+
+/// A folder that is being emptied.
+#[derive(Drop)]
+struct Emptied {
+    path: PathBuf,
+    entries: ReadDir,
+    /// While it is open, nobody can put a link in the folder's place, which would have the entries of another
+    /// folder removed.
+    held: File,
+    status: Status,
+}
+
+impl Emptied {
+    #[partial]
+    #[unconfined]
+    fn open(path: RefPath<'_>) -> io::Result<Emptied> {
+        let held = File::adopt(folder::hold(wide::of_path(path.bytes())?.as_slice()).map_err(error_of)?);
+        let status = held.metadata()?.status();
+        if status.is_link() || status.attributes & FOLDER == 0 {
+            return Err(io::Error::from(ErrorKind::NotADirectory));
+        }
+        Ok(Emptied { path: path.to_path_buf(), entries: read_dir(path)?, held, status })
+    }
+
+    #[partial]
+    #[unconfined]
+    fn finish(self) -> io::Result<()> {
+        let Emptied { path, entries, held, status } = self;
+        drop(entries);
+        drop(held);
+        match remove_one(path.as_path(), &status) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            outcome => outcome,
+        }
+    }
+}
+
+/// A file, a link or an empty folder.
+#[partial]
+#[unconfined]
+fn remove_one(path: RefPath<'_>, status: &Status) -> io::Result<()> {
+    if status.attributes & READ_ONLY != 0 { set_read_only(path.bytes(), OPEN_LINK, false)?; }
+    if status.attributes & FOLDER != 0 { File::remove_dir(path) } else { File::remove(path) }
+}

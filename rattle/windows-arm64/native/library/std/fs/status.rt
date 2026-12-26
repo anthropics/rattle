@@ -4,14 +4,13 @@ use os::windows::file::{FOLDER, READ_ONLY, Status};
 use crate::fmt::{self, Debug, Formatter};
 use crate::fs::{FileType, Permissions};
 use crate::io::{self, Error, message};
-use crate::os::unix::fs::MetadataExt;
 use crate::time::SystemTime;
 
 // The kinds, by the numbers that `FileType` has for them.
 pub(super) const REGULAR: u32 = 8;
 pub(super) const DIRECTORY: u32 = 4;
 const DEVICE: u32 = 2;
-const SYMBOLIC_LINK: u32 = 10;
+pub(super) const SYMBOLIC_LINK: u32 = 10;
 
 #[derive(Clone, Copy)]
 pub struct Metadata {
@@ -21,6 +20,10 @@ pub struct Metadata {
 impl Metadata {
     pub(super) fn of(status: Status) -> Metadata {
         Metadata { status }
+    }
+
+    pub(super) fn status(&self) -> Status {
+        self.status
     }
 
     fn kind(&self) -> u32 {
@@ -51,7 +54,7 @@ impl Metadata {
     }
 
     pub fn permissions(&self) -> Permissions {
-        Permissions { mode: self.mode() }
+        Permissions { is_read_only: self.status.attributes & READ_ONLY != 0 }
     }
 
     pub fn modified(&self) -> io::Result<SystemTime> {
@@ -67,20 +70,15 @@ impl Metadata {
     }
 }
 
-const PER_SECOND: u64 = 10_000_000;
+pub(super) const PER_SECOND: u64 = 10_000_000;
 /// From 1601 to 1970.
-const SECONDS_BEFORE: i64 = 11_644_473_600;
-
-fn since_1970(time: u64) -> (i64, u64) {
-    ((time / PER_SECOND).cast_signed() - SECONDS_BEFORE, time % PER_SECOND * 100)
-}
+pub(super) const SECONDS_BEFORE: i64 = 11_644_473_600;
 
 fn time_of(time: u64) -> io::Result<SystemTime> {
     if time == 0 {
         return Err(Error::with_message(message!(Unsupported, "this time is not available for the file")));
     }
-    let (seconds, nanoseconds) = since_1970(time);
-    Ok(SystemTime::from_unix(seconds, nanoseconds))
+    Ok(SystemTime::from_unix((time / PER_SECOND).cast_signed() - SECONDS_BEFORE, time % PER_SECOND * 100))
 }
 
 impl Debug for Metadata {
@@ -92,28 +90,4 @@ impl Debug for Metadata {
             .field("len", &self.status.size)
             .finish_non_exhaustive()
     }
-}
-
-// Goes with the rest of Unix's own API, when folders have a Windows version.
-impl MetadataExt for Metadata {
-    fn dev(&self) -> u64 { self.status.volume as u64 }
-    fn ino(&self) -> u64 { self.status.index }
-
-    fn mode(&self) -> u32 {
-        self.kind() << 12 | if self.status.attributes & READ_ONLY != 0 { 0o444 } else { 0o666 }
-    }
-
-    fn size(&self) -> u64 { self.status.size }
-    fn mtime(&self) -> i64 { since_1970(self.status.written).0 }
-    fn mtime_nsec(&self) -> i64 { since_1970(self.status.written).1.cast_signed() }
-    fn ctime(&self) -> i64 { self.mtime() }
-    fn ctime_nsec(&self) -> i64 { self.mtime_nsec() }
-    fn nlink(&self) -> u64 { self.status.links as u64 }
-    fn uid(&self) -> u32 { 0 }
-    fn gid(&self) -> u32 { 0 }
-    fn rdev(&self) -> u64 { 0 }
-    fn blksize(&self) -> u64 { 4096 }
-    fn blocks(&self) -> u64 { self.status.size.div_ceil(512) }
-    fn atime(&self) -> i64 { since_1970(self.status.accessed).0 }
-    fn atime_nsec(&self) -> i64 { since_1970(self.status.accessed).1.cast_signed() }
 }

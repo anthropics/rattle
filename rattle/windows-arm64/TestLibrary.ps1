@@ -98,6 +98,24 @@ $special = @{
         $got = Invoke-Program $Path '' $Work
         Assert-Equal 'What files gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
     }
+    folders = {
+        param($Path, $Work)
+        foreach ($name in 'tree/closed','target','broken') { [void][IO.Directory]::CreateDirectory("$Work/$name") }
+        [IO.File]::WriteAllText("$Work/target/kept.txt", 'kept')
+        [IO.File]::WriteAllText("$Work/tree/closed/inside.txt", 'x')
+        foreach ($name in 'tree/closed/inside.txt','tree/closed') { (Get-Item "$Work/$name").Attributes += 'ReadOnly' }
+        foreach ($name in 'tree/junction','junction') { [void](New-Item -ItemType Junction -Path "$Work/$name" -Target "$Work/target") }
+        # Half of a surrogate pair.
+        foreach ($name in 'a.txt',"b$([char]0xd83d).txt",'c.txt') { [IO.File]::WriteAllText("$Work/broken/$name", 'x') }
+        $got = Invoke-Program $Path '' $Work
+        Assert-Equal 'What folders gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
+    }
+    metadata = {
+        param($Path, $Work)
+        $held = [IO.File]::Open("$Work/held.txt", 'Create', 'ReadWrite', 'None')
+        try { $got = Invoke-Program $Path '' $Work } finally { $held.Dispose() }
+        Assert-Equal 'What metadata gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
+    }
     console = {
         param($Path, $Work)
         $wanted = "195 169 226 130 172 240 159 152 128 10`n`"`"`n0"

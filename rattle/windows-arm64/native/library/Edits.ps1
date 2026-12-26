@@ -193,50 +193,11 @@ function Edit-Files([string]$Std) {
     Edit-Text "$Std/fs/file/access.rt" 'match to_position(self.call_seek(offset as usize, origin)) {' 'match self.call_seek(offset as usize, origin) {'
     Edit-Text "$Std/fs/file/access.rt" 'return Ok(position as u64)' 'return Ok(position)'
 
-    Edit-Text "$Std/fs/links.rt" "use crate::fs::extended::{self, AT_SYMLINK_NOFOLLOW};`n" "use os::windows::file::OPEN_LINK;`n"
-    Edit-Text "$Std/fs/links.rt" "use crate::fs::status::STATUS_BYTES;`n" "use crate::fs::metadata::status_at;`n"
-    Edit-Text "$Std/fs/links.rt" @'
-    let path = to_string(path)?;
-    if let Some(answer) = extended::status(AT_FDCWD, path.as_slice(), AT_SYMLINK_NOFOLLOW) {
-        return extended::described(answer);
-    }
-    let mut status = [0; STATUS_BYTES];
-    to_unit(linux::lstat(path.as_slice(), &mut status))?;
-    Ok(Metadata::of(&status))
-'@ '    status_at(path.as_ref().bytes(), OPEN_LINK)'
-
-    Edit-Text "$Std/fs/directory.rt" @'
-use crate::fs::extended::{self, AT_SYMLINK_NOFOLLOW};
-use crate::fs::file::{self, READING};
-use crate::fs::path::Terminated;
-use crate::fs::status::STATUS_BYTES;
-use crate::fs::system::{start_of, to_string, to_unit};
-use crate::fs::{AsPath, FileType, Metadata};
-'@ @'
-use crate::fs::file::{AT_FDCWD, READING};
-use crate::fs::system::{start_of, to_string};
-use crate::fs::{AsPath, FileType, Metadata, symlink_metadata};
-'@
-    Edit-Text "$Std/fs/directory.rt" 'use crate::{intrinsics, mem};' 'use crate::intrinsics;'
-    Edit-Text "$Std/fs/directory.rt" @'
-    let file = file::open(Terminated::of(path.as_ref().bytes()), READING + O_DIRECTORY, 0)?;
-    let directory = file.descriptor();
-    mem::forget(file);
-    Ok(ReadDir::new(directory, path.as_ref()))
-'@ @'
-    let name = to_string(path.as_ref())?;
-    let directory = checked(linux::openat(AT_FDCWD, name.as_slice(), READING + O_DIRECTORY, 0))?;
-    Ok(ReadDir::new((directory & 0xffff_ffff) as u32, path.as_ref()))
-'@
-    Edit-Text "$Std/fs/directory.rt" @'
-        let name = to_string(&self.name)?;
-        if let Some(answer) = extended::status(self.directory.descriptor, name.as_slice(), AT_SYMLINK_NOFOLLOW) {
-            return extended::described(answer);
-        }
-        let mut status = [0; STATUS_BYTES];
-        to_unit(linux::newfstatat(self.directory.descriptor, name.as_slice(), &mut status, AT_SYMLINK_NOFOLLOW))?;
-        Ok(Metadata::of(&status))
-'@ '        symlink_metadata(self.path())'
+    # What only Unix has.
+    Edit-Text "$Std/fs.rt" "mod extended;`n" ''
+    Edit-Text "$Std/fs.rt" "pub(crate) mod ownership;`n" ''
+    Edit-Text "$Std/fs/logged.rt" "pub use crate::fs::directory::Names;`n" ''
+    Edit-Text "$Std/os/linux.rt" "pub mod fs;`n" ''
 
     Edit-Text "$Std/os/fd/owned.rt" "use crate::os::linux;`n" "use crate::os::windows::error_of;`nuse os::windows::file as native;`n"
     Edit-Text "$Std/os/fd/owned.rt" "const F_DUPFD_CLOEXEC: u32 = 1030;`n" ''
