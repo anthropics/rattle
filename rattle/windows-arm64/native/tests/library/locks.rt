@@ -1,0 +1,84 @@
+#![dialect(Rust)]
+
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{Read, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Duration;
+
+fn open() -> File { OpenOptions::new().read(true).write(true).open("a.txt").unwrap() }
+
+fn is_held(outcome: Result<(), TryLockError>) -> bool {
+    match outcome {
+        Ok(()) => false,
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(error)) => panic!("{error:?}"),
+    }
+}
+
+fn excludes() {
+    let (one, mut other) = (open(), open());
+    one.lock().unwrap();
+    assert!(is_held(other.try_lock()));
+    assert!(is_held(other.try_lock_shared()));
+
+    // A lock is only for those who ask.
+    let mut text = String::new();
+    other.read_to_string(&mut text).unwrap();
+    assert!(text == "text");
+    other.write_all(b"!").unwrap();
+
+    one.unlock().unwrap();
+    assert!(!is_held(other.try_lock()));
+    assert!(is_held(one.try_lock()));
+    drop(other);
+    assert!(!is_held(one.try_lock()));
+    one.unlock().unwrap();
+    one.unlock().unwrap();
+}
+
+fn shares() {
+    let (one, other) = (open(), File::open("a.txt").unwrap());
+    one.lock_shared().unwrap();
+    assert!(!is_held(other.try_lock_shared()));
+    assert!(is_held(open().try_lock()));
+    one.unlock().unwrap();
+    assert!(is_held(open().try_lock()));
+    other.unlock().unwrap();
+    assert!(!is_held(open().try_lock()));
+}
+
+fn waits() {
+    let one = open();
+    one.lock().unwrap();
+    let is_free = Arc::new(AtomicBool::new(false));
+    let seen = is_free.clone();
+    let it = thread::spawn(move || {
+        open().lock().unwrap();
+        assert!(seen.load(Ordering::SeqCst));
+    });
+    thread::sleep(Duration::from_millis(100));
+    is_free.store(true, Ordering::SeqCst);
+    one.unlock().unwrap();
+    it.join().unwrap();
+}
+
+fn reaches_the_disk() {
+    let mut file = open();
+    file.write_all(b"new").unwrap();
+    file.sync_all().unwrap();
+    file.sync_data().unwrap();
+    let reader = File::open("a.txt").unwrap();
+    reader.sync_all().unwrap();
+    reader.sync_data().unwrap();
+}
+
+fn main() {
+    fs::write("a.txt", "text").unwrap();
+    excludes();
+    shares();
+    waits();
+    reaches_the_disk();
+    println!("ok");
+}

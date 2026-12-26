@@ -1,0 +1,71 @@
+#![dialect(Rust)]
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write};
+use std::os::windows::fs::FileExt;
+
+fn open(name: &str) -> File { OpenOptions::new().read(true).write(true).open(name).unwrap() }
+
+/// Windows moves the position at each of these calls.
+fn leaves_the_position() {
+    fs::write("a.txt", "0123456789").unwrap();
+    let mut file = open("a.txt");
+    let (mut two, mut three) = ([0u8; 2], [0u8; 3]);
+    file.read_exact(&mut three).unwrap();
+    assert!(file.read_at(&mut two, 7).unwrap() == 2);
+    assert!(&two == b"78");
+    file.read_exact(&mut three).unwrap();
+    assert!(&three == b"345");
+    assert!(file.write_at(b"xy", 0).unwrap() == 2);
+    file.write_all(b"Z").unwrap();
+    drop(file);
+    assert!(fs::read_to_string("a.txt").unwrap() == "xy2345Z789");
+}
+
+fn knows_the_end() {
+    let mut file = open("a.txt");
+    let mut four = [0u8; 4];
+    assert!(file.read_at(&mut four, 8).unwrap() == 2);
+    assert!(file.read_at(&mut four, 10).unwrap() == 0);
+    assert!(file.read_at(&mut four, 1000).unwrap() == 0);
+    assert!(file.read_exact_at(&mut four, 8).err().unwrap().kind() == ErrorKind::UnexpectedEof);
+    file.read_exact_at(&mut four, 6).unwrap();
+    assert!(&four == b"Z789");
+    assert!(file.stream_position().unwrap() == 0);
+}
+
+fn reaches_far() {
+    let mut file = File::create_new("large").unwrap();
+    file.write_all_at(b"far", 5 << 30).unwrap();
+    assert!(file.metadata().unwrap().len() == (5 << 30) + 3);
+    let mut three = [0u8; 3];
+    file.read_exact_at(&mut three, 5 << 30).unwrap();
+    assert!(&three == b"far");
+    assert!(file.read_at(&mut three, u64::MAX).is_err());
+    assert!(file.write_at(&three, u64::MAX).is_err());
+    assert!(file.stream_position().unwrap() == 0);
+    file.set_len(0).unwrap();
+}
+
+fn takes_lists() {
+    let mut file = File::create_new("list").unwrap();
+    let parts = [IoSlice::new(b"ab"), IoSlice::new(b""), IoSlice::new(b"cde")];
+    assert!(file.write_vectored(&parts).unwrap() == 5);
+    assert!(fs::read_to_string("list").unwrap() == "abcde");
+
+    file.seek(SeekFrom::Start(0)).unwrap();
+    let (mut two, mut none, mut four) = ([0u8; 2], [0u8; 0], [0u8; 4]);
+    let mut rooms = [IoSliceMut::new(&mut two), IoSliceMut::new(&mut none), IoSliceMut::new(&mut four)];
+    assert!(file.read_vectored(&mut rooms).unwrap() == 5);
+    assert!(&two == b"ab" && &four == b"cde\0");
+    assert!(file.read_vectored(&mut [IoSliceMut::new(&mut two)]).unwrap() == 0);
+    assert!(File::open("list").unwrap().write_vectored(&parts).err().unwrap().kind() == ErrorKind::PermissionDenied);
+}
+
+fn main() {
+    leaves_the_position();
+    knows_the_end();
+    reaches_far();
+    takes_lists();
+    println!("ok");
+}

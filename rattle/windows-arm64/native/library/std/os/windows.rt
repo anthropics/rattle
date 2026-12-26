@@ -2,6 +2,10 @@
 
 pub(crate) mod wide;
 
+pub mod fs {
+    pub use crate::fs::file::offsets::FileExt;
+}
+
 use os::windows::calls;
 use os::windows::error::Code;
 use crate::io::{Errno, Error};

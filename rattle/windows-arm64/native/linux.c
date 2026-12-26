@@ -69,7 +69,7 @@ struct file {
     BOOL is_started;
 };
 
-enum { FILES = 8192, CHUNK = 0x7ffff000, ENTRIES = 1 << 16 };
+enum { FILES = 8192, ENTRIES = 1 << 16 };
 static struct file *files[FILES];
 static SRWLOCK table = SRWLOCK_INIT;
 
@@ -132,121 +132,6 @@ i64 rattle_sys_fcntl_getfl(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
     i64 flags = it->flags;
     let_go(it);
     return flags;
-}
-
-// ---- Reading and writing ----
-
-static BOOL is_end(DWORD error) { return error == ERROR_HANDLE_EOF || error == ERROR_BROKEN_PIPE; }
-
-// Without an offset, the system keeps the position.
-static i64 transfer(struct file *it, void *bytes, u64 size, const u64 *offset, BOOL writes) {
-    OVERLAPPED where = {0};
-    DWORD done = 0;
-    if (offset) {
-        where.Offset = (DWORD)*offset;
-        where.OffsetHigh = (DWORD)(*offset >> 32);
-    }
-    if (size > CHUNK) size = CHUNK;
-    BOOL good = writes ? WriteFile(it->handle, bytes, (DWORD)size, &done, offset ? &where : NULL)
-                       : ReadFile(it->handle, bytes, (DWORD)size, &done, offset ? &where : NULL);
-    if (good) return done;
-    DWORD error = GetLastError();
-    if (!writes && is_end(error)) return 0;
-    // The handle's access mode says which calls it takes.
-    return error == ERROR_ACCESS_DENIED ? -EBADF : failure(error);
-}
-
-struct part { void *bytes; u64 size; };
-
-static i64 transfer_parts(i64 number, struct part *parts, i64 count, const i64 *offset, BOOL writes) {
-    if (count < 0 || count > 1024) return -EINVAL;
-    if (offset && *offset < 0) return -EINVAL;
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    i64 total = 0;
-    BOOL keeps = it->kind == DISK && !offset;
-    if (it->kind == DIRECTORY) {
-        total = writes ? -EBADF : -EISDIR;
-        goto done;
-    }
-    if (it->kind == STREAM && offset && GetFileType(it->handle) != FILE_TYPE_DISK) {
-        total = -ESPIPE;
-        goto done;
-    }
-    if (keeps) AcquireSRWLockExclusive(&it->lock);
-    u64 at = offset ? (u64)*offset : it->position;
-    // An offset of all ones appends.
-    BOOL appends = writes && it->kind == DISK && (it->flags & 02000);
-    for (i64 i = 0; i < count; i++) {
-        if (!parts[i].size) continue;
-        u64 end = ~(u64)0;
-        const u64 *where = appends ? &end : keeps || offset ? &at : NULL;
-        i64 got = transfer(it, parts[i].bytes, parts[i].size, where, writes);
-        if (got < 0) {
-            if (!total) total = got;
-            break;
-        }
-        total += got;
-        at += got;
-        if ((u64)got < parts[i].size) break;
-    }
-    if (keeps) {
-        LARGE_INTEGER size;
-        if (appends && GetFileSizeEx(it->handle, &size)) at = size.QuadPart;
-        it->position = at;
-        ReleaseSRWLockExclusive(&it->lock);
-    }
-done:
-    let_go(it);
-    return total;
-}
-
-i64 rattle_sys_pread64(i64 file, i64 bytes, i64 size, i64 offset, i64 e, i64 f) {
-    struct part it = {(void *)bytes, size};
-    return transfer_parts(file, &it, 1, &offset, FALSE);
-}
-i64 rattle_sys_pwrite64(i64 file, i64 bytes, i64 size, i64 offset, i64 e, i64 f) {
-    struct part it = {(void *)bytes, size};
-    return transfer_parts(file, &it, 1, &offset, TRUE);
-}
-i64 rattle_sys_readv(i64 file, i64 parts, i64 count, i64 d, i64 e, i64 f) {
-    return transfer_parts(file, (struct part *)parts, count, NULL, FALSE);
-}
-i64 rattle_sys_writev(i64 file, i64 parts, i64 count, i64 d, i64 e, i64 f) {
-    return transfer_parts(file, (struct part *)parts, count, NULL, TRUE);
-}
-i64 rattle_sys_preadv(i64 file, i64 parts, i64 count, i64 offset, i64 e, i64 f) {
-    return transfer_parts(file, (struct part *)parts, count, &offset, FALSE);
-}
-i64 rattle_sys_pwritev(i64 file, i64 parts, i64 count, i64 offset, i64 e, i64 f) {
-    return transfer_parts(file, (struct part *)parts, count, &offset, TRUE);
-}
-
-i64 rattle_sys_fsync(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    // Windows flushes neither a directory nor a file open for reading.
-    i64 result = it->kind == DIRECTORY || FlushFileBuffers(it->handle)
-        || GetLastError() == ERROR_ACCESS_DENIED ? 0 : last();
-    let_go(it);
-    return result;
-}
-i64 rattle_sys_fdatasync(i64 a, i64 b, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_fsync(a, b, c, d, e, f); }
-
-i64 rattle_sys_flock(i64 number, i64 how, i64 c, i64 d, i64 e, i64 f) {
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    // Windows enforces its locks. A byte that no file reaches makes one advisory.
-    OVERLAPPED where = {0};
-    where.Offset = 0xfffffffe;
-    where.OffsetHigh = 0x7fffffff;
-    i64 result = 0;
-    UnlockFileEx(it->handle, 0, 1, 0, &where);
-    if ((how & 3) && !LockFileEx(it->handle, (how & 2 ? LOCKFILE_EXCLUSIVE_LOCK : 0)
-            | (how & 4 ? LOCKFILE_FAIL_IMMEDIATELY : 0), 0, 1, 0, &where))
-        result = GetLastError() == ERROR_LOCK_VIOLATION ? -EAGAIN : last();
-    let_go(it);
-    return result;
 }
 
 // ---- Paths ----

@@ -1,0 +1,134 @@
+//! A file's size, permissions and locks, and copying one.
+
+use os::windows::file;
+use crate::error;
+use crate::fmt::{self, Debug, Display, Formatter};
+use crate::fs::{AsPath, File, OpenOptions, Permissions};
+use crate::io::{self, Error, ErrorKind, message};
+use crate::os::windows::error_of;
+
+impl File {
+    /// New bytes at the end are zeros.
+    #[partial]
+    #[unconfined]
+    pub fn set_len(&self, size: u64) -> io::Result<()> {
+        file::set_size(self.descriptor(), size).map_err(error_of)
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn set_permissions(&self, permissions: Permissions) -> io::Result<()> {
+        file::set_read_only(self.descriptor(), permissions.readonly()).map_err(error_of)
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn sync_all(&self) -> io::Result<()> {
+        file::flush(self.descriptor()).map_err(error_of)
+    }
+
+    /// Windows has no call for only the contents.
+    #[partial]
+    #[unconfined]
+    pub fn sync_data(&self) -> io::Result<()> {
+        self.sync_all()
+    }
+
+    /// Waits until no other handle has a lock on the file. A lock keeps nobody from reading or writing.
+    #[partial]
+    #[unconfined]
+    pub fn lock(&self) -> io::Result<()> {
+        file::lock(self.descriptor(), true, true).map_err(error_of)?;
+        Ok(())
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn lock_shared(&self) -> io::Result<()> {
+        file::lock(self.descriptor(), false, true).map_err(error_of)?;
+        Ok(())
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn try_lock(&self) -> Result<(), TryLockError> {
+        self.attempt(true)
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn try_lock_shared(&self) -> Result<(), TryLockError> {
+        self.attempt(false)
+    }
+
+    #[partial]
+    #[unconfined]
+    fn attempt(&self, is_exclusive: bool) -> Result<(), TryLockError> {
+        match file::lock(self.descriptor(), is_exclusive, false) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(TryLockError::WouldBlock),
+            Err(code) => Err(TryLockError::Error(error_of(code))),
+        }
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn unlock(&self) -> io::Result<()> {
+        file::unlock(self.descriptor()).map_err(error_of)
+    }
+}
+
+/// Also copies whether the file may be written to. The result is the number of bytes.
+#[partial]
+#[unconfined]
+pub fn copy<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<u64> {
+    let mut source = File::open(from.as_ref())?;
+    let status = source.metadata()?;
+    if !status.is_file() {
+        let message = message!(InvalidInput, "the source path is neither a regular file nor a symlink to a regular file");
+        return Err(Error::with_message(message));
+    }
+    let mut target = OpenOptions::new().write(true).create(true).truncate(true).open(to.as_ref())?;
+    let count = io::copy(&mut source, &mut target)?;
+    if target.metadata()?.is_file() {
+        target.set_permissions(status.permissions())?;
+    }
+    Ok(count)
+}
+
+/// Why a lock wasn't taken at once.
+#[derive(Drop)]
+pub enum TryLockError {
+    Error(Error),
+    WouldBlock,
+}
+
+impl From<TryLockError> for Error {
+    fn from(failure: TryLockError) -> Error {
+        match failure {
+            TryLockError::Error(error) => error,
+            TryLockError::WouldBlock => Error::from(ErrorKind::WouldBlock),
+        }
+    }
+}
+
+impl Debug for TryLockError {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            TryLockError::Error(error) => Debug::fmt(error, f),
+            TryLockError::WouldBlock => Debug::fmt(&"WouldBlock", f),
+        }
+    }
+}
+
+impl Display for TryLockError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.pad_message(match self {
+            TryLockError::Error(_) => "lock acquisition failed due to I/O error",
+            TryLockError::WouldBlock => "lock acquisition failed because the operation would block",
+        })
+    }
+}
+
+impl error::Error for TryLockError {}

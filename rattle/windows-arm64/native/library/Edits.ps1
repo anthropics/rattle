@@ -111,6 +111,61 @@ impl Debug for SystemMessage<'_> {
 '@ ''
     Edit-Text "$Std/io/error.rt" '.field("message", &message).finish()' '.field("message", &kind.text()).finish()'
 
+    # One call for each buffer, and none after the first that is cut short. A pipe may have
+    # nothing more, and another read would wait for it.
+    Edit-Text "$Std/io/vectored.rt" "use crate::io::{Errno, decode};`n" "use crate::io::{Errno, decode};`nuse crate::os::windows::errno_of;`nuse os::windows::file as native;`n"
+    Edit-Text "$Std/io/vectored.rt" 'decode(unsafe { intrinsics::readv(file, buffers.as_mut_ptr(), count) })' 'read_each(file, buffers.split_at_mut(count).0, None)'
+    Edit-Text "$Std/io/vectored.rt" 'decode(unsafe { intrinsics::writev(file, buffers.as_ptr(), count) })' 'write_each(file, buffers.split_at(count).0, None)'
+    Edit-Text "$Std/io/vectored.rt" 'decode(unsafe { intrinsics::preadv(file, buffers.as_mut_ptr(), count, offset) })' 'read_each(file, buffers.split_at_mut(count).0, Some(offset as u64))'
+    Edit-Text "$Std/io/vectored.rt" 'decode(unsafe { intrinsics::pwritev(file, buffers.as_ptr(), count, offset) })' 'write_each(file, buffers.split_at(count).0, Some(offset as u64))'
+    Edit-Text "$Std/io/vectored.rt" 'pub(crate) fn usable(' @'
+fn read_each(file: u32, buffers: &mut [IoSliceMut<'_>], offset: Option<u64>) -> result::Result<usize, Errno> {
+    let mut total: usize = 0;
+    for buffer in buffers {
+        let size = buffer.len();
+        if size == 0 { continue; }
+        if total > 0 && !native::is_on_disk(file) { break; }
+        let outcome = match offset {
+            Some(offset) => native::read_at(file, buffer, offset.saturating_add(total as u64)),
+            None => native::read(file, buffer),
+        };
+        match outcome {
+            Ok(count) => {
+                total += count;
+                if count < size { break; }
+            }
+            Err(code) if total == 0 => return Err(errno_of(code)),
+            Err(_) => break,
+        }
+    }
+    Ok(total)
+}
+
+fn write_each(file: u32, buffers: &[IoSlice<'_>], offset: Option<u64>) -> result::Result<usize, Errno> {
+    let mut total: usize = 0;
+    for buffer in buffers {
+        let size = buffer.len();
+        if size == 0 { continue; }
+        let outcome = match offset {
+            Some(offset) => native::write_at(file, buffer, offset.saturating_add(total as u64)),
+            None => native::write(file, buffer),
+        };
+        match outcome {
+            Ok(count) => {
+                total += count;
+                if count < size { break; }
+            }
+            Err(code) if total == 0 => return Err(errno_of(code)),
+            Err(_) => break,
+        }
+    }
+    Ok(total)
+}
+
+/// How many of the buffers one call uses.
+pub(crate) fn usable(
+'@
+
     Edit-Text "$Std/io/seek.rt" "use crate::io::adapters::widen;`n" ''
     Edit-Text "$Std/io/seek.rt" "use crate::os::fd::checked;`nuse crate::os::linux;`n" "use crate::os::windows::error_of;`nuse os::windows::file as native;`n"
     Edit-Text "$Std/io/seek.rt" @'
@@ -136,17 +191,6 @@ function Edit-Files([string]$Std) {
     Edit-Text "$Std/fs/file/access.rt" '{SEEK_CUR, SEEK_END, SEEK_SET, to_position}' '{SEEK_CUR, SEEK_END, SEEK_SET}'
     Edit-Text "$Std/fs/file/access.rt" 'match to_position(self.call_seek(offset as usize, origin)) {' 'match self.call_seek(offset as usize, origin) {'
     Edit-Text "$Std/fs/file/access.rt" 'return Ok(position as u64)' 'return Ok(position)'
-
-    Edit-Text "$Std/fs/control.rt" "use crate::fs::status::STATUS_BYTES;`n" "use crate::os::windows::error_of;`nuse os::windows::file as native;`n"
-    Edit-Text "$Std/fs/control.rt" 'to_unit(linux::ftruncate(self.descriptor(), to_offset(size)?))' 'native::set_size(self.descriptor(), size).map_err(error_of)'
-    Edit-Text "$Std/fs/control.rt" @'
-        let mut status = [0; STATUS_BYTES];
-        to_unit(linux::fstat(self.descriptor(), &mut status))?;
-        Ok(Metadata::of(&status))
-'@ '        self.metadata()'
-    Edit-Text "$Std/fs/control.rt" 'use crate::os::unix::fs::{OpenOptionsExt, PermissionsExt};' 'use crate::os::unix::fs::PermissionsExt;'
-    Edit-Text "$Std/fs/control.rt" "    let mode = permissions.mode();`n" ''
-    Edit-Text "$Std/fs/control.rt" '.truncate(true).mode(mode).open(' '.truncate(true).open('
 
     Edit-Text "$Std/fs/links.rt" "use crate::fs::extended::{self, AT_SYMLINK_NOFOLLOW};`n" "use os::windows::file::OPEN_LINK;`n"
     Edit-Text "$Std/fs/links.rt" "use crate::fs::status::STATUS_BYTES;`n" "use crate::fs::metadata::status_at;`n"

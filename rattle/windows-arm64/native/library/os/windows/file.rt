@@ -36,16 +36,22 @@ pub const FROM_CURRENT: u32 = 1;
 pub const FROM_END: u32 = 2;
 
 const ON_DISK: u32 = 1;
+const ACCESS_DENIED: Code = Code(5);
+const LOCK_VIOLATION: Code = Code(33);
 const END_OF_FILE: Code = Code(38);
 const INVALID_PARAMETER: Code = Code(87);
 const BROKEN_PIPE: Code = Code(109);
 const CANNOT_SEEK: Code = Code(132);
+const NOT_LOCKED: Code = Code(158);
+const PENDING: Code = Code(997);
 
 /// The most bytes for one call. Its size has 32 bits.
 const MOST: usize = 1 << 30;
 
 pub const FOLDER: u32 = 0x10;
 pub const READ_ONLY: u32 = 1;
+/// No attributes, since 0 means no change.
+const NORMAL: u32 = 0x80;
 const REPARSE_POINT: u32 = 0x400;
 const LINK_TAG: u32 = 0xa000_000c;
 const JUNCTION_TAG: u32 = 0xa000_0003;
@@ -135,6 +141,75 @@ pub fn seek(file: u32, distance: i64, origin: u32) -> Result<u64, Code> {
     let mut position = 0u64;
     done(calls::set_file_pointer(handle, distance, &mut position, origin))?;
     Ok(position)
+}
+
+/// Runs `call`, which gets the file's handle, and then puts the position back. A thread that uses the position
+/// meanwhile may find another, or have its own change undone.
+fn keeping_position<F: FnOnce(usize) -> Result<usize, Code> + Drop>(file: u32, call: F) -> Result<usize, Code> {
+    let position = seek(file, 0, FROM_CURRENT)?;
+    let outcome = call(handle_of(file));
+    seek(file, position.cast_signed(), FROM_START)?;
+    outcome
+}
+
+/// Only for a file on a disk. See `keeping_position` for other threads.
+pub fn read_at(file: u32, buffer: &mut [u8], offset: u64) -> Result<usize, Code> {
+    let size = if buffer.len() > MOST { MOST } else { buffer.len() };
+    let start = buffer.as_mut_ptr();
+    keeping_position(file, |handle| {
+        let mut count = 0u32;
+        if unsafe { calls::read_file_at(handle, start, size as u32, offset, &mut count) } { return Ok(count as usize); }
+        let code = error::last();
+        if code == END_OF_FILE { Ok(0) } else { Err(code) }
+    })
+}
+
+/// As `read_at`. A file that is open for appending gets the bytes at its end all the same.
+pub fn write_at(file: u32, bytes: &[u8], offset: u64) -> Result<usize, Code> {
+    // Windows takes this offset for the end.
+    if offset == u64::MAX { return Err(INVALID_PARAMETER); }
+    let size = if bytes.len() > MOST { MOST } else { bytes.len() };
+    keeping_position(file, |handle| {
+        let mut count = 0u32;
+        done(unsafe { calls::write_file_at(handle, bytes.as_ptr(), size as u32, offset, &mut count) })?;
+        Ok(count as usize)
+    })
+}
+
+/// What is written goes to the disk. Windows refuses that for a file that is only read, which has nothing to go.
+pub fn flush(file: u32) -> Result<(), Code> {
+    match done(calls::flush_file_buffers(handle_of(file))) {
+        Err(code) if code == ACCESS_DENIED => Ok(()),
+        outcome => outcome,
+    }
+}
+
+/// Windows doesn't let others use what is locked, so this is a byte where no file has any.
+const LOCKED_BYTE: u64 = 0x7fff_ffff_ffff_fffe;
+
+/// False if it is held by another handle and this doesn't wait.
+pub fn lock(file: u32, is_exclusive: bool, waits: bool) -> Result<bool, Code> {
+    let flags = if is_exclusive { 2 } else { 0 } | if waits { 0 } else { 1 };
+    if calls::lock_byte(handle_of(file), flags, LOCKED_BYTE) { return Ok(true); }
+    let code = error::last();
+    if !waits && (code == LOCK_VIOLATION || code == PENDING) { Ok(false) } else { Err(code) }
+}
+
+/// Also succeeds if there is no lock.
+pub fn unlock(file: u32) -> Result<(), Code> {
+    match done(calls::unlock_byte(handle_of(file), LOCKED_BYTE)) {
+        Err(code) if code == NOT_LOCKED => Ok(()),
+        outcome => outcome,
+    }
+}
+
+/// Changes the attribute that keeps programs from writing.
+pub fn set_read_only(file: u32, is_read_only: bool) -> Result<(), Code> {
+    let old = status(file)?.attributes & !READ_ONLY;
+    let new = if is_read_only { old | READ_ONLY } else if old == 0 { NORMAL } else { old };
+    // Four times and the attributes. A zero leaves each as it is.
+    let information = [0u64, 0, 0, 0, new as u64];
+    done(unsafe { calls::set_file_information(handle_of(file), 0, information.as_ptr() as *const u8, 40) })
 }
 
 pub fn is_on_disk(file: u32) -> bool {

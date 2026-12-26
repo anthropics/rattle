@@ -80,11 +80,10 @@ const NO_VALUE: &str = "a generic argument has no value";
 /// The system calls that `linux.c` has. Linux gives `ENOSYS` for any that it lacks.
 const SYSTEM_CALLS: &[&str] = &[
     "access", "chdir", "clock_gettime", "clock_nanosleep", "close", "exit_group",
-    "faccessat", "fcntl_getfl", "fdatasync", "flock", "fsync", "getcwd", "getdents64",
-    "getegid", "geteuid", "getgid", "getpid", "getrandom", "gettid", "getuid",
-    "ioctl_tcgets", "ioctl_tiocgwinsz", "mkdir", "nanosleep", "openat", "pread64", "preadv",
-    "pwrite64", "pwritev", "readv", "rename", "renameat", "renameat2", "rmdir",
-    "sched_getaffinity", "unlink", "unlinkat", "writev",
+    "faccessat", "fcntl_getfl", "getcwd", "getdents64", "getegid", "geteuid", "getgid",
+    "getpid", "getrandom", "gettid", "getuid", "ioctl_tcgets", "ioctl_tiocgwinsz", "mkdir",
+    "nanosleep", "openat", "rename", "renameat", "renameat2", "rmdir", "sched_getaffinity",
+    "unlink", "unlinkat",
 ];
 
 fn float_bits(format: Format, bits: u128) -> String {
