@@ -5,6 +5,15 @@ function Get-TextHash([string]$Text) {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text)))
 }
 
+# Two builds at once take turns at making what is at that path.
+function Invoke-Alone([string]$Path, [scriptblock]$Work) {
+    $turn = [Threading.Mutex]::new($false, "rattle-$(Get-TextHash ([IO.Path]::GetFullPath($Path)))")
+    try {
+        try { [void]$turn.WaitOne() } catch [Threading.AbandonedMutexException] { }
+        try { & $Work } finally { $turn.ReleaseMutex() }
+    } finally { $turn.Dispose() }
+}
+
 # Every file below a folder, by its path from there. Links count as what they point to.
 function Read-Sources([string]$Folder) {
     $all = [ordered]@{}
@@ -52,10 +61,7 @@ function New-WindowsLibrary([string]$Destination) {
     $parts = @($files.GetEnumerator() | ForEach-Object { "$($_.Key) $(Get-TextHash $_.Value)" }) +
         (Get-TextHash ([IO.File]::ReadAllText("$PSScriptRoot/library/Edits.ps1")))
     $stamp = Get-TextHash ($parts -join "`n")
-    # Two builds at once would otherwise both replace it.
-    $turn = [Threading.Mutex]::new($false, "rattle-$(Get-TextHash ([IO.Path]::GetFullPath($Destination)))")
-    try {
-        try { [void]$turn.WaitOne() } catch [Threading.AbandonedMutexException] { }
+    Invoke-Alone $Destination {
         if (!(Test-Path "$Destination/stamp.txt") -or [IO.File]::ReadAllText("$Destination/stamp.txt") -cne $stamp) {
             if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
             foreach ($it in $files.GetEnumerator()) {
@@ -65,7 +71,6 @@ function New-WindowsLibrary([string]$Destination) {
             Edit-Library "$Destination/os" "$Destination/std"
             [IO.File]::WriteAllText("$Destination/stamp.txt", $stamp)
         }
-        $turn.ReleaseMutex()
-    } finally { $turn.Dispose() }
+    }
     @{ 'library/os' = "$Destination/os/lib.rt"; 'library/std' = "$Destination/std/lib.rt" }
 }

@@ -91,9 +91,11 @@ finally { Pop-Location }
 
 $emitter = "$win/build/native/mir-native.exe"
 $newest = (Get-ChildItem "$win/native/*.rs" | Measure-Object LastWriteTimeUtc -Maximum).Maximum
-if (!(Test-Path $emitter) -or (Get-Item $emitter).LastWriteTimeUtc -lt $newest) {
-    [void][IO.Directory]::CreateDirectory("$win/build/native")
-    Invoke-Step 'rustc' { rustc --edition 2024 -O "$win/native/main.rs" -o $emitter }
+[void][IO.Directory]::CreateDirectory("$win/build/native")
+Invoke-Alone $emitter {
+    if (!(Test-Path $emitter) -or (Get-Item $emitter).LastWriteTimeUtc -lt $newest) {
+        Invoke-Step 'rustc' { rustc --edition 2024 -O "$win/native/main.rs" -o $emitter }
+    }
 }
 $files = $names | ForEach-Object { "$folder/mir/$_.mir" }
 Invoke-Step 'mir-native' { & $emitter $main "$folder/ir" ($Jobs * 4) @files }
