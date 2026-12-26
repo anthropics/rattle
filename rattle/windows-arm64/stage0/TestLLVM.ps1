@@ -14,7 +14,7 @@ function Test-Program([string]$Name, [string]$Source, [string]$Reject, [switch]$
     }
     $dir = "$root/$Name"
     try {
-        $built = & "$win/Stage0.ps1" -Backend LLVM -Runtime:$Runtime -Source $file -Run -Directory $dir -Checker $Checker
+        $built = & "$win/Stage0.ps1" -Backend LLVM -Runtime:$Runtime -Source $file -Run -Directory $dir -Checker $Checker -MemoryGiB 4
     } catch {
         if (!$Reject -or $_.Exception.Message -notlike $Reject) { throw }
         if (Get-ChildItem -LiteralPath $dir -Filter *.exe) { throw "Published failed program $Name." }
@@ -106,6 +106,23 @@ fn main() -> u8 {
     Some(41u8).and_then(plus).unwrap_or(0)
 }
 '@
+# No value of it exists, but it is a part of other types.
+Test-Program emptyEnum @"
+enum Never {}
+enum Answer<T> { Known(u8), Other(T) }
+fn value_of(it: Answer<Never>) -> u8 { match it { Answer::Known(value) => value, Answer::Other(_) => 1 } }
+fn main() -> u8 { value_of(Answer::Known(42)) }
+"@
+# A closure that is called twice needs the built-in FnOnce for its last call.
+Test-Program closureOnce -Runtime -Source @"
+fn once<F: FnOnce(u8) -> u8 + Drop>(f: F) -> u8 { f(2) }
+fn main() -> u8 {
+    let sum = 38u8;
+    let f = |it: u8| sum + it;
+    let first = f(0);
+    once(f) + first - 36
+}
+"@
 if ($Smoke) { return }
 Test-Program stage0
 Test-Program adler32

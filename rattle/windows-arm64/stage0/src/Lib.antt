@@ -9,7 +9,7 @@ from RattleLanguage.Limits use CompilationConfig
 from RattleLanguage.Target use Platform, arm64_windows, platform_name, x64_linux
 from RattleReference.Names.Items use EffortConfig, Item, Items, item, no_item, a_function, lang, own_arguments, since
 from RattleReference.Encoding.BuiltIn use Definition, built_ins_at, of_code, of_impl, of_type, of_static
-from RattleReference.Encoding.Numbering use arrays, pointers, tuples
+from RattleReference.Encoding.Numbering use arrays, closures, pointers, tuples
 from RattleReference.Names.Crates use Crate, main_of, add_crate, root_of, resolve_all, add_headers
 use RattleReference.Names.Declarations as D
 from RattleReference.Names.Declarations use parsed, declare_crate
@@ -254,7 +254,7 @@ builtin_glue items definitions =
     let needed = filter_map (elim [
       | M.impl_term id _ ↦
           let ty = owner_id id in
-          if owner_id ty == pointers || ((ty == arrays || owner_id ty == tuples) && id == nested ty drop)
+          if ty == closures || owner_id ty == pointers || ((ty == arrays || owner_id ty == tuples) && id == nested ty drop)
           then some id else none
       | _ ↦ none
     ]) (flat_map generic_terms definitions) in

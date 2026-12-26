@@ -224,7 +224,7 @@ pub(super) fn collect<'a>(
         let id = instances.resolve(source, args.clone())?;
         let &(kind, n, ops) = defs
             .get(&source)
-            .ok_or_else(|| format!("unknown definition {source}"))?;
+            .ok_or_else(|| format!("unknown definition {}", module.mir_ids[source]))?;
         let mut r = Reader { ops, terms: args };
         let params = r.terms.len();
         if let Some(witness) = r.generics(instances)? {
@@ -256,7 +256,6 @@ pub(super) fn collect<'a>(
             module.statics.insert(id, r.ty()?);
             statics.push((id, n == 1, r));
         } else if kind == "struct" {
-            require!(n > 0, "empty enum {source}");
             let mut variants = vec![];
             for _ in 0..n {
                 let fields = r.expect("variant")?;

@@ -11,6 +11,7 @@ macro_rules! require {
     ($cond:expr, $($arg:tt)*) => { if !($cond) { return Err(format!($($arg)*)); } }
 }
 mod instances;
+mod split;
 mod statics;
 
 #[derive(Clone, Copy, Debug)]
@@ -1025,9 +1026,21 @@ fn integer_bit_cast_keeps_width_and_changes_signedness() {
 
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().collect();
-    require!(args.len() == 3, "usage: mir-llvm selection.txt program.ll");
+    require!(
+        matches!(args.len(), 3 | 4),
+        "usage: mir-llvm selection.txt program.ll [parts]"
+    );
     let input = fs::read_to_string(&args[1]).map_err(|e| e.to_string())?;
-    fs::write(&args[2], lower(&input)?).map_err(|e| e.to_string())
+    let ir = lower(&input)?;
+    fs::write(&args[2], &ir).map_err(|e| e.to_string())?;
+    if let Some(parts) = args.get(3) {
+        let parts = parts.to_str().and_then(|it| it.parse().ok()).ok_or("invalid number of parts")?;
+        for (i, text) in split::split(&ir, parts)?.iter().enumerate() {
+            let path = std::path::Path::new(&args[2]).with_extension(format!("{i}.ll"));
+            fs::write(path, text).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 fn main() -> ExitCode {
     match run() {
