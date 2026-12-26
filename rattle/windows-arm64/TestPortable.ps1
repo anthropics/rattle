@@ -18,7 +18,10 @@ $env:RUSTUP_HOME = "$PWD/empty/rustup"
 foreach ($tool in 'cargo','rustc','rustup') {
     if (Get-Command $tool -ErrorAction SilentlyContinue) { throw "Unexpected tool $tool" }
 }
-foreach ($name in 'antt','frontend','rt-kernel','mir-llvm','rattle-arm64','rattle-parse') {
+$executables = @('antt','frontend','rt-kernel','mir-llvm','rattle-arm64','rattle-parse')
+$hasCompiler = Test-Path -LiteralPath "$PWD/tools/rattle-compile.exe"
+if ($hasCompiler) { $executables += 'rattle-compile' }
+foreach ($name in $executables) {
     $pe = [IO.File]::ReadAllBytes("$PWD/tools/$name.exe")
     if ([BitConverter]::ToUInt16($pe, [BitConverter]::ToInt32($pe, 60) + 4) -ne 0xaa64) {
         throw "$name is not ARM64"
@@ -33,6 +36,7 @@ try {
     ./stage0/TestSourceText.ps1
     ./stage0/TestArm64Backend.ps1 -Smoke
     ./stage0/TestParser.ps1
+    if ($hasCompiler) { $null = ./stage0/TestNativeCompiler.ps1 }
     $program = ./CompileArm64.ps1 examples/loop.rmi -Run
     if ($program.NativeExit -ne 42 -or $program.ModelExit -ne 42) { throw 'Incorrect packed example result.' }
     $report = [IO.Directory]::CreateDirectory("$PWD/build/image stamp").FullName

@@ -11,8 +11,27 @@ Set-Location rattle/windows-arm64
 ./CompileArm64.ps1 examples/loop.rmi -Run
 ```
 
-Both examples call an addition function in a loop and return 42.
-The first starts with Rattle source. The second starts with a closed
+If the kit includes `tools/rattle-compile.exe`, these commands use the
+native Rattle front end as well as the Rattle backend.
+
+```powershell
+./CompileArm64.ps1 examples/stage0.rt -Compiler ./tools/rattle-compile.exe -Run
+./stage0/TestNativeCompiler.ps1
+```
+
+The native front end takes one trusted UTF-8 file with
+`#![targets("aarch64-windows")]` and ordinary functions over bytes and
+booleans. Use `fn main() -> u8` as the entry point. The compiler parses,
+resolves names, checks types and borrows, and lowers the bodies to
+packed MIR. The backend writes a Rattle object and links a Windows
+executable. The `Mir`, `Object` and `Executable` fields give the paths.
+AnTT runs the resulting image before publication. This path uses
+unproved admission and has no macro expansion or library loading.
+This single-file compiler cannot build itself.
+
+Both example files call an addition function in a loop and return 42.
+Without `-Compiler`, the first command uses the AnTT reference front
+end for Rattle source. The second starts with a closed
 program of packed compiler MIR functions. For that input the Rattle
 backend selects instructions itself. Only the executable model needs
 AnTT. The packed file is a Windows test format for trusted programs. The
@@ -248,6 +267,17 @@ type and a dependency with incompatible target support. Its declaration
 groups preserve forward imports and can be restored independently.
 The `typeck` test reuses that graph to check a valid function and a
 return-type mismatch with the compiler's own body type checker.
+
+Run `./stage0/TestElaborationSupport.ps1` for the heap, ordering,
+range and vector operations used by elaboration. To build the source
+compiler from the included libraries, use the same options as above
+with a larger arena.
+
+```powershell
+$options.ArenaNodes = 48000000
+$compiler = ./stage0/TestCompilerCrate.ps1 compile @options
+./stage0/TestNativeCompiler.ps1 -Compiler $compiler.Executable
+```
 
 Run `./stage0/TestPool.ps1` for the calling-thread scheduler. It uses
 the upstream agenda and ordered map with a Windows pool adapter.

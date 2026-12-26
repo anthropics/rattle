@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [string]$StageCache = "$PSScriptRoot/build/compiler-cache",
-    [string]$AnttTargetDir = "$PSScriptRoot/../../antt/target"
+    [string]$AnttTargetDir = "$PSScriptRoot/../../antt/target",
+    [switch]$WithCompiler
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -24,6 +25,12 @@ $packed = & "$PSScriptRoot/stage0/TestPackedMir.ps1" @options -Emitter $backend.
 & "$PSScriptRoot/stage0/TestArm64Backend.ps1" -Checker $checker -Emitter $backend.Executable -Smoke
 $parser = & "$PSScriptRoot/stage0/BuildSyntax.ps1" -Checker $checker -BatchesPerCheck 4 -StageCache $StageCache
 & "$PSScriptRoot/stage0/TestParser.ps1" -Parser $parser.Executable
+if ($WithCompiler) {
+    $compiler = & "$PSScriptRoot/stage0/TestCompilerCrate.ps1" compile @options -Optimization 2 `
+        -ModuleCache "$build/checker-cache"
+    $null = & "$PSScriptRoot/stage0/TestNativeCompiler.ps1" -Compiler $compiler.Executable `
+        -Emitter $backend.Executable -Checker $checker
+}
 $win = 'rattle/windows-arm64'
 $archive = "$build/rattle-windows-arm64.zip"
 $temp = "$build/$([guid]::NewGuid()).zip"
@@ -40,6 +47,7 @@ try {
     Add-KitFile "$build/mir-llvm-release.exe" "$win/tools/mir-llvm.exe"
     Add-KitFile $backend.Executable "$win/tools/rattle-arm64.exe"
     Add-KitFile $packed.Mir "$win/examples/loop.rmi"
+    if ($WithCompiler) { Add-KitFile $compiler.Executable "$win/tools/rattle-compile.exe" }
     Add-KitFile $parser.Executable "$win/tools/rattle-parse.exe"
     Add-KitFile "$build/control-release.exe" "$win/tools/frontend.exe"
     Add-KitFile "$PSScriptRoot/Portable.md" 'README.md'
@@ -56,6 +64,8 @@ try {
         "$win/stage0/bootstrap/expansion.rt","$win/stage0/bootstrap/types.rt","$win/stage0/bootstrap/traits.rt",
         "$win/stage0/TestResolverSupport.ps1","$win/stage0/bootstrap/resolver_support.rt",
         "$win/stage0/bootstrap/resolver_values.rt","$win/stage0/bootstrap/resolve.rt","$win/stage0/bootstrap/lower.rt",
+        "$win/stage0/TestElaborationSupport.ps1","$win/stage0/bootstrap/elaboration_support.rt",
+        "$win/stage0/bootstrap/heap.rt","$win/stage0/bootstrap/rattle-compile.rt","$win/stage0/TestNativeCompiler.ps1",
         "$win/stage0/bootstrap/borrowck.rt","$win/stage0/bootstrap/typeck.rt",
         'rattle/library/std/src/third_party/llvm_libc/LICENSE.TXT',
         "$win/stage0/bootstrap/layout.rt","$win/stage0/bootstrap/foreign.rt","$win/stage0/bootstrap/field_order.rt",
@@ -113,13 +123,13 @@ try {
     # manifests as the checkout. The runtime replaces the library sources.
     $rattle = "$root/rattle"
     . "$PSScriptRoot/stage0/BootstrapGraph.ps1"
-    $manifests = foreach ($label in 'compiler/typeck','compiler/lower','compiler/borrowck') {
+    $manifests = foreach ($label in 'compiler/elaborate','compiler/lower','compiler/borrowck') {
         foreach ($dep in Get-BootstrapGraph $label) { $dep.Label.Split(':')[0] }
     }
     foreach ($folder in $manifests | Sort-Object -Unique) {
         Add-KitFile "$rattle/$folder/BUILD.bazel"
     }
-    foreach ($folder in 'syntax','syntax/expand','types','traits','backend/abi/layout','backend/abi/ffi/foreign','lower/order','resolve','typeck','body','known','lower','borrowck') {
+    foreach ($folder in 'syntax','syntax/expand','types','traits','backend/abi/layout','backend/abi/ffi/foreign','lower/order','resolve','typeck','traits/held','elaborate','body','known','lower','borrowck') {
         Get-ChildItem -LiteralPath "$rattle/compiler/$folder/src" -Recurse -File -Filter '*.rt' |
             ForEach-Object { Add-KitFile $_.FullName }
     }
