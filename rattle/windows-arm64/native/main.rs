@@ -13,29 +13,10 @@ mod mir;
 mod program;
 mod types;
 
-use mir::{Id, Result, Units};
+use mir::{Result, Units, path_id};
 use program::{Program, Symbol};
 
-/// As `ItemId::root` and `ItemId::child` in `compiler/base`, which hash the path with FNV-1a.
-fn path_id(names: &[&str]) -> Id {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for name in names {
-        for byte in name.bytes().chain([0xff]) {
-            hash = (hash ^ byte as u64).wrapping_mul(0x100_0000_01b3);
-        }
-    }
-    hash
-}
-
 const HEAD: &str = "target triple = \"aarch64-w64-windows-gnu\"\n\
-    declare void @rattle_abort(i32) noreturn cold\n\
-    declare void @rattle_unsupported(ptr) noreturn cold\n\
-    declare ptr @rattle_map_pages(i64)\n\
-    declare void @rattle_unmap_pages(ptr, i64)\n\
-    declare ptr @rattle_remap_pages(ptr, i64, i64)\n\
-    declare zeroext i1 @rattle_spawn(ptr, ptr, i64)\n\
-    declare void @rattle_wait(ptr, i32, i32, i64)\n\
-    declare void @rattle_wake(ptr, i32)\n\
     declare i32 @memcmp(ptr, ptr, i64)\n\
     attributes #0 = { nounwind uwtable }\n\
     !0 = !{}\n";
@@ -98,25 +79,20 @@ fn run() -> Result<()> {
     if !program.has_function(main) {
         return Err(format!("`{name}` has no `main`"));
     }
-    let main = program.run(main)?;
+    let start = path_id(&["os", "windows", "runtime", "start"]);
+    if !program.has_function(start) {
+        return Err("`os` is not the one for Windows, which has the runtime".into());
+    }
+    let start = program.run(start, main)?;
 
     let write = |file: &str, text: &str| {
         fs::write(format!("{folder}/{file}"), text).map_err(|error| format!("{file}: {error}"))
     };
     let mut data = program.data_module();
     data.insert_str(0, HEAD);
-    let head = &program.instances[main].head;
-    let (class, symbol) = (
-        if head.starts_with("dso_local i8 ") { "i8" } else { "void" },
-        &program.instances[main].symbol,
-    );
-    writeln!(data, "define i32 @rattle_main() #0 {{").unwrap();
-    if class == "i8" {
-        writeln!(data, "  %status = call i8 {symbol}()\n  %wide = zext i8 %status to i32").unwrap();
-        writeln!(data, "  ret i32 %wide\n}}").unwrap();
-    } else {
-        writeln!(data, "  call void {symbol}()\n  ret i32 0\n}}").unwrap();
-    }
+    // The C runtime that clang links calls this one.
+    let symbol = &program.instances[start].symbol;
+    writeln!(data, "define i32 @main() #0 {{\n  call void {symbol}()\n  unreachable\n}}").unwrap();
     write("data.ll", &data)?;
 
     let total: usize = program.instances.iter().map(|it| it.text.len()).sum();

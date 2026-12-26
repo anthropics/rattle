@@ -1,0 +1,23 @@
+#![dialect(Rust)]
+
+fn grows() {
+    let mut bytes: Vec<u8> = Vec::new();
+    for i in 0..(64usize << 20) { bytes.push((i * 7) as u8); }
+    assert!(bytes.len() == 64 << 20);
+    for i in (0..bytes.len()).step_by(4099) { assert!(bytes[i] == (i * 7) as u8); }
+}
+
+fn is_reused() {
+    for round in 0..100u8 {
+        let mut bytes = vec![0u8; 16 << 20];
+        assert!(bytes[12345] == 0 && bytes[(16 << 20) - 1] == 0);
+        bytes[12345] = round;
+        bytes[(16 << 20) - 1] = 1;
+    }
+}
+
+fn main() {
+    grows();
+    is_reused();
+    println!("ok");
+}

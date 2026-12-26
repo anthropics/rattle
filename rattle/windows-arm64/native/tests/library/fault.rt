@@ -1,0 +1,8 @@
+//= exit 139
+#![dialect(Rust)]
+
+fn main() {
+    println!("start");
+    let at = (15 + std::env::args().count()) as *const u8;
+    println!("{}", unsafe { *at });
+}

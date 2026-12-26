@@ -2,7 +2,230 @@
 //!
 //! A back end makes an import from a name with a `!`: the library, and then the function. Each argument
 //! takes a whole register, and so does the result. Windows leaves the upper half of a 32-bit result
-//! undefined, so the public functions here cut it off.
+//! undefined, so the public functions here cut it off. A handle fits in 32 bits, and Windows wants those
+//! extended with their sign.
+//!
+//! The names that start with `rattle!` are the back end's own.
+
+/// Stands for this process.
+const THIS_PROCESS: usize = usize::MAX;
+
+// ---- The back end
+
+/// Runs the program's `main`. The result is its status.
+#[system_call = "rattle!main"]
+unsafe fn raw_program_main() -> isize;
+
+pub unsafe fn program_main() -> u8 {
+    unsafe { raw_program_main() as u8 }
+}
+
+#[system_call = "rattle!address:thread_start"]
+unsafe fn raw_thread_start_address() -> isize;
+
+pub fn thread_start_address() -> usize {
+    unsafe { raw_thread_start_address() as usize }
+}
+
+#[system_call = "rattle!address:on_fault"]
+unsafe fn raw_on_fault_address() -> isize;
+
+pub fn on_fault_address() -> usize {
+    unsafe { raw_on_fault_address() as usize }
+}
+
+// ---- Errors and stops
+
+#[system_call = "kernel32!GetLastError"]
+unsafe fn raw_get_last_error() -> isize;
+
+pub fn get_last_error() -> u32 {
+    unsafe { raw_get_last_error() as u32 }
+}
+
+#[system_call = "kernel32!SetErrorMode"]
+unsafe fn raw_set_error_mode(mode: u32) -> isize;
+
+pub fn set_error_mode(mode: u32) {
+    unsafe { raw_set_error_mode(mode) };
+}
+
+#[system_call = "kernel32!AddVectoredExceptionHandler"]
+unsafe fn raw_add_vectored_exception_handler(is_first: u32, handler: usize) -> isize;
+
+pub unsafe fn add_vectored_exception_handler(handler: usize) {
+    unsafe { raw_add_vectored_exception_handler(0, handler) };
+}
+
+#[system_call = "kernel32!SetThreadStackGuarantee"]
+unsafe fn raw_set_thread_stack_guarantee(size: *mut u32) -> isize;
+
+/// How much of this thread's stack is left for `on_fault` when the rest is full.
+pub fn set_thread_stack_guarantee(size: u32) {
+    let mut size = size;
+    unsafe { raw_set_thread_stack_guarantee(&mut size) };
+}
+
+#[system_call = "kernel32!TerminateProcess"]
+unsafe fn raw_terminate_process(process: usize, status: u32) -> isize;
+
+/// Ends the process at once.
+pub fn terminate(status: u32) -> ! {
+    unsafe { raw_terminate_process(THIS_PROCESS, status) };
+    loop {}
+}
+
+#[system_call = "kernel32!GetModuleHandleW"]
+unsafe fn raw_get_module_handle(name: *const u16) -> isize;
+
+/// Where the program was loaded.
+pub fn image_base() -> usize {
+    unsafe { raw_get_module_handle(core::ptr::null()) as usize }
+}
+
+// ---- Memory
+
+#[system_call = "kernel32!VirtualAlloc"]
+unsafe fn raw_virtual_alloc(address: usize, size: usize, kind: u32, protection: u32) -> isize;
+
+pub unsafe fn virtual_alloc(size: usize, kind: u32, protection: u32) -> usize {
+    unsafe { raw_virtual_alloc(0, size, kind, protection) as usize }
+}
+
+#[system_call = "kernel32!VirtualFree"]
+unsafe fn raw_virtual_free(address: *mut u8, size: usize, kind: u32) -> isize;
+
+pub unsafe fn virtual_free(address: *mut u8, size: usize, kind: u32) -> bool {
+    unsafe { raw_virtual_free(address, size, kind) as u32 != 0 }
+}
+
+/// Windows's `MEMORY_BASIC_INFORMATION`.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Region {
+    pub start: usize,
+    pub allocation: usize,
+    pub allocation_protection: u32,
+    pub partition: u32,
+    pub size: usize,
+    pub state: u32,
+    pub protection: u32,
+    pub kind: u32,
+    pub padding: u32,
+}
+
+#[system_call = "kernel32!VirtualQuery"]
+unsafe fn raw_virtual_query(address: *const u8, out: *mut Region, size: usize) -> isize;
+
+pub fn virtual_query(address: *const u8) -> Option<Region> {
+    let mut region = Region {
+        start: 0,
+        allocation: 0,
+        allocation_protection: 0,
+        partition: 0,
+        size: 0,
+        state: 0,
+        protection: 0,
+        kind: 0,
+        padding: 0,
+    };
+    let filled = unsafe { raw_virtual_query(address, &mut region, 48) };
+    if filled == 0 { None } else { Some(region) }
+}
+
+#[system_call = "kernel32!GetProcessHeap"]
+unsafe fn raw_get_process_heap() -> isize;
+
+#[system_call = "kernel32!HeapAlloc"]
+unsafe fn raw_heap_alloc(heap: isize, flags: u32, size: usize) -> isize;
+
+#[system_call = "kernel32!HeapFree"]
+unsafe fn raw_heap_free(heap: isize, flags: u32, block: *mut u8) -> isize;
+
+/// Zeroed memory from Windows's own heap, or null. This crate has no other.
+pub unsafe fn heap_alloc(size: usize) -> *mut u8 {
+    unsafe { raw_heap_alloc(raw_get_process_heap(), 8, size) as usize as *mut u8 }
+}
+
+pub unsafe fn heap_free(block: *mut u8) {
+    unsafe { raw_heap_free(raw_get_process_heap(), 0, block) };
+}
+
+// ---- Threads
+
+#[system_call = "kernel32!CreateThread"]
+unsafe fn raw_create_thread(
+    security: usize,
+    stack: usize,
+    entry: usize,
+    argument: *mut u8,
+    flags: u32,
+    id: usize,
+) -> isize;
+
+/// The stack's size is what it may grow to. The result is a handle, or 0.
+pub unsafe fn create_thread(stack: usize, entry: usize, argument: *mut u8) -> usize {
+    unsafe { raw_create_thread(0, stack, entry, argument, 0x1_0000, 0) as usize }
+}
+
+#[system_call = "kernel32!CloseHandle"]
+unsafe fn raw_close_handle(handle: usize) -> isize;
+
+pub unsafe fn close_handle(handle: usize) -> bool {
+    unsafe { raw_close_handle(handle) as u32 != 0 }
+}
+
+#[system_call = "kernel32!WaitForSingleObject"]
+unsafe fn raw_wait_for_single_object(handle: usize, milliseconds: u32) -> isize;
+
+pub fn wait_for_ever(handle: usize) {
+    unsafe { raw_wait_for_single_object(handle, u32::MAX) };
+}
+
+#[system_call = "kernel32!SwitchToThread"]
+unsafe fn raw_switch_to_thread() -> isize;
+
+pub fn switch_to_thread() {
+    unsafe { raw_switch_to_thread() };
+}
+
+#[system_call = "api-ms-win-core-synch-l1-2-0!WaitOnAddress"]
+unsafe fn raw_wait_on_address(word: *const u32, expected: *const u32, size: usize, milliseconds: u32) -> isize;
+
+pub unsafe fn wait_on_address(word: *const u32, expected: u32, milliseconds: u32) {
+    unsafe { raw_wait_on_address(word, &expected, 4, milliseconds) };
+}
+
+#[system_call = "api-ms-win-core-synch-l1-2-0!WakeByAddressSingle"]
+unsafe fn raw_wake_by_address_single(word: *const u32) -> isize;
+
+pub fn wake_by_address_single(word: *const u32) {
+    unsafe { raw_wake_by_address_single(word) };
+}
+
+#[system_call = "api-ms-win-core-synch-l1-2-0!WakeByAddressAll"]
+unsafe fn raw_wake_by_address_all(word: *const u32) -> isize;
+
+pub fn wake_by_address_all(word: *const u32) {
+    unsafe { raw_wake_by_address_all(word) };
+}
+
+#[system_call = "kernel32!AcquireSRWLockExclusive"]
+unsafe fn raw_acquire_lock(lock: *const usize) -> isize;
+
+/// The word starts as 0, and only these two functions may use it.
+pub unsafe fn acquire_lock(lock: *const usize) {
+    unsafe { raw_acquire_lock(lock) };
+}
+
+#[system_call = "kernel32!ReleaseSRWLockExclusive"]
+unsafe fn raw_release_lock(lock: *const usize) -> isize;
+
+pub unsafe fn release_lock(lock: *const usize) {
+    unsafe { raw_release_lock(lock) };
+}
+
+// ---- The process
 
 #[system_call = "kernel32!GetCurrentProcessId"]
 unsafe fn raw_get_current_process_id() -> isize;
@@ -11,9 +234,77 @@ pub fn get_current_process_id() -> u32 {
     unsafe { raw_get_current_process_id() as u32 }
 }
 
-#[system_call = "kernel32!GetLastError"]
-unsafe fn raw_get_last_error() -> isize;
+#[system_call = "kernel32!GetCommandLineW"]
+unsafe fn raw_get_command_line() -> isize;
 
-pub fn get_last_error() -> u32 {
-    unsafe { raw_get_last_error() as u32 }
+/// It ends with a zero, and nothing changes it.
+pub fn get_command_line() -> *const u16 {
+    unsafe { raw_get_command_line() as usize as *const u16 }
+}
+
+#[system_call = "kernel32!GetEnvironmentStringsW"]
+unsafe fn raw_get_environment_strings() -> isize;
+
+/// Each ends with a zero, and so does the list. It may be null.
+pub fn get_environment_strings() -> *const u16 {
+    unsafe { raw_get_environment_strings() as usize as *const u16 }
+}
+
+// ---- Files
+
+#[system_call = "kernel32!GetStdHandle"]
+unsafe fn raw_get_std_handle(which: u32) -> isize;
+
+/// 0, 1 and 2 are the input, the output and the errors.
+pub fn get_std_handle(which: u32) -> usize {
+    unsafe { raw_get_std_handle(0xffff_fff6 - which) as usize }
+}
+
+#[system_call = "kernel32!WriteFile"]
+unsafe fn raw_write_file(file: usize, bytes: *const u8, size: u32, done: *mut u32, place: usize) -> isize;
+
+/// The result says whether it succeeded, and `done` how much was written.
+pub unsafe fn write_file(file: usize, bytes: *const u8, size: u32, done: &mut u32) -> bool {
+    unsafe { raw_write_file(file, bytes, size, done, 0) as u32 != 0 }
+}
+
+#[system_call = "kernel32!SetConsoleOutputCP"]
+unsafe fn raw_set_console_output_code_page(page: u32) -> isize;
+
+pub fn set_console_output_code_page(page: u32) {
+    unsafe { raw_set_console_output_code_page(page) };
+}
+
+// ---- Text
+
+#[system_call = "kernel32!MultiByteToWideChar"]
+unsafe fn raw_multi_byte_to_wide_char(
+    page: u32,
+    flags: u32,
+    text: *const u8,
+    size: u32,
+    out: *mut u16,
+    room: u32,
+) -> isize;
+
+/// From UTF-8. The result is a number of units, or 0 if it failed.
+pub unsafe fn to_utf16(flags: u32, text: *const u8, size: u32, out: *mut u16, room: u32) -> u32 {
+    unsafe { raw_multi_byte_to_wide_char(65001, flags, text, size, out, room) as u32 }
+}
+
+#[system_call = "kernel32!WideCharToMultiByte"]
+unsafe fn raw_wide_char_to_multi_byte(
+    page: u32,
+    flags: u32,
+    text: *const u16,
+    size: u32,
+    out: *mut u8,
+    room: u32,
+    default: usize,
+    used_default: usize,
+) -> isize;
+
+/// To UTF-8. The result is a number of bytes, or 0 if it failed.
+pub unsafe fn to_utf8(flags: u32, text: *const u16, size: u32, out: *mut u8, room: u32) -> u32 {
+    unsafe { raw_wide_char_to_multi_byte(65001, flags, text, size, out, room, 0, 0) as u32 }
 }

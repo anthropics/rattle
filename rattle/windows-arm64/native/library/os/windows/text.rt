@@ -1,0 +1,33 @@
+//! UTF-8, which Rattle's strings are, and UTF-16, which Windows's are.
+
+use super::calls;
+use super::error::{self, Code};
+
+/// Refuse what isn't valid, in place of changing it.
+const STRICTLY: u32 = 0x08;
+const STRICTLY_BACK: u32 = 0x80;
+
+/// The longest text that Windows takes.
+const MOST: usize = 0x7fff_ffff;
+
+const INVALID_PARAMETER: Code = Code(87);
+
+/// The number of units that it wrote. If `out` is empty, it is how many there would be.
+pub fn to_wide(text: &[u8], out: &mut [u16]) -> Result<usize, Code> {
+    if text.len() == 0 { return Ok(0); }
+    if text.len() > MOST || out.len() > MOST { return Err(INVALID_PARAMETER); }
+    let count = unsafe {
+        calls::to_utf16(STRICTLY, text.as_ptr(), text.len() as u32, out.as_mut_ptr(), out.len() as u32)
+    };
+    if count == 0 { Err(error::last()) } else { Ok(count as usize) }
+}
+
+/// The number of bytes that it wrote. If `out` is empty, it is how many there would be.
+pub fn to_narrow(units: &[u16], out: &mut [u8]) -> Result<usize, Code> {
+    if units.len() == 0 { return Ok(0); }
+    if units.len() > MOST || out.len() > MOST { return Err(INVALID_PARAMETER); }
+    let count = unsafe {
+        calls::to_utf8(STRICTLY_BACK, units.as_ptr(), units.len() as u32, out.as_mut_ptr(), out.len() as u32)
+    };
+    if count == 0 { Err(error::last()) } else { Ok(count as usize) }
+}

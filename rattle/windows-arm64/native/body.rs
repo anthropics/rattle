@@ -136,7 +136,7 @@ impl<'p, 'a> Emitter<'p, 'a> {
             emitter.locals.clear();
             emitter.slots.clear();
             emitter.out.clear();
-            emitter.abort(AbortKind::TypeOverflow);
+            emitter.abort(AbortKind::TypeOverflow)?;
             head
         };
         let text = format!("define {head} #0 {{\n{}{}}}\n", emitter.slots, emitter.out);
@@ -263,13 +263,42 @@ impl<'p, 'a> Emitter<'p, 'a> {
         Ok(number)
     }
 
-    fn abort(&mut self, kind: AbortKind) {
-        self.line(&format!("call void @rattle_abort(i32 {})", kind as u32));
+    /// The symbol of a function of the library's runtime, which is Rattle code.
+    fn runtime(&mut self, name: &str) -> Result<String> {
+        let number = self.function(path_id(&["os", "windows", "runtime", name]), Vec::new())?;
+        Ok(self.program.instances[number].symbol.clone())
+    }
+
+    fn abort(&mut self, kind: AbortKind) -> Result<()> {
+        let abort = self.runtime("abort")?;
+        self.line(&format!("call void {abort}(i32 {})", kind as u32));
         self.end("unreachable");
+        Ok(())
+    }
+
+    /// What the runtime asks of whichever back end compiles it.
+    fn own_call(&mut self, name: &str) -> Result<String> {
+        if name == "main" {
+            let main = self.program.main;
+            self.uses.insert(Symbol::Function(main));
+            let it = &self.program.instances[main];
+            let (symbol, has_status) = (it.symbol.clone(), it.head.starts_with("dso_local i8 "));
+            if !has_status {
+                self.line(&format!("call void {symbol}()"));
+                return Ok("0".into());
+            }
+            let status = self.set(&format!("call i8 {symbol}()"));
+            return Ok(self.set(&format!("zext i8 {status} to i64")));
+        }
+        let Some(name) = name.strip_prefix("address:") else {
+            return Err(format!("no back end has `rattle!{name}`"));
+        };
+        let symbol = self.runtime(name)?;
+        Ok(self.set(&format!("ptrtoint ptr {symbol} to i64")))
     }
 
     /// For what this back end lacks. It is an error only if the program gets here.
-    fn refuse(&mut self, reason: &str) {
+    fn refuse(&mut self, reason: &str) -> Result<()> {
         let symbol = &self.program.instances[self.number].symbol;
         let message = format!("{}: {reason}", symbol.trim_start_matches("@\"").trim_end_matches('"'));
         self.program.note(reason.to_string());
@@ -279,12 +308,14 @@ impl<'p, 'a> Emitter<'p, 'a> {
         self.next += 1;
         writeln!(
             self.globals,
-            "{name} = private constant [{} x i8] c\"{text}\\00\"",
-            text.len() + 1
+            "{name} = private constant [{} x i8] c\"{text}\"",
+            text.len()
         )
         .unwrap();
-        self.line(&format!("call void @rattle_unsupported(ptr {name})"));
+        let unsupported = self.runtime("unsupported")?;
+        self.line(&format!("call void {unsupported}(ptr {name}, i64 {})", text.len()));
         self.end("unreachable");
+        Ok(())
     }
 
     // ---- Types
@@ -579,9 +610,9 @@ impl<'p, 'a> Emitter<'p, 'a> {
                 self.exits.truncate(exits);
                 self.lane = lane;
                 if reason == NO_VALUE || reason.ends_with("has no layout") {
-                    self.abort(AbortKind::TypeOverflow);
+                    self.abort(AbortKind::TypeOverflow)?;
                 } else {
-                    self.refuse(&reason);
+                    self.refuse(&reason)?;
                 }
             }
         }
@@ -780,7 +811,7 @@ impl<'p, 'a> Emitter<'p, 'a> {
                     self.open(&label);
                 }
             }
-            Statement::Abort(kind) => self.abort(*kind),
+            Statement::Abort(kind) => self.abort(*kind)?,
             Statement::Unreachable => self.end("unreachable"),
         }
         Ok(())
@@ -814,7 +845,7 @@ impl<'p, 'a> Emitter<'p, 'a> {
         if can_enter {
             self.body(body)?;
         } else {
-            self.abort(AbortKind::TypeOverflow);
+            self.abort(AbortKind::TypeOverflow)?;
         }
         self.environment.truncate(environment);
         self.locals.truncate(locals);
@@ -1702,22 +1733,24 @@ impl<'p, 'a> Emitter<'p, 'a> {
             Intrinsic::MapPages => {
                 count(1)?;
                 let size = self.now(&sources[0])?;
-                let it = self.set(&format!("call noalias ptr @rattle_map_pages(i64 {size})"));
+                let map_pages = self.runtime("map_pages")?;
+                let it = self.set(&format!("call noalias ptr {map_pages}(i64 {size})"));
                 pointer(it)
             }
             Intrinsic::UnmapPages => {
                 count(2)?;
                 let (at, size) = (self.now(&sources[0])?, self.now(&sources[1])?);
-                self.line(&format!("call void @rattle_unmap_pages(ptr {at}, i64 {size})"));
+                let unmap_pages = self.runtime("unmap_pages")?;
+                self.line(&format!("call void {unmap_pages}(ptr {at}, i64 {size})"));
                 nothing
             }
             Intrinsic::RemapPages => {
                 count(3)?;
                 let (at, old, new) =
                     (self.now(&sources[0])?, self.now(&sources[1])?, self.now(&sources[2])?);
-                let it = self.set(&format!(
-                    "call ptr @rattle_remap_pages(ptr {at}, i64 {old}, i64 {new})"
-                ));
+                let remap_pages = self.runtime("remap_pages")?;
+                let it =
+                    self.set(&format!("call ptr {remap_pages}(ptr {at}, i64 {old}, i64 {new})"));
                 pointer(it)
             }
             Intrinsic::AtomicLoad(order, ty) => {
@@ -1804,8 +1837,9 @@ impl<'p, 'a> Emitter<'p, 'a> {
                 count(3)?;
                 let (entry, argument, size) =
                     (self.now(&sources[0])?, self.now(&sources[1])?, self.now(&sources[2])?);
+                let spawn = self.runtime("spawn")?;
                 let it = self.set(&format!(
-                    "call zeroext i1 @rattle_spawn(ptr {entry}, ptr {argument}, i64 {size})"
+                    "call zeroext i1 {spawn}(ptr {entry}, ptr {argument}, i64 {size})"
                 ));
                 self.boolean(it)
             }
@@ -1818,8 +1852,9 @@ impl<'p, 'a> Emitter<'p, 'a> {
                     Some(it) => (1, self.now(it)?),
                     None => (0, "0".into()),
                 };
+                let wait = self.runtime("wait")?;
                 self.line(&format!(
-                    "call void @rattle_wait(ptr {word}, i32 {expected}, i32 {has_timeout}, i64 {time})"
+                    "call void {wait}(ptr {word}, i32 {expected}, i32 {has_timeout}, i64 {time})"
                 ));
                 nothing
             }
@@ -1829,12 +1864,26 @@ impl<'p, 'a> Emitter<'p, 'a> {
                     Some(it) => self.now(it)?,
                     None => "-1".into(),
                 };
-                self.line(&format!("call void @rattle_wake(ptr {word}, i32 {number})"));
+                let wake = self.runtime("wake")?;
+                self.line(&format!("call void {wake}(ptr {word}, i32 {number})"));
                 nothing
             }
             Intrinsic::SystemCall(CallName(name)) => {
                 let ty = self.number_of(Concrete::Int(IntTy::I64));
+                if let Some(name) = name.strip_prefix("rattle!") {
+                    let it = self.own_call(name)?;
+                    return Ok(Some(Value { ty, kind: Kind::Now(it) }));
+                }
                 let import = name.split_once('!').map(|(_, function)| function);
+                if name == "report" {
+                    let (at, size) = match sources {
+                        [at, size] => (self.now(at)?, self.now(size)?),
+                        _ => return Err("a report has the wrong operands".into()),
+                    };
+                    let report = self.runtime("report")?;
+                    let it = self.set(&format!("call i64 {report}(ptr {at}, i64 {size})"));
+                    return Ok(Some(Value { ty, kind: Kind::Now(it) }));
+                }
                 if import.is_none() && !SYSTEM_CALLS.contains(&name.as_str()) {
                     return Ok(Some(Value { ty, kind: Kind::Now("-38".into()) }));
                 }

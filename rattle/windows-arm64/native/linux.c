@@ -1,11 +1,8 @@
-// The machine that a program built by mir-native runs on: pages, threads, the
-// process entry, and the Linux system calls that library/std makes. A call gives
+// Linux's system calls, for what library/std doesn't ask of Windows itself yet. A call gives
 // what the x86-64 Linux kernel gives, so a failure is a negated errno.
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_RAND_S
 #include <windows.h>
-#include <shellapi.h>
-#include <process.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,149 +20,6 @@ enum {
     ENOTTY = 25, EFBIG = 27, ENOSPC = 28, ESPIPE = 29, EROFS = 30, EPIPE = 32, ERANGE = 34,
     ENAMETOOLONG = 36, ENOTEMPTY = 39, ELOOP = 40, EILSEQ = 84, EOPNOTSUPP = 95,
 };
-
-// ---- Stops ----
-
-static void say(const char *text) {
-    DWORD done;
-    WriteFile(GetStdHandle(STD_ERROR_HANDLE), text, (DWORD)strlen(text), &done, NULL);
-}
-
-// Linux reports the signal of such a stop as 128 plus its number.
-__declspec(noreturn) static void stop(void) {
-    TerminateProcess(GetCurrentProcess(), 132);
-    __builtin_unreachable();
-}
-
-__declspec(noreturn) void rattle_abort(int kind) {
-    static const char *const names[] = {
-        "", "stack overflow\n", "out of memory\n", "a type is too large\n", "a table is too large\n",
-    };
-    // `std` has already explained a panic.
-    if (kind > 0 && kind < 5) say(names[kind]);
-    stop();
-}
-
-__declspec(noreturn) void rattle_unsupported(const char *what) {
-    say("not supported on Windows ARM64: ");
-    say(what);
-    say("\n");
-    stop();
-}
-
-static LONG WINAPI on_fault(EXCEPTION_POINTERS *info) {
-    char text[160];
-    EXCEPTION_RECORD *it = info->ExceptionRecord;
-    if (it->ExceptionCode == EXCEPTION_STACK_OVERFLOW) {
-        say("stack overflow\n");
-    } else {
-        snprintf(text, sizeof text, "fault %08lx at image offset %llx, address %llx\n", it->ExceptionCode,
-            (u64)it->ExceptionAddress - (u64)GetModuleHandleW(NULL),
-            it->NumberParameters > 1 ? (u64)it->ExceptionInformation[1] : 0);
-        say(text);
-    }
-    TerminateProcess(GetCurrentProcess(), 139);
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-
-// ---- Pages ----
-
-void *rattle_map_pages(u64 size) {
-    return VirtualAlloc(NULL, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-}
-
-// Windows releases a reservation only as a whole, so a part of one is only
-// decommitted. The last part to go releases the address range. The lock keeps two
-// threads from both finding themselves the last.
-static SRWLOCK unmapping = SRWLOCK_INIT;
-
-static void release_if_empty(char *base) {
-    char *at = base;
-    MEMORY_BASIC_INFORMATION it;
-    while (VirtualQuery(at, &it, sizeof it) && it.State != MEM_FREE && it.AllocationBase == base) {
-        if (it.State != MEM_RESERVE) return;
-        at = (char *)it.BaseAddress + it.RegionSize;
-    }
-    if (at != base) VirtualFree(base, 0, MEM_RELEASE);
-}
-
-void rattle_unmap_pages(char *start, u64 size) {
-    char *end = start + ((size + 4095) & ~(u64)4095);
-    AcquireSRWLockExclusive(&unmapping);
-    while (start < end) {
-        MEMORY_BASIC_INFORMATION it;
-        if (!VirtualQuery(start, &it, sizeof it) || it.State == MEM_FREE) {
-            say("unmapped pages that were not mapped\n");
-            stop();
-        }
-        char *next = (char *)it.BaseAddress + it.RegionSize;
-        if (next > end) next = end;
-        if (it.State == MEM_COMMIT) VirtualFree(start, next - start, MEM_DECOMMIT);
-        release_if_empty(it.AllocationBase);
-        start = next;
-    }
-    ReleaseSRWLockExclusive(&unmapping);
-}
-
-// The contract lets this refuse, and the caller then copies.
-void *rattle_remap_pages(void *start, u64 size, u64 new_size) {
-    (void)start, (void)size, (void)new_size;
-    return NULL;
-}
-
-// ---- Threads ----
-
-struct start { void (*entry)(void *); void *argument; };
-
-static void reserve_stack_guard(void) {
-    ULONG room = 64 << 10;
-    SetThreadStackGuarantee(&room);
-}
-
-static unsigned __stdcall run_thread(void *given) {
-    struct start it = *(struct start *)given;
-    free(given);
-    reserve_stack_guard();
-    it.entry(it.argument);
-    return 0;
-}
-
-_Bool rattle_spawn(void (*entry)(void *), void *argument, u64 stack) {
-    struct start *it = malloc(sizeof *it);
-    if (!it) return 0;
-    *it = (struct start){entry, argument};
-    // A frame here is not the size that it is on Linux, so leave more room.
-    stack = stack * 2 + (1 << 20);
-    if (stack > 0xf0000000) stack = 0xf0000000;
-    uintptr_t thread = _beginthreadex(NULL, (unsigned)stack, run_thread, it, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    if (!thread) {
-        free(it);
-        return 0;
-    }
-    CloseHandle((HANDLE)thread);
-    return 1;
-}
-
-static DWORD milliseconds(u64 nanoseconds) {
-    u64 it = nanoseconds / 1000000 + (nanoseconds % 1000000 != 0);
-    return it >= INFINITE ? INFINITE - 1 : (DWORD)it;
-}
-
-void rattle_wait(void *word, u32 expected, u32 has_timeout, u64 nanoseconds) {
-    if (has_timeout && !nanoseconds) {
-        SwitchToThread();
-        return;
-    }
-    WaitOnAddress(word, &expected, sizeof expected, has_timeout ? milliseconds(nanoseconds) : INFINITE);
-}
-
-void rattle_wake(void *word, u32 count) {
-    if (count > 64) {
-        WakeByAddressAll(word);
-    } else {
-        while (count--) WakeByAddressSingle(word);
-    }
-}
 
 // ---- Errors ----
 
@@ -868,6 +722,11 @@ i64 rattle_sys_clock_gettime(i64 clock, i64 out, i64 c, i64 d, i64 e, i64 f) {
     }
 }
 
+static DWORD milliseconds(u64 nanoseconds) {
+    u64 it = nanoseconds / 1000000 + (nanoseconds % 1000000 != 0);
+    return it >= INFINITE ? INFINITE - 1 : (DWORD)it;
+}
+
 static i64 sleep_for(i64 seconds, i64 nanoseconds) {
     if (nanoseconds < 0 || nanoseconds >= 1000000000) return -EINVAL;
     while (seconds > 1000000) {
@@ -952,50 +811,10 @@ i64 rattle_sys_ioctl_tiocgwinsz(i64 number, i64 b, i64 out, i64 d, i64 e, i64 f)
     return 0;
 }
 
-// ---- Entry ----
+// ---- Start ----
 
-// Where the strings of the arguments start, where those of the environment start
-// and where they end. Then the same for the list of their addresses, in which a
-// null ends each half.
-i64 rattle_input_bounds[6];
-
-int rattle_main(void);
-
-struct strings { char *bytes, **addresses; u64 size, count; };
-
-static void add_string(struct strings *to, const wchar_t *text, int units) {
-    int size = WideCharToMultiByte(CP_UTF8, 0, text, units, NULL, 0, NULL, NULL);
-    if (to->bytes) {
-        WideCharToMultiByte(CP_UTF8, 0, text, units, to->bytes + to->size, size, NULL, NULL);
-        to->bytes[to->size + size] = 0;
-        to->addresses[to->count] = to->bytes + to->size;
-    }
-    to->size += size + 1;
-    to->count++;
-}
-
-static void add_inputs(struct strings *to, int count, wchar_t **arguments, const wchar_t *variables) {
-    for (int i = 0; i < count; i++) add_string(to, arguments[i], (int)wcslen(arguments[i]));
-    if (to->bytes) {
-        rattle_input_bounds[1] = (i64)(to->bytes + to->size);
-        rattle_input_bounds[4] = (i64)(to->addresses + to->count + 1);
-    }
-    to->count++;
-    // Windows keeps the current directory of each drive in variables named `=C:`.
-    for (const wchar_t *it = variables; *it; it += wcslen(it) + 1) if (*it != '=') add_string(to, it, (int)wcslen(it));
-    to->count++;
-}
-
-static DWORD WINAPI run(void *unused) {
-    reserve_stack_guard();
-    return rattle_main();
-}
-
-int main(void) {
+__attribute__((constructor)) static void open_standard_files(void) {
     static const DWORD standard[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
-    AddVectoredExceptionHandler(0, on_fault);
-    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-    SetConsoleOutputCP(CP_UTF8);
     for (int i = 0; i < 3; i++) {
         HANDLE it = GetStdHandle(standard[i]);
         // Closing a descriptor must not close the handle that a stop reports to.
@@ -1003,29 +822,4 @@ int main(void) {
             && DuplicateHandle(GetCurrentProcess(), it, GetCurrentProcess(), &it, 0, FALSE, DUPLICATE_SAME_ACCESS))
             files[i] = new_file(it, STREAM, i ? 1 : 0);
     }
-
-    int count;
-    wchar_t **arguments = CommandLineToArgvW(GetCommandLineW(), &count);
-    wchar_t *variables = GetEnvironmentStringsW();
-    if (!arguments || !variables) return 127;
-    struct strings it = {0};
-    add_inputs(&it, count, arguments, variables);
-    it.addresses = calloc(it.count, sizeof *it.addresses);
-    it.bytes = malloc(it.size + 1);
-    if (!it.addresses || !it.bytes) return 127;
-    it.size = it.count = 0;
-    add_inputs(&it, count, arguments, variables);
-    rattle_input_bounds[0] = (i64)it.bytes;
-    rattle_input_bounds[2] = (i64)(it.bytes + it.size);
-    rattle_input_bounds[3] = (i64)it.addresses;
-    rattle_input_bounds[5] = (i64)(it.addresses + it.count);
-
-    // The linker's stack size would also apply to the threads of the system.
-    HANDLE thread = CreateThread(NULL, (SIZE_T)1 << 30, run, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    DWORD status = 127;
-    if (!thread) return 127;
-    WaitForSingleObject(thread, INFINITE);
-    GetExitCodeThread(thread, &status);
-    TerminateProcess(GetCurrentProcess(), status);
-    return 0;
 }

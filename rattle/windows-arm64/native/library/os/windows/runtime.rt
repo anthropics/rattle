@@ -1,0 +1,412 @@
+//! What a program needs beside its own code. The back end calls these functions by their paths: `start` where
+//! the program is entered, and the others for the operations of MIR that Windows has a part in.
+//!
+//! None of them may panic or allocate from Rattle's heap, since both come back here.
+
+use core::operations;
+use core::ptr::NonNull;
+use core::sync::atomic::AtomicUsize;
+use super::calls::{self, Region};
+
+/// The exit codes of a program that stops itself, and of one that a fault stops. They are 128 and the number
+/// of Linux's signal, which upstream's tests know.
+const ABORTED: u32 = 132;
+const FAULTED: u32 = 139;
+
+const MAIN_STACK: usize = 1 << 30;
+
+// ---- Messages
+
+fn say(text: &[u8]) {
+    say_at(text.as_ptr(), text.len());
+}
+
+fn say_at(start: *const u8, size: usize) {
+    let mut done = 0u32;
+    unsafe { calls::write_file(calls::get_std_handle(2), start, size as u32, &mut done) };
+}
+
+fn say_hex(value: u64, least_digits: usize) {
+    let mut text = [0u8; 16];
+    let mut at = 16usize;
+    let mut rest = value;
+    while at > 0 && (rest != 0 || 16 - at < least_digits) {
+        at -= 1;
+        let digit = (rest & 15) as u8;
+        text[at] = if digit < 10 { b'0' + digit } else { b'a' + digit - 10 };
+        rest >>= 4;
+    }
+    say_at(unsafe { text.as_ptr().add(at) }, 16 - at);
+}
+
+/// The message of a panic in `core`. The rest of the library writes its own.
+pub fn report(text: *const u8, size: usize) -> isize {
+    say_at(text, size);
+    size as isize
+}
+
+// ---- Stops
+
+/// The kinds are those of MIR's `Abort`: the program's own, a full stack, a full heap, and a type or a table
+/// that is too large.
+pub fn abort(kind: u32) -> ! {
+    if kind == 1 { say(b"stack overflow\n"); }
+    if kind == 2 { say(b"out of memory\n"); }
+    if kind == 3 { say(b"a type is too large\n"); }
+    if kind == 4 { say(b"a table is too large\n"); }
+    calls::terminate(ABORTED)
+}
+
+pub fn unsupported(text: *const u8, size: usize) -> ! {
+    say(b"not supported on Windows ARM64: ");
+    say_at(text, size);
+    say(b"\n");
+    calls::terminate(ABORTED)
+}
+
+/// Windows's `EXCEPTION_RECORD`.
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct Fault {
+    code: u32,
+    flags: u32,
+    nested: usize,
+    address: usize,
+    count: u32,
+    padding: u32,
+    details: [u64; 2],
+}
+
+const IS_WARNING_OR_ERROR: u32 = 0x8000_0000;
+/// For a code that a library made up, which it may well catch itself.
+const IS_CUSTOM: u32 = 0x2000_0000;
+const STACK_OVERFLOW: u32 = 0xc000_00fd;
+
+/// Windows calls this for each exception, before any handler that a library has.
+pub fn on_fault(information: *const *const u8) -> i32 {
+    let fault = unsafe { *(*information as *const Fault) };
+    if fault.code & IS_WARNING_OR_ERROR == 0 || fault.code & IS_CUSTOM != 0 { return 0; }
+    if fault.code == STACK_OVERFLOW {
+        say(b"stack overflow\n");
+    } else {
+        say(b"fault ");
+        say_hex(fault.code as u64, 8);
+        say(b" at image offset ");
+        say_hex(fault.address.wrapping_sub(calls::image_base()) as u64, 1);
+        say(b", address ");
+        say_hex(if fault.count > 1 { fault.details[1] } else { 0 }, 1);
+        say(b"\n");
+    }
+    calls::terminate(FAULTED)
+}
+
+// ---- Pages
+
+const PAGE: usize = 4096;
+const COMMIT_AND_RESERVE: u32 = 0x3000;
+const DECOMMIT: u32 = 0x4000;
+const RELEASE: u32 = 0x8000;
+const READ_WRITE: u32 = 4;
+const IS_COMMITTED: u32 = 0x1000;
+const IS_RESERVED: u32 = 0x2000;
+const IS_FREE: u32 = 0x1_0000;
+
+/// Zeroed, or null if Windows refuses.
+pub fn map_pages(size: usize) -> *mut u8 {
+    unsafe { calls::virtual_alloc(size, COMMIT_AND_RESERVE, READ_WRITE) as *mut u8 }
+}
+
+/// Keeps two threads from both finding that the other's part is the last.
+static UNMAPPING: AtomicUsize = AtomicUsize::new(0);
+
+/// Windows releases a reservation only as a whole, so a part of one is only decommitted. The last part to go
+/// releases it.
+pub fn unmap_pages(start: *mut u8, size: usize) {
+    let lock = &UNMAPPING as *const AtomicUsize as *const usize;
+    let end = start as usize + (size + PAGE - 1) / PAGE * PAGE;
+    let mut at = start as usize;
+    unsafe { calls::acquire_lock(lock) };
+    while at < end {
+        let region = match calls::virtual_query(at as *const u8) {
+            Some(region) if region.state != IS_FREE => region,
+            _ => {
+                say(b"unmapped pages that were not mapped\n");
+                calls::terminate(ABORTED)
+            }
+        };
+        let mut next = region.start + region.size;
+        if next > end { next = end; }
+        if region.state == IS_COMMITTED {
+            unsafe { calls::virtual_free(at as *mut u8, next - at, DECOMMIT) };
+        }
+        release_if_empty(region.allocation);
+        at = next;
+    }
+    unsafe { calls::release_lock(lock) };
+}
+
+fn release_if_empty(allocation: usize) {
+    let mut at = allocation;
+    loop {
+        match calls::virtual_query(at as *const u8) {
+            Some(region) if region.state != IS_FREE && region.allocation == allocation => {
+                if region.state != IS_RESERVED { return; }
+                at = region.start + region.size;
+            }
+            _ => break,
+        }
+    }
+    if at != allocation {
+        unsafe { calls::virtual_free(allocation as *mut u8, 0, RELEASE) };
+    }
+}
+
+/// It always refuses, and the caller then copies.
+pub fn remap_pages(_start: *mut u8, _size: usize, _new_size: usize) -> *mut u8 {
+    core::ptr::null_mut()
+}
+
+// ---- Threads
+
+#[derive(Clone, Copy)]
+struct Work {
+    entry: unsafe fn(*mut u8),
+    argument: *mut u8,
+}
+
+/// How much stack is left for `on_fault`.
+const GUARANTEE: u32 = 64 << 10;
+
+/// Windows starts each thread here.
+pub fn thread_start(block: *mut u8) -> u32 {
+    calls::set_thread_stack_guarantee(GUARANTEE);
+    unsafe {
+        let work = *(block as *const Work);
+        calls::heap_free(block);
+        (work.entry)(work.argument);
+    }
+    0
+}
+
+/// The new thread's handle, or 0.
+fn start_thread(entry: unsafe fn(*mut u8), argument: *mut u8, stack: usize) -> usize {
+    unsafe {
+        let block = calls::heap_alloc(size_of::<Work>());
+        if block as usize == 0 { return 0; }
+        *(block as *mut Work) = Work { entry, argument };
+        let thread = calls::create_thread(stack, calls::thread_start_address(), block);
+        if thread == 0 { calls::heap_free(block); }
+        thread
+    }
+}
+
+const MOST_STACK: u64 = 0xf000_0000;
+
+/// A frame here isn't the size that it is on Linux, so there is more room than was asked for.
+pub fn spawn(entry: unsafe fn(*mut u8), argument: *mut u8, stack: u64) -> bool {
+    let size = if stack > MOST_STACK / 4 { MOST_STACK } else { stack * 2 + (1 << 20) };
+    let thread = start_thread(entry, argument, size as usize);
+    if thread == 0 { return false; }
+    unsafe { calls::close_handle(thread) };
+    true
+}
+
+/// Sleeps while the word has this value. It may also wake for no reason.
+pub fn wait(word: *const u32, expected: u32, has_timeout: u32, nanoseconds: u64) {
+    if has_timeout == 0 {
+        unsafe { calls::wait_on_address(word, expected, u32::MAX) };
+        return;
+    }
+    if nanoseconds == 0 {
+        calls::switch_to_thread();
+        return;
+    }
+    let whole = nanoseconds / 1_000_000 + (nanoseconds % 1_000_000 != 0) as u64;
+    let milliseconds = if whole >= u32::MAX as u64 { u32::MAX - 1 } else { whole as u32 };
+    unsafe { calls::wait_on_address(word, expected, milliseconds) };
+}
+
+pub fn wake(word: *const u32, count: u32) {
+    if count > 64 {
+        calls::wake_by_address_all(word);
+        return;
+    }
+    let mut left = count;
+    while left > 0 {
+        calls::wake_by_address_single(word);
+        left -= 1;
+    }
+}
+
+// ---- Start
+
+/// Where the program is entered. Its `main` runs on a thread of its own, since the size of a stack that is in
+/// the file also applies to threads that Windows starts.
+pub fn start() -> ! {
+    unsafe { calls::add_vectored_exception_handler(calls::on_fault_address()) };
+    calls::set_error_mode(3);
+    calls::set_console_output_code_page(65001);
+    if !read_inputs() { abort(2); }
+    let thread = start_thread(run_main, core::ptr::null_mut(), MAIN_STACK);
+    if thread == 0 { abort(2); }
+    calls::wait_for_ever(thread);
+    calls::terminate(0)
+}
+
+unsafe fn run_main(_nothing: *mut u8) {
+    let status = unsafe { calls::program_main() };
+    calls::terminate(status as u32)
+}
+
+// ---- Arguments and environment
+
+const TAB: u16 = 9;
+const SPACE: u16 = 32;
+const QUOTE: u16 = 34;
+const EQUALS: u16 = 61;
+const BACKSLASH: u16 = 92;
+
+/// Fills the block that `operations::inputs` points to: where the arguments' strings start, where those of the
+/// environment do, and where both end. Then the same for the list of their addresses, in which a null ends each
+/// half. What isn't valid UTF-16 gets a replacement character, since a program can't refuse its arguments.
+fn read_inputs() -> bool {
+    unsafe {
+        let line = calls::get_command_line();
+        let variables = calls::get_environment_strings();
+        if variables as usize == 0 { return false; }
+        let room = length_of(line) + 2 + length_of_list(variables) + 1;
+        let units = calls::heap_alloc(room * 2) as *mut u16;
+        if units as usize == 0 { return false; }
+
+        let (size_of_arguments, argument_count) = split_arguments(line, units);
+        let (size, count) = copy_variables(variables, units, size_of_arguments, argument_count);
+
+        let byte_count = calls::to_utf8(0, units, size as u32, core::ptr::null_mut(), 0) as usize;
+        let bytes = calls::heap_alloc(byte_count + 1);
+        let list = calls::heap_alloc((count + 2) * 8) as *mut usize;
+        if byte_count == 0 || bytes as usize == 0 || list as usize == 0 { return false; }
+        calls::to_utf8(0, units, size as u32, bytes, byte_count as u32);
+        calls::heap_free(units as *mut u8);
+
+        let mut at = 0usize;
+        let mut index = 0usize;
+        while index < count {
+            // The null after the arguments is already there.
+            let slot = if index < argument_count { index } else { index + 1 };
+            *list.add(slot) = bytes.add(at) as usize;
+            while *bytes.add(at) != 0 { at += 1; }
+            at += 1;
+            index += 1;
+        }
+        let variables_start =
+            if count > argument_count { *list.add(argument_count + 1) } else { bytes.add(byte_count) as usize };
+        let block = operations::inputs().as_ptr() as *mut [usize; 6];
+        *block = [
+            bytes as usize,
+            variables_start,
+            bytes.add(byte_count) as usize,
+            list as usize,
+            list.add(argument_count + 1) as usize,
+            list.add(count + 2) as usize,
+        ];
+        true
+    }
+}
+
+unsafe fn length_of(text: *const u16) -> usize {
+    let mut size = 0usize;
+    while unsafe { *text.add(size) } != 0 { size += 1; }
+    size
+}
+
+/// With the zero of each text, and without the last one.
+unsafe fn length_of_list(list: *const u16) -> usize {
+    let mut size = 0usize;
+    while unsafe { *list.add(size) } != 0 { size += unsafe { length_of(list.add(size)) } + 1; }
+    size
+}
+
+/// Writes each argument with a zero after it, as Windows's C runtime splits them. The results are how many units
+/// and how many arguments that was. It writes at most one unit more than the line and its zero have.
+unsafe fn split_arguments(line: *const u16, out: *mut u16) -> (usize, usize) {
+    let mut at = 0usize;
+    let mut size = 0usize;
+    let mut is_quoted = false;
+    unsafe {
+        // In the program's own name, a backslash means nothing else.
+        loop {
+            let unit = *line.add(at);
+            if unit == 0 || !is_quoted && (unit == SPACE || unit == TAB) { break; }
+            at += 1;
+            if unit == QUOTE {
+                is_quoted = !is_quoted;
+            } else {
+                *out.add(size) = unit;
+                size += 1;
+            }
+        }
+        *out.add(size) = 0;
+        size += 1;
+        let mut count = 1usize;
+
+        loop {
+            while *line.add(at) == SPACE || *line.add(at) == TAB { at += 1; }
+            if *line.add(at) == 0 { return (size, count); }
+            is_quoted = false;
+            loop {
+                let mut backslashes = 0usize;
+                while *line.add(at) == BACKSLASH {
+                    backslashes += 1;
+                    at += 1;
+                }
+                let unit = *line.add(at);
+                // Before a quote, each pair of them is one, and a single one makes the quote plain.
+                let kept = if unit == QUOTE { backslashes / 2 } else { backslashes };
+                let mut written = 0usize;
+                while written < kept {
+                    *out.add(size) = BACKSLASH;
+                    size += 1;
+                    written += 1;
+                }
+                if unit == 0 || !is_quoted && (unit == SPACE || unit == TAB) { break; }
+                at += 1;
+                if unit != QUOTE || backslashes % 2 == 1 {
+                    *out.add(size) = unit;
+                    size += 1;
+                } else if is_quoted && *line.add(at) == QUOTE {
+                    *out.add(size) = QUOTE;
+                    size += 1;
+                    at += 1;
+                } else {
+                    is_quoted = !is_quoted;
+                }
+            }
+            *out.add(size) = 0;
+            size += 1;
+            count += 1;
+        }
+    }
+}
+
+/// Appends the variables. Windows also keeps the folder of each drive there, under names like `=C:`.
+unsafe fn copy_variables(list: *const u16, out: *mut u16, size: usize, count: usize) -> (usize, usize) {
+    let mut at = 0usize;
+    let mut size = size;
+    let mut count = count;
+    unsafe {
+        while *list.add(at) != 0 {
+            let length = length_of(list.add(at)) + 1;
+            if *list.add(at) != EQUALS {
+                let mut copied = 0usize;
+                while copied < length {
+                    *out.add(size + copied) = *list.add(at + copied);
+                    copied += 1;
+                }
+                size += length;
+                count += 1;
+            }
+            at += length;
+        }
+    }
+    (size, count)
+}

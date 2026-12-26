@@ -1,0 +1,6 @@
+#![dialect(Rust)]
+
+fn main() {
+    for it in std::env::args().skip(1) { println!("[{it}]"); }
+    println!("{}", std::env::var("RATTLE_TEST").unwrap());
+}

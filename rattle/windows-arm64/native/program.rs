@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::rc::Rc;
 
-/// The runtime defines this one, which points to the arguments and the environment.
+/// `os::windows::runtime` fills this one with where the arguments and the environment are.
 pub const INPUT_BOUNDS: Id = 2001;
 
 /// How a value travels between functions.
@@ -70,6 +70,8 @@ pub struct Program<'a> {
     /// The witnesses that have a table, by trait.
     pub tables: HashMap<Id, Vec<C>>,
     pub problems: BTreeMap<String, usize>,
+    /// The program's own `main`, which the runtime calls.
+    pub main: usize,
 }
 
 fn quoted(name: &str) -> String {
@@ -94,6 +96,7 @@ impl<'a> Program<'a> {
             pending: Vec::new(),
             tables: HashMap::new(),
             problems: BTreeMap::new(),
+            main: 0,
         }
     }
 
@@ -244,9 +247,10 @@ impl<'a> Program<'a> {
         Ok(2 * it.parts.len().max(it.constants.len()))
     }
 
-    /// Emits everything that `main` reaches.
-    pub fn run(&mut self, main: Id) -> Result<usize> {
-        let main = self.instance(main, Vec::new())?;
+    /// Emits everything that the runtime's `start` and the program's `main` reach.
+    pub fn run(&mut self, start: Id, main: Id) -> Result<usize> {
+        self.main = self.instance(main, Vec::new())?;
+        let start = self.instance(start, Vec::new())?;
         loop {
             while let Some(symbol) = self.pending.pop() {
                 match symbol {
@@ -270,7 +274,7 @@ impl<'a> Program<'a> {
                 }
             }
             if self.pending.is_empty() {
-                return Ok(main);
+                return Ok(start);
             }
         }
     }
@@ -295,7 +299,7 @@ impl<'a> Program<'a> {
                 Ok(format!("@y{ty} = dso_local constant [2 x i64] [i64 {size}, i64 {align}]\n"))
             }
             Symbol::Static(INPUT_BOUNDS) => {
-                Ok("@rattle_input_bounds = external dso_local global [6 x i64]\n".into())
+                Ok("@rattle_input_bounds = dso_local global [6 x i64] zeroinitializer\n".into())
             }
             Symbol::Static(id) => {
                 let declaration = self.world.declaration(id)?;

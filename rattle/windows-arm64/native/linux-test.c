@@ -1,5 +1,5 @@
 // Checks linux.c by itself: `clang -O1 linux.c linux-test.c`, then run it in an
-// empty directory with the arguments `one` and `twö`.
+// empty directory. It returns 42.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,14 +9,8 @@ typedef int64_t i64;
 #define CALL(name) i64 rattle_sys_##name(i64, i64, i64, i64, i64, i64)
 CALL(openat); CALL(close); CALL(read); CALL(write); CALL(pread64); CALL(pwrite64); CALL(readv); CALL(lseek);
 CALL(ftruncate); CALL(fstat); CALL(newfstatat); CALL(statx); CALL(mkdirat); CALL(unlinkat); CALL(renameat2);
-CALL(getdents64); CALL(getcwd); CALL(chdir); CALL(dup); CALL(clock_gettime); CALL(clock_nanosleep);
+CALL(getdents64); CALL(getcwd); CALL(chdir); CALL(dup); CALL(clock_gettime);
 CALL(getrandom); CALL(sched_getaffinity); CALL(ioctl_tcgets); CALL(fsync); CALL(flock);
-void *rattle_map_pages(uint64_t);
-void rattle_unmap_pages(void *, uint64_t);
-_Bool rattle_spawn(void (*)(void *), void *, uint64_t);
-void rattle_wait(void *, uint32_t, uint32_t, uint64_t);
-void rattle_wake(void *, uint32_t);
-extern i64 rattle_input_bounds[6];
 
 static int failures;
 #define SAME(left, right) do { i64 a = (i64)(left), b = (i64)(right); if (a != b && failures++ < 20) \
@@ -150,68 +144,9 @@ static void check_directories(void) {
     }
 }
 
-static void check_pages(void) {
-    for (int round = 0; round < 3; round++) {
-        char *at = rattle_map_pages(1 << 20);
-        for (int i = 0; i < 1 << 20; i += 4096) SAME(at[i], 0);
-        at[0x10000] = 1;
-        rattle_unmap_pages(at, 0x10000);
-        rattle_unmap_pages(at + 0x80000, 0x80000);
-        SAME(at[0x10000], 1);
-        rattle_unmap_pages(at + 0x10000, 0x70000);
-    }
-}
-
-static _Alignas(64) uint32_t turn, done;
-static _Thread_local int own = 5;
-static void other(void *given) {
-    own++;
-    for (uint32_t i = 0; i < 1000; i++) {
-        uint32_t now;
-        while ((now = __atomic_load_n(&turn, __ATOMIC_ACQUIRE)) != 2 * i + 1) rattle_wait(&turn, now, 0, 0);
-        __atomic_store_n(&turn, 2 * i + 2, __ATOMIC_RELEASE);
-        rattle_wake(&turn, 1);
-    }
-    __atomic_store_n(&done, own == 6 && given == &turn ? 1 : 2, __ATOMIC_RELEASE);
-    rattle_wake(&done, -1);
-}
-static void check_threads(void) {
-    SAME(rattle_spawn(other, &turn, 1 << 20), 1);
-    for (uint32_t i = 0; i < 1000; i++) {
-        uint32_t now;
-        __atomic_store_n(&turn, 2 * i + 1, __ATOMIC_RELEASE);
-        rattle_wake(&turn, 1);
-        while ((now = __atomic_load_n(&turn, __ATOMIC_ACQUIRE)) != 2 * i + 2) rattle_wait(&turn, now, 0, 0);
-    }
-    while (!__atomic_load_n(&done, __ATOMIC_ACQUIRE)) rattle_wait(&done, 0, 0, 0);
-    SAME(done, 1);
-    SAME(own, 5);
-    struct { i64 seconds, rest; } before, after, delay = {0, 30000000};
-    rattle_sys_clock_gettime(1, P(&before), 0, 0, 0, 0);
-    rattle_wait(&done, 1, 1, 30000000);
-    SAME(rattle_sys_clock_nanosleep(1, 0, P(&delay), 0, 0, 0), 0);
-    rattle_sys_clock_gettime(1, P(&after), 0, 0, 0, 0);
-    i64 passed = (after.seconds - before.seconds) * 1000 + (after.rest - before.rest) / 1000000;
-    SAME(passed >= 40 && passed < 2000, 1);
-}
-
-int rattle_main(void) {
-    char *at = (char *)rattle_input_bounds[0], **list = (char **)rattle_input_bounds[3];
-    at += strlen(at) + 1;
-    SAME(strcmp(at, "one"), 0);
-    SAME(strcmp(at + 4, "tw\xc3\xb6"), 0);
-    SAME(P(at + 9), rattle_input_bounds[1]);
-    SAME(P(list[1]), at);
-    SAME(P(list[3]), 0);
-    SAME(P(list + 4), rattle_input_bounds[4]);
-    SAME(P(list[4]), rattle_input_bounds[1]);
-    SAME(((char **)rattle_input_bounds[5])[-1], 0);
-    char *last = ((char **)rattle_input_bounds[5])[-2];
-    SAME(P(last + strlen(last) + 1), rattle_input_bounds[2]);
+int main(void) {
     check_files();
     check_directories();
-    check_pages();
-    check_threads();
     i64 random[2] = {0}, cores = 0;
     SAME(rattle_sys_getrandom(P(random), 13, 0, 0, 0, 0), 13);
     SAME(random[0] != 0, 1);

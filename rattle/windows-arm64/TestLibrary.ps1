@@ -30,7 +30,7 @@ function Invoke-Program([string]$Path, [string]$Arguments, [string]$Folder, [has
         $errors = $process.StandardError.ReadToEndAsync()
         if ($Data.Count) { $process.StandardInput.BaseStream.Write($Data) }
         $process.StandardInput.Close()
-        if (!$process.WaitForExit(60000)) { $process.Kill($true); throw "$Path ran for more than a minute." }
+        if (!$process.WaitForExit(20000)) { $process.Kill($true); throw "$Path ran for more than 20 s." }
         $process.WaitForExit()
         [pscustomobject]@{ Output = $output.Result.Replace("`r`n","`n"); Errors = $errors.Result; Code = $process.ExitCode }
     } finally { $process.Dispose() }
@@ -38,6 +38,27 @@ function Invoke-Program([string]$Path, [string]$Arguments, [string]$Folder, [has
 
 function Assert-Equal([string]$What, $Wanted, $Got) {
     if ($Wanted -cne $Got) { throw "$What should be:`n$Wanted`nbut is:`n$Got" }
+}
+
+# Programs that need more than an empty folder.
+$special = @{
+    arguments = {
+        param($Path, $Work)
+        # What Windows's own C runtime makes of these.
+        foreach ($case in @(
+            @('one "two words" tö😀', 'one', 'two words', 'tö😀'),
+            @('"" x', '', 'x'),
+            @('"a\"b" c\"d', 'a"b', 'c"d'),
+            @('"C:\dir\\" next', 'C:\dir\', 'next'),
+            @('a\\b "a\\b"', 'a\\b', 'a\\b'),
+            @('"a""b"', 'a"b'),
+            @(" `t  a `t b  ", 'a', 'b')
+        )) {
+            $got = Invoke-Program $Path $case[0] $Work @{ RATTLE_TEST = 'tö €😀' }
+            $wanted = (@($case | Select-Object -Skip 1 | ForEach-Object { "[$_]" }) + 'tö €😀') -join "`n"
+            Assert-Equal "What $($case[0]) gives" "$wanted`n0" "$($got.Output)$($got.Code)$($got.Errors)"
+        }
+    }
 }
 
 function Test-Program([IO.FileInfo]$File) {
@@ -51,6 +72,10 @@ function Test-Program([IO.FileInfo]$File) {
     [void][IO.Directory]::CreateDirectory($work)
     $code = if ([IO.File]::ReadAllLines($File.FullName)[0] -cmatch '^//= exit (\d+)$') { [int]$Matches[1] } else { 0 }
     $wanted = if (Test-Path "$sources/$name.txt") { [IO.File]::ReadAllText("$sources/$name.txt").Replace("`r`n","`n") } else { "ok`n" }
+    if ($special.Contains($name)) {
+        & $special[$name] $built.Executable $work
+        return
+    }
     $got = Invoke-Program $built.Executable '' $work
     Assert-Equal "The code of $name" "$code`n" "$($got.Code)`n$(if ($got.Code -ne $code) { $got.Output + $got.Errors })"
     Assert-Equal "The output of $name" $wanted $got.Output

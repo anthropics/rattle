@@ -326,6 +326,17 @@ packed_struct! {
     struct Static { _id: Id, terms: Vec<Term>, ty: Ty, initial: Constant, writable: bool, }
 }
 
+/// As `ItemId::root` and `ItemId::child` in `compiler/base`, which hash the path with FNV-1a.
+pub fn path_id(names: &[&str]) -> Id {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for name in names {
+        for byte in name.bytes().chain([0xff]) {
+            hash = (hash ^ byte as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    hash
+}
+
 /// A system call's name, which is a library, a `!` and a function for one of Windows.
 #[derive(Clone, Debug)]
 pub struct CallName(pub String);
@@ -336,7 +347,7 @@ impl Read for CallName {
         if library.is_empty()
             || !library.bytes().all(|it| it.is_ascii_alphanumeric() || b"-_.".contains(&it))
             || function.is_empty()
-            || !function.bytes().all(|it| it.is_ascii_alphanumeric() || it == b'_')
+            || !function.bytes().all(|it| it.is_ascii_alphanumeric() || b"_:".contains(&it))
         {
             return Err(format!("`{name}` is not a system call"));
         }
