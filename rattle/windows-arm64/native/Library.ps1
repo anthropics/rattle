@@ -42,6 +42,25 @@ function Assert-Upstream([Collections.Specialized.OrderedDictionary]$Replaced, [
     }
 }
 
+# Writes the files to a folder of their own and edits them there. Script holds the
+# edits. An unchanged copy is used again.
+function Write-Copy([string]$Destination, [Collections.Specialized.OrderedDictionary]$Files, [string]$Script, [scriptblock]$Edit) {
+    $parts = @($Files.GetEnumerator() | ForEach-Object { "$($_.Key) $(Get-TextHash $_.Value)" }) +
+        (Get-TextHash ([IO.File]::ReadAllText($Script)))
+    $stamp = Get-TextHash ($parts -join "`n")
+    Invoke-Alone $Destination {
+        if (!(Test-Path "$Destination/stamp.txt") -or [IO.File]::ReadAllText("$Destination/stamp.txt") -cne $stamp) {
+            if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
+            foreach ($it in $Files.GetEnumerator()) {
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$Destination/$($it.Key)"))
+                [IO.File]::WriteAllText("$Destination/$($it.Key)", $it.Value)
+            }
+            & $Edit
+            [IO.File]::WriteAllText("$Destination/stamp.txt", $stamp)
+        }
+    }
+}
+
 # Returns the root of each crate in the copy, by its label.
 function New-WindowsLibrary([string]$Destination) {
     $library = [IO.Path]::GetFullPath("$PSScriptRoot/../../library")
@@ -56,21 +75,6 @@ function New-WindowsLibrary([string]$Destination) {
         }
     }
     Assert-Upstream $replaced "$PSScriptRoot/library/upstream.txt"
-
-    # An unchanged copy is used again.
-    $parts = @($files.GetEnumerator() | ForEach-Object { "$($_.Key) $(Get-TextHash $_.Value)" }) +
-        (Get-TextHash ([IO.File]::ReadAllText("$PSScriptRoot/library/Edits.ps1")))
-    $stamp = Get-TextHash ($parts -join "`n")
-    Invoke-Alone $Destination {
-        if (!(Test-Path "$Destination/stamp.txt") -or [IO.File]::ReadAllText("$Destination/stamp.txt") -cne $stamp) {
-            if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
-            foreach ($it in $files.GetEnumerator()) {
-                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$Destination/$($it.Key)"))
-                [IO.File]::WriteAllText("$Destination/$($it.Key)", $it.Value)
-            }
-            Edit-Library "$Destination/os" "$Destination/std"
-            [IO.File]::WriteAllText("$Destination/stamp.txt", $stamp)
-        }
-    }
+    Write-Copy $Destination $files "$PSScriptRoot/library/Edits.ps1" { Edit-Library "$Destination/os" "$Destination/std" }
     @{ 'library/os' = "$Destination/os/lib.rt"; 'library/std' = "$Destination/std/lib.rt" }
 }

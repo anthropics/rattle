@@ -117,8 +117,10 @@ number of processors, paths, and the kinds and messages of errors.
 - **Threads** come from `CreateThread`, waiting from `WaitOnAddress`. The main
   code runs on a thread with 1 GiB of reserved stack, as now.
 - **Target.** The compiler that this makes builds for `aarch64-windows`, so
-  `cfg(windows)` holds. A crate that names no target counts as supporting it, or
-  each library crate would have to be edited. Both are checked edits in the copy.
+  `cfg(windows)` holds. A crate that names Linux, or no target, counts as supporting
+  Windows too, since the library names none and the compiler's crates name only
+  Linux. What a program really uses of Linux is an error when its code is made.
+  Both are checked edits in a copy of `driver` and `resolve`.
 
 ## Part 2: the back end
 

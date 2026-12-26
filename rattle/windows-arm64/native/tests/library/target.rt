@@ -1,0 +1,9 @@
+//! What this compiler builds for. Only a `.rs` file may ask.
+#![targets("aarch64-windows")]
+
+mod target_conditions;
+
+fn main() {
+    target_conditions::check();
+    println!("ok");
+}

@@ -21,6 +21,7 @@ $rattle = (Resolve-Path "$win/..").Path
 . "$win/stage0/BootstrapGraph.ps1"
 . "$win/stage0/BootstrapSources.ps1"
 . "$win/native/Library.ps1"
+. "$win/native/Compiler.ps1"
 $Source = (Resolve-Path -LiteralPath $Source).Path
 $Compiler = (Resolve-Path -LiteralPath $Compiler).Path
 $folder = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($Directory, $PWD.Path)).FullName
@@ -34,8 +35,8 @@ foreach ($name in 'mir','ir') {
 # depend on where the repository is.
 function Get-ShortPath([string]$Path) { [IO.Path]::GetRelativePath($rattle, $Path).Replace('\','/') }
 
-# The library here is for the ABI of Linux, which native/linux.c provides. Sources
-# that Stage 0 builds too have the target that it needs beside that one.
+# A compiler from Stage 0 builds for Linux, and any other counts a crate for Linux as
+# one for Windows. Sources that Stage 0 builds too name both.
 function Copy-ForNative([string]$From, [string]$To) {
     $text = [IO.File]::ReadAllText($From).Replace('#![targets("aarch64-windows", "x86_64-linux")]', '#![targets("x86_64-linux")]')
     [IO.File]::WriteAllText($To, $text)
@@ -58,6 +59,8 @@ if ($Crate -like 'compiler/*') {
     $stand = New-WindowsCodegen "$win/build/native/codegen"
     Copy-ForNative "$stand/lib.rt" "$stand/lib.rt"
     $roots[$codegen] = Get-ShortPath "$stand/lib.rt"
+    $changed = New-WindowsCompiler "$win/build/native/compiler"
+    foreach ($label in $changed.Keys) { $roots[$label] = Get-ShortPath $changed[$label] }
 }
 $ordered = [ordered]@{}
 foreach ($label in @('library/std') + $Crate) {
