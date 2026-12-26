@@ -1,5 +1,6 @@
 //! What Windows knows about a file.
 
+use os::windows::clock::{PER_SECOND, SECONDS_BEFORE_1970};
 use os::windows::file::{FOLDER, READ_ONLY, Status};
 use crate::fmt::{self, Debug, Formatter};
 use crate::fs::{FileType, Permissions};
@@ -70,15 +71,11 @@ impl Metadata {
     }
 }
 
-pub(super) const PER_SECOND: u64 = 10_000_000;
-/// From 1601 to 1970.
-pub(super) const SECONDS_BEFORE: i64 = 11_644_473_600;
-
 fn time_of(time: u64) -> io::Result<SystemTime> {
     if time == 0 {
         return Err(Error::with_message(message!(Unsupported, "this time is not available for the file")));
     }
-    Ok(SystemTime::from_unix((time / PER_SECOND).cast_signed() - SECONDS_BEFORE, time % PER_SECOND * 100))
+    Ok(SystemTime::from_unix((time / PER_SECOND).cast_signed() - SECONDS_BEFORE_1970, time % PER_SECOND * 100))
 }
 
 impl Debug for Metadata {

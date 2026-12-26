@@ -1,0 +1,23 @@
+//! Waiting for some time to pass.
+
+use core::time::Duration;
+use os::windows::clock;
+use crate::io;
+
+/// Waits for at least that long.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn sleep(duration: Duration) {
+    // More than 584 years are as good as for ever.
+    let nanoseconds = duration.as_nanos();
+    clock::sleep(if nanoseconds > u64::MAX as u128 { u64::MAX } else { nanoseconds as u64 });
+}
+
+/// Windows never refuses.
+#[partial]
+#[unconfined]
+pub fn try_sleep(duration: Duration) -> io::Result<()> {
+    sleep(duration);
+    Ok(())
+}

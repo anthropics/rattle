@@ -1,0 +1,27 @@
+//! Reading the rest of a file.
+
+use os::windows::file as native;
+use crate::io::{self, Error, ErrorKind, SeekFrom};
+use crate::vec::Vec;
+
+/// From the file's position, if it has one.
+#[partial]
+#[unconfined]
+pub(super) fn read_rest(file: u32, bytes: &mut Vec<u8>) -> io::Result<usize> {
+    match io::seek_descriptor(file, SeekFrom::Current(0)) {
+        Ok(position) => read_from(file, position, bytes),
+        Err(_) => io::described(io::read_to_end(file, bytes)),
+    }
+}
+
+/// The room for it is made at once, as far as the file's size says how much there is.
+#[partial]
+#[unconfined]
+pub(super) fn read_from(file: u32, position: u64, bytes: &mut Vec<u8>) -> io::Result<usize> {
+    if let Ok(status) = native::status(file) {
+        let left = status.size.saturating_sub(position);
+        let Ok(left) = usize::try_from(left) else { return Err(Error::from(ErrorKind::OutOfMemory)) };
+        if bytes.try_reserve(left).is_err() { return Err(Error::from(ErrorKind::OutOfMemory)); }
+    }
+    io::described(io::read_to_end(file, bytes))
+}

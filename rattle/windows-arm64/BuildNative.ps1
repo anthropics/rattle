@@ -112,5 +112,5 @@ Write-Host ('clang took {0:n1} s' -f $clock.Elapsed.TotalSeconds)
 $executable = "$folder/$main.exe"
 # A response file keeps the command short.
 [IO.File]::WriteAllLines("$folder/ir/objects.txt", @($objects | Sort-Object | ForEach-Object { '"' + $_.Replace('\','/') + '"' }))
-Invoke-Step 'link' { clang "@$folder/ir/objects.txt" -o $executable -lsynchronization '-Wl,--no-insert-timestamp' }
+Invoke-Step 'link' { clang "@$folder/ir/objects.txt" -o $executable -lsynchronization -lbcrypt '-Wl,--no-insert-timestamp' }
 [pscustomobject]@{ Executable=$executable; Mir="$folder/mir"; Manifest="$folder/manifest.txt" }

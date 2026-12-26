@@ -1,9 +1,9 @@
 //! Changing a file's times.
 
+use os::windows::clock::{PER_SECOND, SECONDS_BEFORE_1970};
 use os::windows::file;
 use crate::fmt::{self, Debug, Formatter};
 use crate::fs::File;
-use crate::fs::status::{PER_SECOND, SECONDS_BEFORE};
 use crate::io::{self, Error, message};
 use crate::os::windows::error_of;
 use crate::time::SystemTime;
@@ -54,10 +54,10 @@ impl File {
 fn encode(time: Option<SystemTime>) -> io::Result<Option<u64>> {
     let Some(time) = time else { return Ok(None) };
     let (seconds, nanoseconds) = time.to_unix();
-    let most = i64::MAX / PER_SECOND.cast_signed() - 1 - SECONDS_BEFORE;
-    if seconds < -SECONDS_BEFORE || seconds > most {
+    let most = i64::MAX / PER_SECOND.cast_signed() - 1 - SECONDS_BEFORE_1970;
+    if seconds < -SECONDS_BEFORE_1970 || seconds > most {
         return Err(Error::with_message(message!(InvalidInput, "Windows has no such time for a file")));
     }
-    let units = (seconds + SECONDS_BEFORE).cast_unsigned() * PER_SECOND + nanoseconds as u64 / 100;
+    let units = (seconds + SECONDS_BEFORE_1970).cast_unsigned() * PER_SECOND + nanoseconds as u64 / 100;
     Ok(Some(if units == 0 { 1 } else { units }))
 }

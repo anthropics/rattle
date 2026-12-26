@@ -12,6 +12,7 @@ function Edit-Library([string]$Os, [string]$Std) {
     Edit-Streams $Std
     Edit-Files $Std
     Edit-Paths $Std
+    Edit-Environment $Std
 }
 
 # Reading and writing. An `Errno` holds Windows's number, and none of those means that
@@ -178,23 +179,13 @@ pub(crate) fn usable(
 }
 
 function Edit-Files([string]$Std) {
-    Edit-Text "$Std/fs/system.rt" "use crate::fs::status::STATUS_BYTES;`nuse crate::fs::{AsPath, Metadata};`n" "use crate::fs::AsPath;`n"
-    Edit-Text "$Std/fs/system.rt" "use crate::os::linux;`n" "use os::windows::file as native;`n"
-    Edit-Text "$Std/fs/system.rt" @'
-    let mut status = [0; STATUS_BYTES];
-    if linux::fstat(file, &mut status) == 0 {
-        let left = Metadata::of(&status).len().saturating_sub(position);
-'@ @'
-    if let Ok(status) = native::status(file) {
-        let left = status.size.saturating_sub(position);
-'@
-
     Edit-Text "$Std/fs/file/access.rt" '{SEEK_CUR, SEEK_END, SEEK_SET, to_position}' '{SEEK_CUR, SEEK_END, SEEK_SET}'
     Edit-Text "$Std/fs/file/access.rt" 'match to_position(self.call_seek(offset as usize, origin)) {' 'match self.call_seek(offset as usize, origin) {'
     Edit-Text "$Std/fs/file/access.rt" 'return Ok(position as u64)' 'return Ok(position)'
 
     # What only Unix has.
     Edit-Text "$Std/fs.rt" "mod extended;`n" ''
+    Edit-Text "$Std/fs.rt" "mod path;`n" ''
     Edit-Text "$Std/fs.rt" "pub(crate) mod ownership;`n" ''
     Edit-Text "$Std/fs/logged.rt" "pub use crate::fs::directory::Names;`n" ''
     Edit-Text "$Std/os/linux.rt" "pub mod fs;`n" ''
@@ -263,4 +254,132 @@ fn needs_separator(path: &[u8]) -> bool
 '@ '    Ok(PathBuf::from(wide::absolute(path.bytes())?))'
 
     Edit-Text "$Std/fs/arguments.rt" "copied(&[b'/'])" "copied(&[b'\\'])"
+}
+
+# The environment, exit codes and random keys.
+function Edit-Environment([string]$Std) {
+    Edit-Text "$Std/env.rt" 'since Linux on x86-64 is the only host' 'since Windows on ARM64 is the only host'
+    foreach ($it in @(
+        @('ARCH: &str = "x86_64"', 'ARCH: &str = "aarch64"'), @('FAMILY: &str = "unix"', 'FAMILY: &str = "windows"'),
+        @('OS: &str = "linux"', 'OS: &str = "windows"'), @('DLL_EXTENSION: &str = "so"', 'DLL_EXTENSION: &str = "dll"'),
+        @('DLL_PREFIX: &str = "lib"', 'DLL_PREFIX: &str = ""'), @('DLL_SUFFIX: &str = ".so"', 'DLL_SUFFIX: &str = ".dll"'),
+        @('EXE_EXTENSION: &str = ""', 'EXE_EXTENSION: &str = "exe"'), @('EXE_SUFFIX: &str = ""', 'EXE_SUFFIX: &str = ".exe"')
+    )) { Edit-Text "$Std/env.rt" $it[0] $it[1] }
+    # Windows itself ignores the case of other letters too.
+    Edit-Text "$Std/env.rt" 'if byte != name[0] {' 'if !byte.eq_ignore_ascii_case(&name[0]) {'
+
+    Edit-Text "$Std/env/strings.rt" "use crate::fs;`nuse crate::os::linux;`n" "use crate::fs::working::answer;`nuse os::windows::process;`n"
+    Edit-Text "$Std/env/strings.rt" "use crate::string::String;`n" "use crate::string::String;`nuse crate::vec::Vec;`n"
+    Edit-Text "$Std/env/strings.rt" @'
+    match var_os("TMPDIR") {
+        Some(path) => PathBuf::from(path),
+        None => PathBuf::from("/tmp"),
+    }
+'@ @'
+    match answer(process::temporary_folder) {
+        Ok(path) => path,
+        Err(_) => PathBuf::from("C:\\Windows\\Temp"),
+    }
+'@
+    Edit-Text "$Std/env/strings.rt" '/// `HOME`, or else what `/etc/passwd` has for the user.' '/// `USERPROFILE`, which Windows sets for every user.'
+    Edit-Text "$Std/env/strings.rt" @'
+    if let Some(path) = var_os("HOME") && !path.is_empty() {
+        return Some(PathBuf::from(path));
+    }
+    let user = u32::try_from(linux::getuid()).ok()?;
+    let accounts = fs::read("/etc/passwd").ok()?;
+    for line in accounts.as_slice().split(|byte| *byte == b'\n') {
+        if let Some(path) = listed_home(line, user) {
+            return Some(PathBuf::from(owned(path)));
+        }
+    }
+    None
+}
+
+/// A line of `/etc/passwd` is `name:password:user:group:comment:home:shell`.
+#[partial]
+fn listed_home(line: &[u8], user: u32) -> Option<&[u8]> {
+    let mut fields = line.split(|byte| *byte == b':');
+    let (_name, _password, number) = (fields.next()?, fields.next()?, fields.next()?);
+    let (_group, _comment, home) = (fields.next()?, fields.next()?, fields.next()?);
+    if core::str::from_utf8(number).ok()?.parse::<u32>().ok()? == user { Some(home) } else { None }
+}
+'@ @'
+    let path = var_os("USERPROFILE")?;
+    if path.is_empty() { None } else { Some(PathBuf::from(path)) }
+}
+'@
+    Edit-Text "$Std/env/strings.rt" "/// Splits a list such as ``PATH``'s at its colons." "/// Splits a list such as ``PATH``'s at its semicolons, except those between quotes. The quotes go."
+    Edit-Text "$Std/env/strings.rt" @'
+        let mut path = self.rest.take()?;
+        if let Some((first, later)) = split_at_first(path, b':') {
+            path = first;
+            self.rest = Some(later);
+        }
+        Some(PathBuf::from(owned(path)))
+'@ @'
+        let list = self.rest.take()?;
+        let (mut path, mut is_quoted, mut index) = (Vec::new(), false, 0usize);
+        while index < list.len() {
+            let byte = list[index];
+            index += 1;
+            if byte == b'"' {
+                is_quoted = !is_quoted;
+            } else if byte == b';' && !is_quoted {
+                self.rest = Some(list.split_at(index).1);
+                break;
+            } else {
+                path.push(byte);
+            }
+        }
+        Some(PathBuf::from(OsString::from_vec(path)))
+'@
+    Edit-Text "$Std/env/strings.rt" '/// Fails if a path has a colon.' '/// A path with a semicolon gets quotes. Fails if a path has a quote.'
+    Edit-Text "$Std/env/strings.rt" @'
+        if text.as_bytes().contains(&b':') {
+            return Err(JoinPathsError(()));
+        }
+        list.push(separator);
+        list.push(text);
+        separator = ":";
+'@ @'
+        if text.as_bytes().contains(&b'"') {
+            return Err(JoinPathsError(()));
+        }
+        let quote = if text.as_bytes().contains(&b';') { "\"" } else { "" };
+        list.push(separator);
+        list.push(quote);
+        list.push(text);
+        list.push(quote);
+        separator = ";";
+'@
+    Edit-Text "$Std/env/strings.rt" 'path segment contains separator `:`' 'path segment contains `\"`'
+
+    Edit-Text "$Std/process.rt" "use crate::os::linux;`n" "use crate::os::windows::process_id;`nuse os::windows::calls;`n"
+    Edit-Text "$Std/process.rt" "/// Linux keeps only the low 8 bits of the code.`n" "/// Windows keeps the whole code.`n"
+    Edit-Text "$Std/process.rt" 'linux::exit_group((code.cast_unsigned() % 256) as u8)' 'calls::terminate(code.cast_unsigned())'
+    Edit-Text "$Std/process.rt" '(linux::getpid().cast_unsigned() % 0x8000_0000) as u32' 'process_id()'
+    Edit-Text "$Std/process.rt" '"unix_exit_status"' '"windows_exit_status"'
+
+    Edit-Text "$Std/collections/hash_map/random_state.rt" "use crate::os::linux;`n" "use os::windows::process;`n"
+    Edit-Text "$Std/collections/hash_map/random_state.rt" 'asks Linux for the keys' 'asks Windows for the keys'
+    Edit-Text "$Std/collections/hash_map/random_state.rt" "const INTERRUPTED: isize = -4;`n" ''
+    Edit-Text "$Std/collections/hash_map/random_state.rt" @'
+    loop {
+        let mut bytes = [0; 8];
+        match linux::getrandom(&mut bytes, 0) {
+            8 => return u64::from_le_bytes(bytes),
+            INTERRUPTED => {}
+            _ => abort(),
+        }
+    }
+'@ @'
+    let mut bytes = [0; 8];
+    if process::random(&mut bytes).is_err() { abort(); }
+    u64::from_le_bytes(bytes)
+'@
+    # Windows's "not enough memory", which is why a thread doesn't start.
+    Edit-Text "$Std/thread/builder.rt" 'const TRY_AGAIN: i32 = 11;' 'const NOT_ENOUGH_MEMORY: i32 = 8;'
+    Edit-Text "$Std/thread/builder.rt" 'from_raw_os_error(TRY_AGAIN)' 'from_raw_os_error(NOT_ENOUGH_MEMORY)'
+    Edit-Text "$Std/thread/builder.rt" "doesn't pass on Linux's number" "doesn't pass on Windows's number"
 }

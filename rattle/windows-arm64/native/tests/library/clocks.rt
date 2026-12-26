@@ -1,0 +1,40 @@
+#![dialect(Rust)]
+
+use std::env;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+/// Its arguments are the seconds since 1970 and the number of processors.
+fn main() {
+    let mut arguments = env::args();
+    arguments.next();
+    let started: u64 = arguments.next().unwrap().parse().unwrap();
+    let processors: usize = arguments.next().unwrap().parse().unwrap();
+
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+    assert!(now + 5 >= started && now <= started + 5);
+
+    let first = Instant::now();
+    let mut last = first;
+    for _ in 0..100_000 {
+        let next = Instant::now();
+        assert!(next >= last);
+        last = next;
+    }
+    assert!(last > first);
+
+    for milliseconds in [0, 1, 30] {
+        let wanted = Duration::from_millis(milliseconds);
+        let start = Instant::now();
+        thread::sleep(wanted);
+        let took = start.elapsed();
+        assert!(took >= wanted && took < Duration::from_secs(2));
+    }
+    let start = SystemTime::now();
+    thread::sleep(Duration::from_millis(30));
+    let took = start.elapsed().unwrap();
+    assert!(took > Duration::from_millis(25) && took < Duration::from_secs(2));
+
+    assert!(thread::available_parallelism().unwrap().get() == processors);
+    println!("ok");
+}

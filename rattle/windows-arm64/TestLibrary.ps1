@@ -98,6 +98,16 @@ $special = @{
         $got = Invoke-Program $Path '' $Work
         Assert-Equal 'What files gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
     }
+    environment = {
+        param($Path, $Work)
+        $got = Invoke-Program $Path '' $Work @{ Rattle_Test = 'one=two' }
+        Assert-Equal 'What environment gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
+    }
+    clocks = {
+        param($Path, $Work)
+        $got = Invoke-Program $Path "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) $([Environment]::ProcessorCount)" $Work
+        Assert-Equal 'What clocks gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
+    }
     folders = {
         param($Path, $Work)
         foreach ($name in 'tree/closed','target','broken') { [void][IO.Directory]::CreateDirectory("$Work/$name") }

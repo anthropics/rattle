@@ -77,12 +77,8 @@ pub struct Emitter<'p, 'a> {
 
 const NO_VALUE: &str = "a generic argument has no value";
 
-/// The system calls that `linux.c` has. Linux gives `ENOSYS` for any that it lacks.
-const SYSTEM_CALLS: &[&str] = &[
-    "chdir", "clock_gettime", "clock_nanosleep", "exit_group", "getcwd", "getegid",
-    "geteuid", "getgid", "getpid", "getrandom", "gettid", "getuid", "nanosleep",
-    "sched_getaffinity",
-];
+/// None is left. Linux gives `ENOSYS` for any that it lacks.
+const SYSTEM_CALLS: &[&str] = &[];
 
 fn float_bits(format: Format, bits: u128) -> String {
     match format {

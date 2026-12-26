@@ -1,0 +1,12 @@
+//! The number of processors.
+
+use core::num::NonZero;
+use os::windows::process;
+use crate::io::{self, Error, ErrorKind};
+
+/// How many this process may run on. On a machine with more than 64 it counts those of one group.
+#[partial]
+#[unconfined]
+pub fn available_parallelism() -> io::Result<NonZero<usize>> {
+    NonZero::new(process::processors() as usize).ok_or(Error::from(ErrorKind::NotFound))
+}

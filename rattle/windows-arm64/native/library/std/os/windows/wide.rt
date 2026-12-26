@@ -45,7 +45,7 @@ pub(crate) fn absolute(path: &[u8]) -> io::Result<String> {
 }
 
 /// The path as it is, with a zero at its end.
-fn of_name(path: &[u8]) -> io::Result<Vec<u16>> {
+pub(crate) fn of_name(path: &[u8]) -> io::Result<Vec<u16>> {
     if path.len() == 0 { return Err(Error::from_errno(Errno(PATH_NOT_FOUND))); }
     let mut index = 0usize;
     while index < path.len() {

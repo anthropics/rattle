@@ -1,0 +1,17 @@
+//! Telling a console from a file or a pipe.
+
+use os::windows::file;
+use crate::os::fd::{AsFd, AsRawFd};
+
+pub trait IsTerminal {
+    fn is_terminal(&self) -> bool;
+}
+
+impl<T: AsFd> IsTerminal for T {
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn is_terminal(&self) -> bool {
+        file::is_console(self.as_fd().as_raw_fd().cast_unsigned())
+    }
+}

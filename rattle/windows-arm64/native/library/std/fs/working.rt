@@ -1,0 +1,43 @@
+//! The current folder, and the program's own path.
+
+use os::windows::error::Code;
+use os::windows::process;
+use crate::fs::AsPath;
+use crate::io;
+use crate::os::windows::{error_of, wide};
+use crate::path::PathBuf;
+use crate::vec;
+
+#[partial]
+#[unconfined]
+pub fn current_dir() -> io::Result<PathBuf> {
+    answer(process::current_folder)
+}
+
+/// Every thread has the same. Windows doesn't allow a long path here.
+#[partial]
+#[unconfined]
+pub fn set_current_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
+    process::set_current_folder(wide::of_name(path.as_ref().bytes())?.as_slice()).map_err(error_of)
+}
+
+#[partial]
+#[unconfined]
+pub fn current_exe() -> io::Result<PathBuf> {
+    answer(process::executable)
+}
+
+/// The path that `ask` puts into a room. It says how much it needs if that is more.
+#[partial]
+#[unconfined]
+pub(crate) fn answer(ask: fn(&mut [u16]) -> Result<usize, Code>) -> io::Result<PathBuf> {
+    let mut size = 260usize;
+    loop {
+        let mut room = vec::from_zero(0u16, size);
+        size = ask(room.as_mut_slice()).map_err(error_of)?;
+        if size < room.len() {
+            return Ok(PathBuf::from(wide::plain_text_of(room.as_slice().split_at(size).0)?));
+        }
+        size = size * 2;
+    }
+}

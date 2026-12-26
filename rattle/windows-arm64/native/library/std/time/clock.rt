@@ -1,0 +1,89 @@
+//! Reading Windows's clocks.
+
+use core::time::Duration;
+use os::windows::clock::{self, PER_SECOND, SECONDS_BEFORE_1970};
+use crate::fmt::{self, Formatter};
+use crate::io;
+
+const SIGN_BIT: u64 = 0x8000_0000_0000_0000;
+const NANOSECONDS: u64 = 1_000_000_000;
+
+/// A clock's reading, which may be before its zero.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) struct Reading {
+    secs: i64,
+    nanos: u32,
+}
+
+impl Reading {
+    pub(super) const ZERO: Reading = Reading { secs: 0, nanos: 0 };
+
+    pub(super) fn new(secs: i64, nanos: u64) -> Reading {
+        Reading::at(Reading { secs, nanos: 0 }.offset().saturating_add(Duration::from_nanos(nanos)))
+    }
+
+    /// The whole seconds, and the nanoseconds after them.
+    pub(super) fn parts(self) -> (i64, u32) {
+        (self.secs, self.nanos)
+    }
+
+    /// How long it is after the earliest reading.
+    fn offset(self) -> Duration {
+        let whole = Duration::from_secs(self.secs.cast_unsigned().wrapping_add(SIGN_BIT));
+        whole.saturating_add(Duration::from_nanos(self.nanos as u64))
+    }
+
+    fn at(offset: Duration) -> Reading {
+        Reading { secs: offset.as_secs().wrapping_add(SIGN_BIT).cast_signed(), nanos: offset.subsec_nanos() }
+    }
+
+    pub(super) fn since(self, earlier: Reading) -> Option<Duration> {
+        self.offset().checked_sub(earlier.offset())
+    }
+
+    pub(super) fn checked_add(self, duration: Duration) -> Option<Reading> {
+        Some(Reading::at(self.offset().checked_add(duration)?))
+    }
+
+    pub(super) fn checked_sub(self, duration: Duration) -> Option<Reading> {
+        Some(Reading::at(self.offset().checked_sub(duration)?))
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub(super) fn now(is_monotonic: bool) -> Reading {
+        if is_monotonic {
+            let ticks = clock::ticks();
+            return Reading { secs: (ticks / NANOSECONDS).cast_signed(), nanos: (ticks % NANOSECONDS) as u32 };
+        }
+        let time = clock::now();
+        let secs = (time / PER_SECOND).cast_signed() - SECONDS_BEFORE_1970;
+        Reading { secs, nanos: (time % PER_SECOND * 100) as u32 }
+    }
+
+    /// Windows never refuses.
+    #[partial]
+    #[unconfined]
+    pub(super) fn try_monotonic() -> io::Result<Reading> {
+        Ok(Reading::now(true))
+    }
+
+    #[partial]
+    #[unconfined]
+    pub(super) fn try_realtime() -> io::Result<Reading> {
+        Ok(Reading::now(false))
+    }
+
+    pub(super) fn debug(self, name: &str, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct(name).field("tv_sec", &self.secs).field("tv_nsec", &self.nanos).finish()
+    }
+}
+
+/// For the network modules, which still have Linux's layout.
+pub(crate) fn encoded(secs: u64, fraction: u32) -> [u8; 16] {
+    let secs = if secs < SIGN_BIT { secs } else { !SIGN_BIT };
+    let [a, b, c, d, e, f, g, h] = secs.to_le_bytes();
+    let [i, j, k, l] = fraction.to_le_bytes();
+    [a, b, c, d, e, f, g, h, i, j, k, l, 0, 0, 0, 0]
+}

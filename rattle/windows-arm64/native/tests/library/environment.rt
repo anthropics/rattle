@@ -1,0 +1,91 @@
+#![dialect(Rust)]
+
+use std::collections::hash_map::RandomState;
+use std::env::{self, consts};
+use std::fs;
+use std::hash::{BuildHasher, Hash, Hasher};
+use std::io::{self, IsTerminal};
+use std::path::{Path, PathBuf};
+use std::process;
+
+fn here() -> String { String::from(env::current_dir().unwrap().as_path().to_str().unwrap()) }
+
+fn moves() {
+    let start = here();
+    assert!(Path::new(&start).is_absolute());
+    assert!(!start.contains('/'));
+    fs::create_dir("d").unwrap();
+    env::set_current_dir("d").unwrap();
+    assert!(here() == format!("{start}\\d"));
+    // 200 characters in all.
+    let name = "x".repeat(200 - start.len() - 3);
+    fs::create_dir(&name).unwrap();
+    let whole = format!("{start}\\d\\{name}");
+    env::set_current_dir(&whole).unwrap();
+    assert!(here() == whole && whole.len() == 200);
+    assert!(env::set_current_dir("none").is_err());
+    assert!(env::set_current_dir("a\0b").is_err());
+    env::set_current_dir("../..").unwrap();
+    assert!(here() == start);
+}
+
+fn finds_folders() {
+    let program = env::current_exe().unwrap();
+    assert!(program.as_path().is_absolute() && program.as_path().is_file());
+    assert!(program.as_path().file_name().unwrap().to_str() == Some("environment.exe"));
+    assert!(env::temp_dir().as_path().is_dir());
+    let home = env::home_dir().unwrap();
+    assert!(home.as_path().to_str().unwrap() == env::var("USERPROFILE").unwrap());
+}
+
+fn splits() {
+    let mut paths = env::split_paths("C:\\a;\"C:\\b;c\";;\"C:\\d\"\\e");
+    assert!(paths.next() == Some(PathBuf::from("C:\\a")));
+    assert!(paths.next() == Some(PathBuf::from("C:\\b;c")));
+    assert!(paths.next() == Some(PathBuf::from("")));
+    assert!(paths.next() == Some(PathBuf::from("C:\\d\\e")));
+    assert!(paths.next() == None);
+    let joined = env::join_paths(["C:\\a", "C:\\b;c"]).unwrap();
+    assert!(joined.to_str() == Some("C:\\a;\"C:\\b;c\""));
+    assert!(env::join_paths(["a\"b"]).is_err());
+}
+
+/// The test sets `Rattle_Test`.
+fn knows_variables() {
+    assert!(env::var("path").unwrap() == env::var("PATH").unwrap());
+    assert!(env::var("RATTLE_TEST").unwrap() == "one=two");
+    assert!(env::var("rattle_tes").is_err());
+    let mut is_there = false;
+    for (name, value) in env::vars() {
+        if name == "Rattle_Test" { is_there = value == "one=two"; }
+    }
+    assert!(is_there);
+}
+
+fn knows_the_system() {
+    assert!(consts::OS == "windows");
+    assert!(consts::ARCH == "aarch64");
+    assert!(consts::FAMILY == "windows");
+    assert!(consts::EXE_SUFFIX == ".exe" && consts::EXE_EXTENSION == "exe");
+    assert!(consts::DLL_PREFIX == "" && consts::DLL_SUFFIX == ".dll" && consts::DLL_EXTENSION == "dll");
+    assert!(process::id() != 0);
+    assert!(!io::stdout().is_terminal());
+}
+
+fn hash(state: &RandomState) -> u64 {
+    let mut hasher = state.build_hasher();
+    7u32.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn main() {
+    moves();
+    finds_folders();
+    splits();
+    knows_variables();
+    knows_the_system();
+    let (one, other) = (RandomState::new(), RandomState::new());
+    assert!(hash(&one) != hash(&other));
+    assert!(hash(&one) == hash(&one));
+    println!("ok");
+}
