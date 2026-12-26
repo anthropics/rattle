@@ -82,6 +82,18 @@ fn copies() {
     assert!(fs::copy("d", "copy").is_err());
     assert!(fs::copy("none", "copy").is_err());
     assert!(fs::read("copy").unwrap().len() == 3 << 20);
+
+    // Its own content would be gone before it was read.
+    fs::write("same", "kept").unwrap();
+    fs::hard_link("same", "also").unwrap();
+    for name in ["same", "SAME", ".\\same", "also"] {
+        assert!(fs::copy("same", name).err().unwrap().kind() == ErrorKind::InvalidInput);
+        assert!(fs::read_to_string("same").unwrap() == "kept");
+    }
+    // A shorter file leaves nothing of the old one.
+    fs::write("copy", "longer").unwrap();
+    assert!(fs::copy("same", "copy").unwrap() == 4);
+    assert!(fs::read_to_string("copy").unwrap() == "kept");
 }
 
 fn main() {

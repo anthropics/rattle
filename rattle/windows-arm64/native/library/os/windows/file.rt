@@ -145,12 +145,25 @@ pub fn seek(file: u32, distance: i64, origin: u32) -> Result<u64, Code> {
     Ok(position)
 }
 
-/// Runs `call`, which gets the file's handle, and then puts the position back. A thread that uses the position
-/// meanwhile may find another, or have its own change undone.
+/// For `keeping_position`. Handles can share a position without knowing of each other, so there is one lock for all.
+static POSITIONING: AtomicUsize = AtomicUsize::new(0);
+
+/// Runs `call`, which gets the file's handle, and then puts the position back. A thread that reads, writes or seeks
+/// without an offset meanwhile may find another position, or have its own change undone.
 fn keeping_position<F: FnOnce(usize) -> Result<usize, Code> + Drop>(file: u32, call: F) -> Result<usize, Code> {
-    let position = seek(file, 0, FROM_CURRENT)?;
-    let outcome = call(handle_of(file));
-    seek(file, position.cast_signed(), FROM_START)?;
+    let lock = &POSITIONING as *const AtomicUsize as *const usize;
+    unsafe { calls::acquire_lock(lock) };
+    let outcome = match seek(file, 0, FROM_CURRENT) {
+        Ok(position) => {
+            let outcome = call(handle_of(file));
+            match seek(file, position.cast_signed(), FROM_START) {
+                Ok(_) => outcome,
+                Err(code) => Err(code),
+            }
+        }
+        Err(code) => Err(code),
+    };
+    unsafe { calls::release_lock(lock) };
     outcome
 }
 
@@ -178,11 +191,47 @@ pub fn write_at(file: u32, bytes: &[u8], offset: u64) -> Result<usize, Code> {
     })
 }
 
-/// What is written goes to the disk. Windows refuses that for a file that is only read, which has nothing to go.
+/// What is written goes to the disk, by whichever handle it was. An error if the file can't be written to.
 pub fn flush(file: u32) -> Result<(), Code> {
-    match done(calls::flush_file_buffers(handle_of(file))) {
-        Err(code) if code == ACCESS_DENIED => Ok(()),
+    let handle = handle_of(file);
+    match done(calls::flush_file_buffers(handle)) {
+        // This handle is only for reading.
+        Err(code) if code == ACCESS_DENIED => {
+            let writer = open_writer(handle)?;
+            let outcome = done(calls::flush_file_buffers(writer));
+            unsafe { calls::close_handle(writer) };
+            outcome
+        }
         outcome => outcome,
+    }
+}
+
+/// The most units that a path can have, and more.
+const LONGEST: usize = 0x8000;
+
+/// Another handle for the same file or folder, which can write to it.
+fn open_writer(handle: usize) -> Result<usize, Code> {
+    let writer = unsafe { calls::reopen_file(handle, GENERIC_WRITE, SHARED, 0) };
+    if writer != usize::MAX { return Ok(writer); }
+    let code = error::last();
+    let is_folder = match calls::get_file_information(handle) {
+        Some(it) => it.attributes & FOLDER != 0,
+        None => false,
+    };
+    // Windows opens no folder again but by its path.
+    if !is_folder { return Err(code); }
+    unsafe {
+        let path = calls::heap_alloc(LONGEST * 2) as *mut u16;
+        if path.is_null() { return Err(code); }
+        let size = calls::get_final_path_name(handle, path, LONGEST as u32) as usize;
+        let outcome = if size == 0 || size >= LONGEST {
+            Err(code)
+        } else {
+            let writer = calls::create_file(path as *const u16, GENERIC_WRITE, SHARED, OPEN_EXISTING, OPEN_FOLDERS | OPEN_LINK);
+            if writer == usize::MAX { Err(error::last()) } else { Ok(writer) }
+        };
+        calls::heap_free(path as *mut u8);
+        outcome
     }
 }
 

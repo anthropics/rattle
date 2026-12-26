@@ -29,12 +29,30 @@ pub(crate) fn of_path(path: &[u8]) -> io::Result<Vec<u16>> {
     if size <= MOST_WITHOUT_PREFIX || starts_with(full.as_slice(), DOT) || starts_with(full.as_slice(), QUESTION) {
         return Ok(full);
     }
+    Ok(with_prefix(full.as_slice()))
+}
+
+/// An absolute path that Windows takes as it is, however long. In others it changes names such as `nul` and `a.`,
+/// so this is for what is below a folder that Windows listed.
+pub(crate) fn verbatim(path: &[u8]) -> io::Result<String> {
+    let mut units = of_name(path)?;
+    if !starts_with(units.as_slice(), QUESTION) {
+        units = full_path(units.as_slice())?;
+        if !starts_with(units.as_slice(), DOT) && !starts_with(units.as_slice(), QUESTION) {
+            units = with_prefix(units.as_slice());
+        }
+    }
+    text_of(units.as_slice().split_at(units.len() - 1).0)
+}
+
+/// The path is absolute.
+fn with_prefix(full: &[u16]) -> Vec<u16> {
     let is_share = full[0] == BACKSLASH && full[1] == BACKSLASH;
     let (prefix, start): (&[u8], usize) = if is_share { (b"\\\\?\\UNC", 1) } else { (b"\\\\?\\", 0) };
     let mut long = Vec::with_capacity(prefix.len() + full.len());
     for byte in prefix { long.push(*byte as u16); }
-    for unit in full.as_slice().split_at(start).1 { long.push(*unit); }
-    Ok(long)
+    for unit in full.split_at(start).1 { long.push(*unit); }
+    long
 }
 
 /// As `of_path`, but as text and however long.

@@ -1,6 +1,6 @@
 //! A file's size, permissions and locks, and copying one.
 
-use os::windows::file;
+use os::windows::file::{self, Status};
 use crate::error;
 use crate::fmt::{self, Debug, Display, Formatter};
 use crate::fs::{AsPath, File, OpenOptions, Permissions};
@@ -92,7 +92,15 @@ pub fn copy<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<u6
         let message = message!(InvalidInput, "the source path is neither a regular file nor a symlink to a regular file");
         return Err(Error::with_message(message));
     }
-    let mut target = OpenOptions::new().write(true).create(true).truncate(true).open(to.as_ref())?;
+    // It keeps its content until it is known to be another file.
+    let mut target = OpenOptions::new().write(true).create(true).open(to.as_ref())?;
+    let there = target.metadata()?;
+    if there.is_file() {
+        if is_same(&source.metadata()?.status(), &there.status()) {
+            return Err(Error::with_message(message!(InvalidInput, "the source and the target are the same file")));
+        }
+        target.set_len(0)?;
+    }
     let mut buffer = Vec::zeroed(COPIED_BYTES);
     let mut count = 0u64;
     loop {
@@ -101,10 +109,14 @@ pub fn copy<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<u6
         target.write_all(buffer.as_slice().split_at(size).0)?;
         count += size as u64;
     }
-    if target.metadata()?.is_file() {
-        target.set_permissions(status.permissions())?;
-    }
+    if there.is_file() { target.set_permissions(status.permissions())?; }
     Ok(count)
+}
+
+/// Not every volume numbers its files, so the rest has to be equal too.
+fn is_same(one: &Status, other: &Status) -> bool {
+    one.volume == other.volume && one.index == other.index && one.size == other.size
+        && one.created == other.created && one.written == other.written
 }
 
 /// Why a lock wasn't taken at once.

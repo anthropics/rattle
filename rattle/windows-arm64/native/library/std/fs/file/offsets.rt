@@ -5,7 +5,8 @@ use crate::fs::File;
 use crate::io::{self, Error, message};
 use crate::os::windows::error_of;
 
-/// These leave the file's position where it is, unless another thread uses that meanwhile.
+/// These leave the file's position where it is, unless another thread reads, writes or seeks without an offset
+/// meanwhile.
 pub trait FileExt {
     /// The result is 0 at the end of the file.
     #[unconfined]

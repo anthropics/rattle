@@ -3,6 +3,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write};
 use std::os::windows::fs::FileExt;
+use std::sync::Arc;
+use std::thread;
 
 fn open(name: &str) -> File { OpenOptions::new().read(true).write(true).open(name).unwrap() }
 
@@ -62,8 +64,33 @@ fn takes_lists() {
     assert!(File::open("list").unwrap().write_vectored(&parts).err().unwrap().kind() == ErrorKind::PermissionDenied);
 }
 
+/// Each call moves the position and puts it back, so two at once could leave it at the other's place.
+fn leaves_the_position_to_threads() {
+    fs::write("shared.txt", "0123456789abcdefghij").unwrap();
+    let file = Arc::new(open("shared.txt"));
+    (&*file).seek(SeekFrom::Start(10)).unwrap();
+    let threads: Vec<_> = (0..4)
+        .map(|number| {
+            // Another handle has the same position.
+            let copy = file.try_clone().unwrap();
+            let file = file.clone();
+            thread::spawn(move || {
+                let mut one = [0u8; 1];
+                for _ in 0..2000 {
+                    file.read_exact_at(&mut one, number).unwrap();
+                    assert!(one[0] as u64 == 48 + number);
+                    copy.write_all_at(&one, number).unwrap();
+                }
+            })
+        })
+        .collect();
+    for it in threads { it.join().unwrap(); }
+    assert!((&*file).stream_position().unwrap() == 10);
+}
+
 fn main() {
     leaves_the_position();
+    leaves_the_position_to_threads();
     knows_the_end();
     reaches_far();
     takes_lists();

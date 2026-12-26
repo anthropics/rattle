@@ -83,8 +83,10 @@ pub fn remove_dir_all<P: AsPath + Drop>(path: P) -> io::Result<()> {
     let path = path.as_ref();
     let found = symlink_metadata(path)?.status();
     if found.is_link() { return remove_one(path, &found); }
+    // The names of the entries have to stay as they are.
+    let top = PathBuf::from(wide::verbatim(path.bytes())?);
     let mut open: Vec<Emptied> = Vec::new();
-    open.push(Emptied::open(path)?);
+    open.push(Emptied::open(top.as_path())?);
     while let Some(mut folder) = open.pop() {
         let Some(entry) = folder.entries.next() else {
             folder.finish()?;

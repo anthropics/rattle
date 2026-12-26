@@ -1,7 +1,7 @@
 #![dialect(Rust)]
 
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -72,6 +72,15 @@ fn reaches_the_disk() {
     let reader = File::open("a.txt").unwrap();
     reader.sync_all().unwrap();
     reader.sync_data().unwrap();
+    File::open(".").unwrap().sync_all().unwrap();
+
+    // Windows writes out only what may be written to. Without that, nothing was synced.
+    let mut permissions = reader.metadata().unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions("a.txt", permissions.clone()).unwrap();
+    assert!(reader.sync_all().err().unwrap().kind() == ErrorKind::PermissionDenied);
+    permissions.set_readonly(false);
+    fs::set_permissions("a.txt", permissions).unwrap();
 }
 
 fn main() {

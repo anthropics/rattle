@@ -1,5 +1,6 @@
 #![dialect(Rust)]
 
+use std::env;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -114,7 +115,25 @@ fn goes_deep() {
     assert!(!fs::exists("deep").unwrap());
 }
 
+/// Windows changes each of these in a usual path: to a device, to another name, or to the folder above.
+fn removes_unusual_names() {
+    let top = format!("\\\\?\\{}\\unusual", env::current_dir().unwrap().display());
+    for name in ["nul", "a.", "a ", "con.txt"] {
+        fs::create_dir(&top).unwrap();
+        fs::write(format!("{top}\\{name}"), "x").unwrap();
+        fs::remove_dir_all("unusual").unwrap();
+        assert!(!fs::exists("unusual").unwrap());
+    }
+    for name in ["nul", "a.", "a ", "..."] {
+        fs::create_dir_all(format!("{top}\\{name}\\{name}")).unwrap();
+        fs::write(format!("{top}\\{name}\\{name}\\inside"), "x").unwrap();
+        fs::remove_dir_all("unusual").unwrap();
+        assert!(!fs::exists("unusual").unwrap());
+    }
+}
+
 fn main() {
+    removes_unusual_names();
     makes();
     lists();
     lists_broken_names();

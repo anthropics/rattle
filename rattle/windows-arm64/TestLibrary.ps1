@@ -185,7 +185,9 @@ function Test-Program([IO.FileInfo]$File) {
     } catch { throw "$_`n$($said -join "`n")" }
     Assert-Imports $built.Executable
     $work = "$root/$name/work"
-    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+    # A failed test may have left names that need this kind of path, such as `nul`.
+    if (Test-Path -LiteralPath $work) { cmd /c rd /s /q "\\?\$([IO.Path]::GetFullPath($work))" }
+    if (Test-Path -LiteralPath $work) { throw "$work can't be removed." }
     [void][IO.Directory]::CreateDirectory($work)
     $code = if ([IO.File]::ReadAllLines($File.FullName)[0] -cmatch '^//= exit (\d+)$') { [int]$Matches[1] } else { 0 }
     $wanted = if (Test-Path "$sources/$name.txt") { [IO.File]::ReadAllText("$sources/$name.txt").Replace("`r`n","`n") } else { "ok`n" }
