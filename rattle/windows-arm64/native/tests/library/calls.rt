@@ -1,0 +1,8 @@
+#![dialect(Rust)]
+
+fn main() {
+    let id = std::os::windows::process_id();
+    assert!(id != 0 && id % 4 == 0);
+    assert!(id == std::os::windows::process_id());
+    println!("ok");
+}

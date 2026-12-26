@@ -1,0 +1,19 @@
+//! The functions of Windows's libraries that `os` and `std` call, and nothing else.
+//!
+//! A back end makes an import from a name with a `!`: the library, and then the function. Each argument
+//! takes a whole register, and so does the result. Windows leaves the upper half of a 32-bit result
+//! undefined, so the public functions here cut it off.
+
+#[system_call = "kernel32!GetCurrentProcessId"]
+unsafe fn raw_get_current_process_id() -> isize;
+
+pub fn get_current_process_id() -> u32 {
+    unsafe { raw_get_current_process_id() as u32 }
+}
+
+#[system_call = "kernel32!GetLastError"]
+unsafe fn raw_get_last_error() -> isize;
+
+pub fn get_last_error() -> u32 {
+    unsafe { raw_get_last_error() as u32 }
+}

@@ -48,7 +48,8 @@ fn declare_called(text: &str, out: &mut String) {
         let rest = &line[call + 5..];
         let Some(at) = rest.find(['@', '%']) else { continue };
         let name = &rest[at..];
-        if !name.starts_with("@llvm.") && !name.starts_with("@rattle_sys_") {
+        let is_import = line.ends_with("; import");
+        if !is_import && !name.starts_with("@llvm.") && !name.starts_with("@rattle_sys_") {
             continue;
         }
         let Some(open) = name.find('(') else { continue };
@@ -71,7 +72,8 @@ fn declare_called(text: &str, out: &mut String) {
                 || name == "@llvm.aarch64.hint";
             types.push(if is_flag { format!("{ty} immarg") } else { ty.to_string() });
         }
-        writeln!(out, "declare {result} {name}({})", types.join(", ")).unwrap();
+        let from = if is_import { "dllimport " } else { "" };
+        writeln!(out, "declare {from}{result} {name}({})", types.join(", ")).unwrap();
     }
 }
 

@@ -326,13 +326,18 @@ packed_struct! {
     struct Static { _id: Id, terms: Vec<Term>, ty: Ty, initial: Constant, writable: bool, }
 }
 
-/// A system call's name.
+/// A system call's name, which is a library, a `!` and a function for one of Windows.
 #[derive(Clone, Debug)]
 pub struct CallName(pub String);
 impl Read for CallName {
     fn read(input: &mut Reader<'_>) -> Result<Self> {
         let name = std::str::from_utf8(input.counted()?).map_err(|error| error.to_string())?;
-        if name.is_empty() || !name.bytes().all(|it| it.is_ascii_alphanumeric() || it == b'_') {
+        let (library, function) = name.split_once('!').unwrap_or(("system", name));
+        if library.is_empty()
+            || !library.bytes().all(|it| it.is_ascii_alphanumeric() || b"-_.".contains(&it))
+            || function.is_empty()
+            || !function.bytes().all(|it| it.is_ascii_alphanumeric() || it == b'_')
+        {
             return Err(format!("`{name}` is not a system call"));
         }
         Ok(CallName(name.into()))

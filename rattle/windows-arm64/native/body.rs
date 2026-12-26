@@ -1834,7 +1834,8 @@ impl<'p, 'a> Emitter<'p, 'a> {
             }
             Intrinsic::SystemCall(CallName(name)) => {
                 let ty = self.number_of(Concrete::Int(IntTy::I64));
-                if !SYSTEM_CALLS.contains(&name.as_str()) {
+                let import = name.split_once('!').map(|(_, function)| function);
+                if import.is_none() && !SYSTEM_CALLS.contains(&name.as_str()) {
                     return Ok(Some(Value { ty, kind: Kind::Now("-38".into()) }));
                 }
                 let mut arguments = Vec::new();
@@ -1851,9 +1852,17 @@ impl<'p, 'a> Emitter<'p, 'a> {
                     };
                     arguments.push(format!("i64 {it}"));
                 }
-                arguments.resize(6, "i64 0".into());
-                let it = self
-                    .set(&format!("call i64 @rattle_sys_{name}({})", arguments.join(", ")));
+                let it = if let Some(function) = import {
+                    // The registers for arguments. Windows would take a ninth from the stack.
+                    if arguments.len() > 8 {
+                        return Err(format!("`{name}` takes more than eight arguments"));
+                    }
+                    // `declare_called` looks for the comment.
+                    self.set(&format!("call i64 @{function}({}) ; import", arguments.join(", ")))
+                } else {
+                    arguments.resize(6, "i64 0".into());
+                    self.set(&format!("call i64 @rattle_sys_{name}({})", arguments.join(", ")))
+                };
                 Value { ty, kind: Kind::Now(it) }
             }
         };
