@@ -70,6 +70,8 @@ pub struct Program<'a> {
     /// The witnesses that have a table, by trait.
     pub tables: HashMap<Id, Vec<C>>,
     pub problems: BTreeMap<String, usize>,
+    /// The calls that Windows doesn't have, and who makes them.
+    pub refused: BTreeSet<String>,
     /// The program's own `main`, which the runtime calls.
     pub main: usize,
 }
@@ -96,8 +98,16 @@ impl<'a> Program<'a> {
             pending: Vec::new(),
             tables: HashMap::new(),
             problems: BTreeMap::new(),
+            refused: BTreeSet::new(),
             main: 0,
         }
+    }
+
+    pub fn refuse_call(&mut self, caller: usize, name: &str) {
+        // The symbol is `@"rNUMBER.NAME"`.
+        let symbol = &self.instances[caller].symbol;
+        let caller = symbol.split_once('.').map_or("", |(_, name)| name.trim_end_matches('"'));
+        self.refused.insert(format!("{caller} calls {name}, which Windows doesn't have"));
     }
 
     pub fn note(&mut self, problem: String) {

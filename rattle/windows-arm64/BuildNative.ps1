@@ -1,7 +1,7 @@
 #requires -Version 7.4
 # Build one program, and every crate below it, from the sources in this repository.
 # rattle-build checks the crates and writes their MIR. mir-native turns the MIR
-# into LLVM IR, and clang makes the executable from that and native/linux.c.
+# into LLVM IR, and clang makes the executable from that.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory,Position=0)][string]$Source,
@@ -101,11 +101,10 @@ Invoke-Alone $emitter {
     }
 }
 $files = $names | ForEach-Object { "$folder/mir/$_.mir" }
-Invoke-Step 'mir-native' { & $emitter $main "$folder/ir" ($Jobs * 4) @files }
+Invoke-Step 'mir-native' { & $emitter $main "$folder/ir" ($Jobs * 4) @files 2>&1 }
 
-Copy-Item -LiteralPath "$win/native/linux.c" -Destination "$folder/ir/linux.c"
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$objects = Get-ChildItem "$folder/ir/*" -Include '*.ll','linux.c' | Sort-Object Length -Descending |
+$objects = Get-ChildItem "$folder/ir/*.ll" | Sort-Object Length -Descending |
     ForEach-Object -ThrottleLimit $Jobs -Parallel {
         $said = clang "-O$using:Optimization" -Wno-override-module -c $_.FullName -o "$($_.FullName).o" 2>&1
         if ($LASTEXITCODE -ne 0) { throw "clang failed on $($_.Name): $($said | Select-Object -First 5)" }

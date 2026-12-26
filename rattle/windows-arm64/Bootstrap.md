@@ -20,6 +20,7 @@ $first = ./stage0/TestCompilerCrate.ps1 driver -StageCache ./build/compiler-cach
     -ModuleCache ./build/checker-cache -BatchesPerCheck 8 -Checker $antt
 $last = ./SelfBuild.ps1 -Compiler $first.Executable
 ./TestNative.ps1 -Compiler $last.Executable
+./TestLibrary.ps1 -Compiler $last.Executable
 ./BuildNative.ps1 native/tests/words.rt -Compiler $last.Executable -Directory ./build/words
 ```
 
@@ -39,13 +40,19 @@ makes the manifest from the `BUILD.bazel` files, and then an executable:
 `mir-native` reads the MIR of the whole program, instantiates what `main`
 reaches and writes LLVM IR, which clang compiles.
 
-- The target remains `x86_64-linux`, so `library/std` is upstream's.
-  [linux.c](native/linux.c) provides the system calls that it makes, with
-  Win32. Paths, threads, files, clocks and arguments work. Sockets don't.
-- From generation 2 on, the crates below the program are compiled from
-  `library` and `compiler` in this repository. `library` is upstream's. In
-  `compiler`, the port taught `syntax/expand`, `resolve` and `driver` the
-  target `aarch64-windows`.
+- Generations 2 and 3 build for `aarch64-windows`, and generation 1 for
+  `x86_64-linux`. [Compiler.ps1](native/Compiler.ps1) makes that change in a
+  copy of `driver` and `resolve`.
+- [Library.ps1](native/Library.ps1) copies upstream's `library/os` and
+  `library/std` and lays the files in [native/library](native/library) over
+  them. Those call Windows's DLLs directly. Paths, threads, files, folders,
+  clocks and arguments work. A program that uses sockets, signals or pipes
+  doesn't build, and the error names the calls. Until 26 December 2026 a C
+  file, `linux.c`, translated the library's Linux calls instead.
+- [TestLibrary.ps1](TestLibrary.ps1) tests that library.
+- From generation 2 on, the other crates below the program are compiled from
+  `library` and `compiler` in this repository. In `compiler`, the port taught
+  `syntax/expand`, `resolve` and `driver` the target `aarch64-windows`.
 - One crate is replaced. A
   [stand-in](stage0/bootstrap/codegen/lib.rt) for `compiler/backend/codegen`
   leaves out the x86-64 back end, so the driver can't write objects.

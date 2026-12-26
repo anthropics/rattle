@@ -30,7 +30,7 @@ fn declare_called(text: &str, out: &mut String) {
         let Some(at) = rest.find(['@', '%']) else { continue };
         let name = &rest[at..];
         let is_import = line.ends_with("; import");
-        if !is_import && !name.starts_with("@llvm.") && !name.starts_with("@rattle_sys_") {
+        if !is_import && !name.starts_with("@llvm.") {
             continue;
         }
         let Some(open) = name.find('(') else { continue };
@@ -84,6 +84,9 @@ fn run() -> Result<()> {
         return Err("`os` is not the one for Windows, which has the runtime".into());
     }
     let start = program.run(start, main)?;
+    if !program.refused.is_empty() {
+        return Err(Vec::from_iter(program.refused).join("\nerror: "));
+    }
 
     let write = |file: &str, text: &str| {
         fs::write(format!("{folder}/{file}"), text).map_err(|error| format!("{file}: {error}"))

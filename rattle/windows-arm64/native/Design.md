@@ -1,17 +1,18 @@
 # Native Windows ARM64: the library and the back end, in Rattle
 
-Status: approved on 2026-12-26, not yet built.
+Status: approved on 2026-12-26. Steps 1 and 2 of the [order of work](#order-of-work),
+the library, are done. The back end isn't built yet.
 
 ## Intent
 
-Today [BuildNative.ps1](../BuildNative.ps1) turns the compiler's MIR into a
+When this was written, [BuildNative.ps1](../BuildNative.ps1) turned the compiler's MIR into a
 Windows program with [mir-native](main.rs), 4,200 lines of Rust that write LLVM
-IR, and clang. The program then believes that it runs on Linux:
-[linux.c](linux.c) translates the library's Linux calls for Windows.
+IR, and clang. The program then believed that it ran on Linux:
+`linux.c` translated the library's Linux calls for Windows.
 
 This replaces all three with Rattle. The library calls Windows itself, and a
-Rattle program writes the machine code and the `.exe`. `linux.c` and
-`mir-native` are then deleted.
+Rattle program writes the machine code and the `.exe`. `linux.c` is deleted, and
+`mir-native` will be.
 
 ## Goals
 
@@ -31,7 +32,7 @@ Rattle program writes the machine code and the `.exe`. `linux.c` and
 - **Proofs.** The library's contracts about files and I/O describe Linux's
   calls, and the quick generator's describe x86-64. Neither covers what replaces
   them, and `rattle-build` doesn't check contracts.
-- What `linux.c` lacks today: sockets, signals, pipes, links and owners of files.
+- What `linux.c` lacked: sockets, signals, pipes and owners of files.
 - What the quick generator declines and neither the compiler nor its library
   uses. See [What it compiles](#what-it-compiles).
 - The optimizing generator, debug information, unwind tables, and the full
@@ -223,7 +224,7 @@ at a time.
 
 1. **The library.** A program for each area, with its edges: long paths, names
    outside ASCII, missing files, folders in use, closed output, offsets over
-   4 GiB. What `linux-test.c` checks today moves here before it is deleted.
+   4 GiB. This has what `linux-test.c` checked before it was deleted.
 2. **Encoder.** Each form of instruction, with its extreme operands, against
    what clang's assembler makes of the same text. This needs clang, and the
    build doesn't.
@@ -248,11 +249,12 @@ at a time.
 
 Each part is first tested with a known one on the other side.
 
-1. **The library, built by `mir-native`.** It learns to call `DLL!name` and the
+1. **The library, built by `mir-native`.** Done. It learns to call `DLL!name` and the
    Rattle runtime. First what the compiler needs: files, console, arguments,
    memory and threads. It made only five of the 51 Linux calls in the last
    self-build: open, read, write, close and status. `SelfBuild.ps1` passes.
-2. **The rest that `linux.c` has.** Test 1 passes, and `linux.c` is deleted.
+2. **The rest that `linux.c` had.** Done. Test 1 passes, and `linux.c` is deleted. A
+   call that Windows doesn't have stops the build.
 3. **First program from the back end.** Encoder, allocation and emission for
    integers, memory, calls and branches, statics and the `.exe`. `hello` runs.
 4. **All of it.** Floats, vectors, 128 bits, atomics, tables, thunks, and the

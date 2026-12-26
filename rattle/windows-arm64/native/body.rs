@@ -77,9 +77,6 @@ pub struct Emitter<'p, 'a> {
 
 const NO_VALUE: &str = "a generic argument has no value";
 
-/// None is left. Linux gives `ENOSYS` for any that it lacks.
-const SYSTEM_CALLS: &[&str] = &[];
-
 fn float_bits(format: Format, bits: u128) -> String {
     match format {
         Format::Binary32 => format!("bitcast (i32 {bits} to float)"),
@@ -1876,9 +1873,10 @@ impl<'p, 'a> Emitter<'p, 'a> {
                     let it = self.set(&format!("call i64 {report}(ptr {at}, i64 {size})"));
                     return Ok(Some(Value { ty, kind: Kind::Now(it) }));
                 }
-                if import.is_none() && !SYSTEM_CALLS.contains(&name.as_str()) {
-                    return Ok(Some(Value { ty, kind: Kind::Now("-38".into()) }));
-                }
+                let Some(import) = import else {
+                    self.program.refuse_call(self.number, name);
+                    return Ok(Some(Value { ty, kind: Kind::Now("0".into()) }));
+                };
                 let mut arguments = Vec::new();
                 for source in sources {
                     let value = self.read(source)?;
@@ -1893,17 +1891,12 @@ impl<'p, 'a> Emitter<'p, 'a> {
                     };
                     arguments.push(format!("i64 {it}"));
                 }
-                let it = if let Some(function) = import {
-                    // The registers for arguments. Windows would take a ninth from the stack.
-                    if arguments.len() > 8 {
-                        return Err(format!("`{name}` takes more than eight arguments"));
-                    }
-                    // `declare_called` looks for the comment.
-                    self.set(&format!("call i64 @{function}({}) ; import", arguments.join(", ")))
-                } else {
-                    arguments.resize(6, "i64 0".into());
-                    self.set(&format!("call i64 @rattle_sys_{name}({})", arguments.join(", ")))
-                };
+                // The registers for arguments. Windows would take a ninth from the stack.
+                if arguments.len() > 8 {
+                    return Err(format!("`{name}` takes more than eight arguments"));
+                }
+                // `declare_called` looks for the comment.
+                let it = self.set(&format!("call i64 @{import}({}) ; import", arguments.join(", ")));
                 Value { ty, kind: Kind::Now(it) }
             }
         };

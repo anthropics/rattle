@@ -7,7 +7,7 @@ The self-hosted compiler still emits x86-64 Linux code. The Windows
 experiment uses separate drivers and keeps the Linux verification theorem.
 
 The compiler's front end [builds itself on Windows ARM64](Bootstrap.md#the-compiler-builds-itself),
-with the standard library that it has on Linux. LLVM makes the machine
+with a standard library that calls Windows directly. LLVM makes the machine
 code, and proofs aren't checked. The [bootstrap report](Bootstrap.md) has
 the details, and what is left.
 
@@ -243,7 +243,8 @@ See the [Windows ARM64 ABI](https://learn.microsoft.com/en-us/cpp/build/arm64-wi
 
 The self-hosted resolver recognizes the new name in crate metadata.
 Its 2026 edition default remains Linux, and its driver still selects
-Linux for code generation and proofs. Its Rust-dialect conditional
+Linux for code generation and proofs. The self-build changes both
+[in a copy](native/Compiler.ps1). Its Rust-dialect conditional
 compilation settings are separate from the reference front end.
 
 ### Direct backend (default)
