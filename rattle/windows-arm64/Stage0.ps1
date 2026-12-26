@@ -14,6 +14,8 @@ param(
     [switch]$Collections,
     [switch]$Staged,
     [switch]$StreamBatches,
+    # Do the largest steps in smaller processes, for a program that needs more memory than there is.
+    [switch]$InParts,
     [string]$ModuleCache,
     [string[]]$SplitNames = @(),
     [hashtable]$DeclarationGroups = @{},
@@ -195,8 +197,13 @@ result = $compilerName $platform $core ($std) ($libraries) ($files)
 $file = "$dir/src/Lib.antt"
 [IO.File]::WriteAllText($file, $module.ReplaceLineEndings("`n")+"`n")
 $log = "$dir/antt.log"
-$answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
-if ($LASTEXITCODE) { throw "Stage 0 AnTT evaluation failed. See $log. $([IO.File]::ReadAllText($log))" }
+if ($InParts) {
+    if (!$StreamBatches) { throw '-InParts needs -StreamBatches.' }
+    $answer = & "$PSScriptRoot/stage0/AssembleInParts.ps1" $dir -Checker $Checker
+} else {
+    $answer = & $Checker nf -j 1 --no-cache --whole @arenaFlags --memory-limit "$($MemoryGiB)GiB" --step-limit 400000000000 $file result 2> $log
+    if ($LASTEXITCODE) { throw "Stage 0 AnTT evaluation failed. See $log. $([IO.File]::ReadAllText($log))" }
+}
 if ($StreamBatches) {
     $joined = Join-StageFragments $answer
     $code = $joined.Code
@@ -232,12 +239,13 @@ if ($Backend -eq 'LLVM') {
         [void][IO.Directory]::CreateDirectory("$PSScriptRoot/build")
         if (!(Test-Path -LiteralPath $emitter) -or
             (Get-ChildItem "$PSScriptRoot/stage0/*.rs" | Where-Object LastWriteTimeUtc -gt (Get-Item -LiteralPath $emitter).LastWriteTimeUtc)) {
-            & rustc +stable-aarch64-pc-windows-gnullvm --edition 2024 $src -o $emitter
+            & rustc +stable-aarch64-pc-windows-gnullvm --edition 2024 -O $src -o $emitter
             if ($LASTEXITCODE) { throw 'Failed to build the MIR to LLVM emitter.' }
         }
     }
     $llvm = "$dir/program.ll"
-    & $emitter "$dir/selection.txt" $llvm
+    $parts = if ($InParts) { 24 } else { @() }
+    & $emitter "$dir/selection.txt" $llvm @parts
     if ($LASTEXITCODE) { throw 'LLVM emission failed. See selection.txt and the MIR.' }
     $exe = "$dir/$name.exe"
     $candidate = "$dir/$([guid]::NewGuid()).exe"
@@ -256,9 +264,25 @@ if ($Backend -eq 'LLVM') {
     }
     $stackFlags = @()
     if ($StackReserveMiB) { $stackFlags += "-Wl,--stack,$($StackReserveMiB * 1MB)" }
+    # The unoptimized compiler exceeds the ARM64 BL range. Give the
+    # linker section boundaries where it can insert branch thunks.
+    $sectionFlags = @()
+    if ($StreamBatches) { $sectionFlags += '-ffunction-sections' }
+    $code = @($llvm)
+    if ($InParts) {
+        # One module of this size takes clang 29 GB at -O1, and a part of it about 1 GB.
+        $code = 0..($parts - 1) | ForEach-Object -ThrottleLimit 6 -Parallel {
+            $part = [IO.Path]::ChangeExtension($using:llvm, "$_")
+            $said = & clang --target=aarch64-w64-windows-gnu "-O$using:Optimization" @using:sectionFlags `
+                -Wno-override-module -c "$part.ll" -o "$part.obj" 2>&1
+            if ($LASTEXITCODE) { throw "Cannot compile part $_. $($said | Select-Object -First 5)" }
+            "$part.obj"
+        } | Sort-Object
+        if (@($code).Count -ne $parts) { throw 'Some parts of the program did not compile.' }
+    }
     try {
-        & clang --target=aarch64-w64-windows-gnu "-O$Optimization" -nostdlib @stackFlags `
-            '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' $llvm @objects $builtins -lkernel32 -o $candidate
+        & clang --target=aarch64-w64-windows-gnu "-O$Optimization" -nostdlib @stackFlags @sectionFlags `
+            '-Wl,--entry,entry,--subsystem,console,--no-insert-timestamp' @code @objects $builtins -lkernel32 -o $candidate
         if ($LASTEXITCODE) { throw 'Failed to link LLVM IR for ARM64.' }
         # Trusted inputs only. There is no model check or fuel limit for LLVM.
         if ($Run) {

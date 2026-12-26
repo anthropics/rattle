@@ -1,0 +1,319 @@
+//! What the interpreter and the driver use of the standard library, and Stage 0's lacks.
+//! It is a crate of its own because a change to `std` makes Stage 0 compile everything again.
+#![targets("aarch64-windows")]
+
+use std::cmp::Ordering;
+use std::iter::{FromIterator, IntoIterator, Iterator};
+
+pub trait MoreBits {
+    fn unbounded_shl(self, amount: u32) -> Self;
+    fn unbounded_shr(self, amount: u32) -> Self;
+    fn overflowing_add(self, other: Self) -> (Self, bool);
+    fn overflowing_sub(self, other: Self) -> (Self, bool);
+    fn carrying_add(self, other: Self, carry: bool) -> (Self, bool);
+    fn borrowing_sub(self, other: Self, borrow: bool) -> (Self, bool);
+    fn carrying_mul(self, other: Self, carry: Self) -> (Self, Self);
+    fn swap_bytes(self) -> Self;
+    fn reverse_bits(self) -> Self;
+    fn wrapping_mul(self, other: Self) -> Self;
+    fn leading_zeros(self) -> u32;
+    fn trailing_zeros(self) -> u32;
+}
+
+const HALF: u128 = 0xffff_ffff_ffff_ffff;
+
+impl MoreBits for u128 {
+    fn unbounded_shl(self, amount: u32) -> u128 { if amount < 128 { self << amount } else { 0 } }
+
+    fn unbounded_shr(self, amount: u32) -> u128 { if amount < 128 { self >> amount } else { 0 } }
+
+    fn overflowing_add(self, other: u128) -> (u128, bool) {
+        let room = u128::MAX - self;
+        if other > room { (other - room - 1, true) } else { (self + other, false) }
+    }
+
+    fn overflowing_sub(self, other: u128) -> (u128, bool) {
+        if other > self { (u128::MAX - (other - self) + 1, true) } else { (self - other, false) }
+    }
+
+    fn carrying_add(self, other: u128, carry: bool) -> (u128, bool) {
+        let (sum, first) = self.overflowing_add(other);
+        let (sum, second) = sum.overflowing_add(carry as u128);
+        (sum, first || second)
+    }
+
+    fn borrowing_sub(self, other: u128, borrow: bool) -> (u128, bool) {
+        let (rest, first) = self.overflowing_sub(other);
+        let (rest, second) = rest.overflowing_sub(borrow as u128);
+        (rest, first || second)
+    }
+
+    // The low half first. No sum here is over 128 bits, except where it is counted.
+    fn carrying_mul(self, other: u128, carry: u128) -> (u128, u128) {
+        let (a, b) = (self >> 64, self & HALF);
+        let (c, d) = (other >> 64, other & HALF);
+        let low = b * d;
+        let middle = a * d + (low >> 64);
+        let cross = b * c + (middle & HALF);
+        let high = a * c + (middle >> 64) + (cross >> 64);
+        let (sum, carried) = ((cross & HALF) << 64 | low & HALF).overflowing_add(carry);
+        (sum, high + carried as u128)
+    }
+
+    fn swap_bytes(self) -> u128 {
+        let mut rest = self;
+        let mut swapped = 0u128;
+        for _ in 0u32..16 {
+            swapped = swapped << 8 | rest & 0xff;
+            rest = rest >> 8;
+        }
+        swapped
+    }
+
+    fn reverse_bits(self) -> u128 {
+        let mut rest = self;
+        let mut reversed = 0u128;
+        for _ in 0u32..128 {
+            reversed = reversed << 1 | rest & 1;
+            rest = rest >> 1;
+        }
+        reversed
+    }
+
+    fn wrapping_mul(self, other: u128) -> u128 { self.carrying_mul(other, 0).0 }
+
+    fn leading_zeros(self) -> u32 { self.reverse_bits().trailing_zeros() }
+
+    fn trailing_zeros(self) -> u32 {
+        let mut rest = self;
+        let mut count = 0u32;
+        while count < 128 && rest & 1 == 0 {
+            rest = rest >> 1;
+            count += 1;
+        }
+        count
+    }
+}
+
+pub trait Rotate {
+    fn rotate_right(self, amount: u32) -> Self;
+}
+
+impl Rotate for u32 {
+    fn rotate_right(self, amount: u32) -> u32 {
+        let by = amount % 32;
+        if by == 0 { self } else { self >> by | self << (32 - by) }
+    }
+}
+
+pub trait Division {
+    fn checked_div(self, other: Self) -> Option<Self>;
+    fn checked_rem(self, other: Self) -> Option<Self>;
+}
+
+impl Division for usize {
+    fn checked_div(self, other: usize) -> Option<usize> { if other == 0 { None } else { Some(self / other) } }
+
+    fn checked_rem(self, other: usize) -> Option<usize> { if other == 0 { None } else { Some(self % other) } }
+}
+
+impl Division for u128 {
+    fn checked_div(self, other: u128) -> Option<u128> { if other == 0 { None } else { Some(self / other) } }
+
+    fn checked_rem(self, other: u128) -> Option<u128> { if other == 0 { None } else { Some(self % other) } }
+}
+
+pub trait MoreSizes {
+    fn div_ceil(self, other: Self) -> Self;
+    fn clamp(self, least: Self, most: Self) -> Self;
+}
+
+impl MoreSizes for u64 {
+    fn div_ceil(self, other: u64) -> u64 { self / other + (self % other != 0) as u64 }
+
+    fn clamp(self, least: u64, most: u64) -> u64 {
+        if self < least { least } else if self > most { most } else { self }
+    }
+}
+
+pub trait Multiples {
+    fn is_multiple_of(self, other: Self) -> bool;
+}
+
+impl Multiples for usize {
+    fn is_multiple_of(self, other: usize) -> bool { if other == 0 { self == 0 } else { self % other == 0 } }
+}
+
+impl Multiples for u64 {
+    fn is_multiple_of(self, other: u64) -> bool { if other == 0 { self == 0 } else { self % other == 0 } }
+}
+
+pub trait NextMultiple {
+    fn checked_next_multiple_of(self, other: Self) -> Option<Self>;
+}
+
+impl NextMultiple for u64 {
+    fn checked_next_multiple_of(self, other: u64) -> Option<u64> {
+        if other == 0 { return None; }
+        let rest = self % other;
+        if rest == 0 { return Some(self); }
+        let more = other - rest;
+        if more > 0xffff_ffff_ffff_ffff - self { None } else { Some(self + more) }
+    }
+}
+
+pub trait MoreOrder {
+    fn is_lt(self) -> bool;
+    fn is_ne(self) -> bool;
+    fn then_with<F: FnOnce() -> Ordering + Drop>(self, f: F) -> Ordering;
+}
+
+impl MoreOrder for Ordering {
+    fn is_lt(self) -> bool { self == Ordering::Less }
+
+    fn is_ne(self) -> bool { self != Ordering::Equal }
+
+    fn then_with<F: FnOnce() -> Ordering + Drop>(self, f: F) -> Ordering {
+        if self == Ordering::Equal { f() } else { self }
+    }
+}
+
+pub trait MoreVec<T> {
+    fn swap_remove(&mut self, at: usize) -> T;
+    fn sort_unstable_by<F: FnMut(&T, &T) -> Ordering + Drop>(&mut self, compare: F);
+    fn dedup_by_key<K: PartialEq + Drop, F: FnMut(&T) -> K + Drop>(&mut self, key: F);
+}
+
+impl<T: Drop> MoreVec<T> for Vec<T> {
+    fn swap_remove(&mut self, at: usize) -> T {
+        let last = self.len() - 1;
+        self.swap(at, last);
+        self.remove(last)
+    }
+
+    fn sort_unstable_by<F: FnMut(&T, &T) -> Ordering + Drop>(&mut self, compare: F) { self.sort_by(compare); }
+
+    // `F` takes the element mutably in `std`. No key here needs that.
+    fn dedup_by_key<K: PartialEq + Drop, F: FnMut(&T) -> K + Drop>(&mut self, mut key: F) {
+        let mut previous = None;
+        self.retain(|it| {
+            let own = key(it);
+            let is_new = match &previous { Some(old) => *old != own, None => true };
+            previous = Some(own);
+            is_new
+        });
+    }
+}
+
+pub trait MoreOption<T> {
+    fn unwrap_or_default(self) -> T where T: Default;
+    fn unwrap_or_else<F: FnOnce() -> T + Drop>(self, f: F) -> T;
+}
+
+impl<T: Drop> MoreOption<T> for Option<T> {
+    fn unwrap_or_default(self) -> T where T: Default {
+        match self { Some(it) => it, None => T::default() }
+    }
+
+    fn unwrap_or_else<F: FnOnce() -> T + Drop>(self, f: F) -> T {
+        match self { Some(it) => it, None => f() }
+    }
+}
+
+pub trait Unzip<A, B> {
+    fn unzip(self) -> (Option<A>, Option<B>);
+}
+
+impl<A: Drop, B: Drop> Unzip<A, B> for Option<(A, B)> {
+    fn unzip(self) -> (Option<A>, Option<B>) {
+        match self { Some((a, b)) => (Some(a), Some(b)), None => (None, None) }
+    }
+}
+
+pub trait TextOption {
+    fn as_deref(&self) -> Option<&str>;
+}
+
+impl TextOption for Option<String> {
+    fn as_deref(&self) -> Option<&str> {
+        match self { Some(it) => Some(it.as_str()), None => None }
+    }
+}
+
+/// Stage 0 has `ok` and `is_ok_and` only for an error that is `Copy`.
+pub trait MoreResult<T, E> {
+    fn ok(self) -> Option<T>;
+    fn is_ok_and<F: FnOnce(T) -> bool + Drop>(self, check: F) -> bool;
+    fn err(self) -> Option<E>;
+    fn unwrap(self) -> T;
+    fn or(self, other: Result<T, E>) -> Result<T, E>;
+    fn map<U, F: FnOnce(T) -> U + Drop>(self, f: F) -> Result<U, E>;
+}
+
+impl<T: Drop, E: Drop> MoreResult<T, E> for Result<T, E> {
+    fn ok(self) -> Option<T> {
+        match self { Ok(it) => Some(it), Err(_) => None }
+    }
+
+    fn is_ok_and<F: FnOnce(T) -> bool + Drop>(self, check: F) -> bool {
+        match self { Ok(it) => check(it), Err(_) => false }
+    }
+
+    fn unwrap(self) -> T {
+        match self { Ok(it) => it, Err(_) => unreachable!() }
+    }
+
+    fn or(self, other: Result<T, E>) -> Result<T, E> {
+        match self { Ok(it) => Ok(it), Err(_) => other }
+    }
+
+    fn map<U, F: FnOnce(T) -> U + Drop>(self, f: F) -> Result<U, E> {
+        match self { Ok(it) => Ok(f(it)), Err(error) => Err(error) }
+    }
+
+    fn err(self) -> Option<E> {
+        match self { Ok(_) => None, Err(it) => Some(it) }
+    }
+}
+
+/// The parts of `size` elements, of which the last may have fewer.
+pub fn chunks<T>(all: &[T], size: usize) -> Chunks<'_, T> { Chunks { rest: all, size } }
+
+pub struct Chunks<'a, T> { rest: &'a [T], size: usize }
+
+impl<'a, T> Iterator for Chunks<'a, T> {
+    type Item = &'a [T];
+
+    fn next(&mut self) -> Option<&'a [T]> {
+        if self.rest.is_empty() { return None; }
+        let (first, rest) = self.rest.split_at(self.size.min(self.rest.len()));
+        self.rest = rest;
+        Some(first)
+    }
+}
+
+/// It only shrinks, which is all that the interpreter's standard input does.
+#[derive(Drop)]
+pub struct VecDeque<T> { items: Vec<T>, next: usize }
+
+impl<T: Copy + Drop> VecDeque<T> {
+    pub fn len(&self) -> usize { self.items.len() - self.next }
+
+    pub fn pop_front(&mut self) -> Option<T> {
+        let found = *self.items.get(self.next)?;
+        self.next += 1;
+        Some(found)
+    }
+}
+
+impl<T: Drop> FromIterator<T> for VecDeque<T> {
+    fn from_iter<I>(items: I) -> Self
+    where
+        I: IntoIterator<Item = T> + Drop,
+        I::IntoIter: Drop,
+    {
+        let mut all = Vec::new();
+        for item in items { all.push(item); }
+        VecDeque { items: all, next: 0 }
+    }
+}

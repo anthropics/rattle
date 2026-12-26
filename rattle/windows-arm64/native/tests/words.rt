@@ -1,0 +1,25 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+fn main() {
+    let text = "the cat and the dog and the bird";
+    let mut counts = HashMap::new();
+    for word in text.split(' ') {
+        let count = match counts.get(&String::from(word)) { Some(it) => *it, None => 0u32 };
+        counts.insert(String::from(word), count + 1);
+    }
+    let mut words = Vec::new();
+    for (word, count) in counts.iter() { words.push((*count, word.clone())); }
+    words.sort();
+    for (count, word) in words.iter().rev() { println!("{word}: {count}"); }
+
+    let total = Arc::new(Mutex::new(0u64));
+    let mut threads = Vec::new();
+    for it in 0..4u64 {
+        let total = total.clone();
+        threads.push(std::thread::spawn(move || { for at in 0..1000 { *total.lock() += at * it; } }));
+    }
+    for thread in threads { thread.join(); }
+    println!("total {}", *total.lock());
+    println!("{:>8.3}|{:#x}|{:?}", 3.14159f64, 255, Some("ok"));
+}

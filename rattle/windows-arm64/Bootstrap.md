@@ -1,11 +1,119 @@
 # Can Rattle build itself on Windows ARM64?
 
-**No.** Stage 0 can build the Rattle syntax parser and a Windows ARM64
-backend written in Rattle.
-It uses an adapted bootstrap entry point, the compiler's option parser,
-the object format and a Windows implementation of the object and link
-steps. The upstream front end, general code generator and other Stage 1
-steps still need porting. No full Windows Stage 1 compiler has been built.
+**Yes, without its proofs and its own back end.** Stage 0 builds this
+repository's compiler driver as a native Windows program. That program
+compiles the standard library and the compiler, and the result compiles them
+again to the same bytes. [mir-native](native/main.rs), written in Rust, and
+clang still turn MIR into machine code, and no contract is checked.
+See [The compiler builds itself](#the-compiler-builds-itself).
+
+A separate pair of Rattle programs compiles small sources into Windows ARM64
+executables with a back end that is written in Rattle too.
+
+## The compiler builds itself
+
+From `rattle/windows-arm64`, with LLVM MinGW, `rustc` and an AnTT that has
+multi-query support, run
+
+```powershell
+$first = ./stage0/TestCompilerCrate.ps1 driver -StageCache ./build/compiler-cache `
+    -ModuleCache ./build/checker-cache -BatchesPerCheck 8 -Checker $antt
+$last = ./SelfBuild.ps1 -Compiler $first.Executable
+./TestNative.ps1 -Compiler $last.Executable
+./BuildNative.ps1 native/tests/words.rt -Compiler $last.Executable -Directory ./build/words
+```
+
+| Generation | Compiled by | Time |
+|---|---|---|
+| 1 | Stage 0, the reference front end in AnTT | hours from nothing, about 15 minutes if only the program changed |
+| 2 | generation 1 | 45 s |
+| 3 | generation 2 | 18 s |
+
+[SelfBuild.ps1](SelfBuild.ps1) makes generations 2 and 3. It requires the
+same MIR for each of the 42 crates and the same executable, byte for byte.
+
+[rattle-build.rt](stage0/bootstrap/rattle-build.rt) is the program in all
+three. It runs the compiler's [driver](../compiler/driver/src/lib.rt) on the
+crates of a manifest and writes the MIR of each. [BuildNative.ps1](BuildNative.ps1)
+makes the manifest from the `BUILD.bazel` files, and then an executable:
+`mir-native` reads the MIR of the whole program, instantiates what `main`
+reaches and writes LLVM IR, which clang compiles.
+
+- The target remains `x86_64-linux`, so `library/std` is upstream's.
+  [linux.c](native/linux.c) provides the system calls that it makes, with
+  Win32. Paths, threads, files, clocks and arguments work. Sockets don't.
+- From generation 2 on, the crates below the program are compiled from
+  `library` and `compiler` in this repository. `library` is upstream's. In
+  `compiler`, the port taught `syntax/expand`, `resolve` and `driver` the
+  target `aarch64-windows`.
+- One crate is replaced. A
+  [stand-in](stage0/bootstrap/codegen/lib.rt) for `compiler/backend/codegen`
+  leaves out the x86-64 back end, so the driver can't write objects.
+- Generation 1 has small edits where Stage 0 lacks a method or a rule.
+  `Update-Driver` and `Update-Interpreter` in
+  [BootstrapSources.ps1](stage0/BootstrapSources.ps1) list them, and
+  [TestShims.ps1](stage0/TestShims.ps1) compares what stands in for the
+  library with Rust's.
+- `rattle-build` checks types and borrows. It doesn't check contracts or
+  proofs, so this says nothing about the compiler's correctness.
+
+Two steps of generation 1 need more memory in one process than a machine
+with 16 GB has. [AdvanceInParts.ps1](stage0/AdvanceInParts.ps1) and
+[AssembleInParts.ps1](stage0/AssembleInParts.ps1) do them in smaller ones
+that fit, and give the same text. `mir-llvm` also splits
+the program, since clang takes 29 GB for one module of its size at `-O1`.
+Run nothing else that is large meanwhile.
+
+## Native source compiler
+
+From `rattle/windows-arm64` in a kit built with `-WithCompiler`, run
+
+```powershell
+./CompileArm64.ps1 examples/stage0.rt -Compiler ./tools/rattle-compile.exe -Run
+./stage0/TestNativeCompiler.ps1
+```
+
+The [source compiler](stage0/bootstrap/rattle-compile.rt) reads a single
+trusted UTF-8 file targeting `aarch64-windows`. It uses the upstream
+parser, resolver, trait solver, body type checker, elaborator, borrow
+checker and lowerer. It calls `known::admit_unproved` and writes packed
+MIR (`.rmi`). The Rattle backend selects instructions, writes an object
+(`.rto`) and links a Windows executable. The PowerShell driver runs
+the image in the AnTT model before publishing the three artifacts.
+`-Run` also executes it on Windows and compares the exit codes.
+
+This tests concrete executions. It does not prove contracts, verify
+the compiler, or establish that arbitrary MIR is safe. Use ordinary
+functions over bytes and booleans with a parameterless `main` returning
+`u8`. There is no library loading, macro expansion, general generic
+instantiation, external linking or Windows API access on this path.
+
+For a checkout, build the tools with Stage 0 and LLVM MinGW. The 27
+libraries share a trusted local stage cache. Use an AnTT build with
+multi-query support for `-BatchesPerCheck 8`. A cold build can take
+hours. Run one build at a time.
+
+```powershell
+$cache = './build/compiler-cache'
+$backend = ./stage0/BuildArm64Backend.ps1 -StageCache $cache
+$compiler = ./stage0/TestCompilerCrate.ps1 compile -StageCache $cache `
+    -ModuleCache ./build/checker-cache -BatchesPerCheck 8
+$tools = @{ Compiler = $compiler.Executable; Emitter = $backend.Executable }
+./stage0/TestNativeCompiler.ps1 @tools
+./CompileArm64.ps1 examples/stage0.rt @tools -Run
+```
+
+The compiler build defaults to a 48-million-node arena, 32 MiB stack
+reserve and `-Optimization 0`. The unoptimized executable exceeds the
+128 MiB reach of an ARM64 direct call. Per-function sections allow the
+linker to insert branch thunks. Use `-Optimization 2` for packaging.
+The portable run needs PowerShell and the bundled tools only.
+
+The test checks nine programs including recursion, eight register
+parameters, a forward call, two loop forms and a Boolean return.
+It also checks eight failures spanning syntax, name resolution, target,
+entry point, type and borrow checking, unsupported instructions and a
+modeled arithmetic fault. Rejected programs must preserve earlier files.
 
 ## Native ARM64 object and link steps
 
@@ -23,7 +131,7 @@ argument and pool setup, replaces early output deletion with option
 validation and publishes files through the Windows writer. The entry
 point calls the [Windows CLI](stage0/bootstrap/arm64/lib.rt).
 
-For Rattle sources the reference front end selects instructions in AnTT. The native
+Without `-Compiler` the reference front end selects instructions in AnTT. The native
 `object --baseline` step consumes its `selection.txt` and writes a single
 `.rto` with a closed program and a constant for its unwind table. The
 declaration names the crate and marks the Direct ARM64 format. The
@@ -637,6 +745,26 @@ that returning a `u8` parameter succeeds and returning `true` for the
 same result type yields `MismatchedTypes`. All 2,301 items translated.
 The test and allocation checks passed at both optimization levels.
 
+## Elaboration
+
+The combined build includes all 120 files of
+[elaborate](../compiler/elaborate/src/lib.rt). Its 2,988 items translated
+in 38 batches. Elaboration turns a type-checked tree into typed bodies
+for borrow checking and lowering. The Windows build uses the upstream
+sources with the crate target changed. In a staged copy of the
+[held-trait solver](../compiler/traits/held/src/rules.rt), the import of
+`BinaryHeap` points to a [local max-heap](stage0/bootstrap/heap.rt).
+
+```powershell
+# From rattle/windows-arm64
+./stage0/TestElaborationSupport.ps1 -StageCache ./build/compiler-cache
+```
+
+This smaller test covers heap operations with duplicate keys, stable
+sorting of signed enum discriminants, inclusive ranges ending at
+`usize::MAX`, checked subtraction, mutable subslices and resizing nested
+vectors. It runs with allocation checks at `-O0` and `-O2`.
+
 ## Resolver operations
 
 ```powershell
@@ -949,15 +1077,13 @@ It cannot diagnose a failure before name resolution.
 
 ## Next milestones
 
-1. **Support the other bootstrap steps.** Connect the resolver, type
-   checker and complete link version graph to the entry point. Integrate
-   the Windows writer with the remaining file and import handling.
-2. **Scale to the Stage 1 graph.** Build the remaining dependencies.
-   The Windows checkpoints contain reference
-   compiler state. Upstream builds interfaces, codegen interfaces and
-   objects per crate.
-3. **Generate Windows code for the whole language.** The [driver](../compiler/driver/src/outputs.rt)
+1. **Build the command line.** `rattle-build` is a small program around the
+   driver. The upstream [command](../compiler/cli/rattle) also resolves
+   packages, keeps outputs and starts other steps.
+2. **Generate Windows code in Rattle.** The [driver](../compiler/driver/src/outputs.rt)
    selects `X64Linux` and the [backend](../compiler/backend/codegen/src/program.rt)
-   selects Linux startup. Stage 1 needs a Windows ARM64 output path to
-   build Stage 2. The full compiler also links a Rust AnTT image through
+   selects Linux startup. The [ARM64 backend](stage0/bootstrap/arm64) here
+   covers a small subset. Until it covers the language, `mir-native` and clang
+   are trusted.
+3. **Check the proofs.** The full compiler links a Rust AnTT image through
    the upstream Linux build. That integration needs a Windows equivalent.

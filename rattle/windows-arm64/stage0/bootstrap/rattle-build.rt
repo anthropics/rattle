@@ -1,0 +1,150 @@
+//! Checks the crates of a manifest, in order, and writes the MIR of each to
+//! `FOLDER/NAME.mir`. The program mir-native then makes one executable from them.
+//!
+//! A line of the manifest is `NAME|ROOT|KIND|DEPENDENCIES`. The kind is `library`
+//! for a crate that `std` is made from. The dependencies are names from earlier
+//! lines, with a comma between two.
+//!
+//! The file has each batch of the crate's items as a unit, after its size in eight
+//! bytes. The same source builds with Stage 0 and with the compiler that it makes.
+#![targets("aarch64-windows", "x86_64-linux")]
+
+use driver::{Diagnostic, Session};
+use engine::Mode;
+use files::Disk;
+use limits::{CompilationConfig, EffortConfig};
+use mir_library::Layouts;
+use pool::Pool;
+use resolve::Interface;
+use std::io::{self, Write};
+
+const MOST_ERRORS: usize = 20;
+const THREADS: usize = 8;
+
+/// What the crates above this one are checked against.
+#[derive(Drop)]
+struct Built {
+    name: String,
+    types: Interface,
+    layouts: Layouts,
+}
+
+fn report(message: &str) {
+    let _ = io::stderr().write_all(message.as_bytes());
+    let _ = io::stderr().write_all(b"\n");
+}
+
+/// The module's path and the line.
+fn place_of(session: &Session, found: &Diagnostic) -> String {
+    for module in session.modules() {
+        if module.id() == found.module() {
+            let start = found.span().start() as usize;
+            let mut line = 1usize;
+            let mut at = 0usize;
+            for byte in module.source().as_str().as_bytes() {
+                if at >= start { break; }
+                if *byte == b'\n' { line += 1; }
+                at += 1;
+            }
+            return format!("{}:{}", module.path(), line);
+        }
+    }
+    String::from("?")
+}
+
+fn report_all(session: &Session, errors: &[Diagnostic]) -> String {
+    let mut printed = 0usize;
+    for found in errors {
+        if printed == MOST_ERRORS { break; }
+        let name = found.name().unwrap_or("");
+        report(&format!("{}: {:?} {}", place_of(session, found), *found.error(), name));
+        printed += 1;
+    }
+    format!("{} errors", errors.len())
+}
+
+fn check(line: &str, folder: &str, built: &mut Vec<Built>, pool: &Pool) -> Result<(), String> {
+    let mut fields = line.split('|');
+    let (Some(name), Some(root), Some(kind), Some(needs)) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(String::from("the line needs four fields"));
+    };
+
+    let mut types = Vec::new();
+    let mut layouts = Vec::new();
+    for need in needs.split(',') {
+        if need.is_empty() { continue; }
+        let mut is_found = false;
+        for it in built.iter() {
+            if it.name.as_str() == need {
+                types.push(it.types.clone());
+                layouts.push(it.layouts.clone());
+                is_found = true;
+            }
+        }
+        if !is_found { return Err(format!("no earlier line has {}", need)); }
+    }
+
+    let limits = CompilationConfig::default();
+    let effort = EffortConfig::default();
+    let mut session = Session::new(Mode::OneShot, name, limits, effort, types, &[]);
+    session.set_layouts(&layouts);
+    session.omit_library();
+    session.set_may_be_library(kind == "library");
+    if let Err((path, _)) = session.load(&Disk, root, pool) {
+        return Err(format!("cannot load {}", path));
+    }
+
+    let types = match session.interface(pool) {
+        Ok(it) => it,
+        Err(errors) => return Err(report_all(&session, &errors)),
+    };
+    let layouts = match session.codegen_interface(pool) {
+        Ok(it) => it,
+        Err(errors) => return Err(report_all(&session, &errors)),
+    };
+    let units = match session.check(pool) {
+        Ok(it) => it,
+        Err(errors) => return Err(report_all(&session, &errors)),
+    };
+
+    let mut file = Vec::new();
+    for unit in &units {
+        let bytes = encoding::to_bytes(&**unit);
+        file.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+        file.extend_from_slice(&bytes);
+    }
+    let path = format!("{}/{}.mir", folder, name);
+    if std::fs::write(path.as_str(), &file).is_err() {
+        return Err(format!("cannot write {}", path));
+    }
+    built.push(Built { name: String::from(name), types, layouts: Layouts::Made(layouts) });
+    Ok(())
+}
+
+fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 2; };
+    let mut paths = args.skip(1);
+    let (Some(manifest), Some(folder), None) = (paths.next(), paths.next(), paths.next()) else {
+        report("usage  rattle-build MANIFEST FOLDER");
+        return 2;
+    };
+    let Ok(text) = std::fs::read_to_string(manifest.as_str()) else {
+        report("cannot read the manifest");
+        return 2;
+    };
+
+    let pool = Pool::new(THREADS);
+    let mut built = Vec::new();
+    for line in text.as_str().split('\n') {
+        let line = line.trim();
+        if line.is_empty() { continue; }
+        report(line);
+        if let Err(why) = check(line, folder.as_str(), &mut built, &pool) {
+            report(&why);
+            return 1;
+        }
+    }
+    0
+}

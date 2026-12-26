@@ -1,6 +1,8 @@
 # Mirror dependencies(), crates(), name() and root() in bootstrap/steps.sh.
 # This intentionally reads the same line-oriented subset of BUILD.bazel.
-function Get-BootstrapGraph([string]$Entry) {
+# Replace gives a crate's dependencies when a Windows build supplies its
+# sources. Its BUILD.bazel is then not read.
+function Get-BootstrapGraph([string]$Entry, [hashtable]$Replace = @{}) {
     $ordered = [ordered]@{}
     $visiting = [Collections.Generic.HashSet[string]]::new()
     function Visit-Crate([string]$Label) {
@@ -9,8 +11,10 @@ function Get-BootstrapGraph([string]$Entry) {
         $folder = $Label.Split(':')[0]
         $deps = @(
             if ($Label -cne 'library/core') { 'library/core' }
-            foreach ($line in Get-Content -LiteralPath "$rattle/$folder/BUILD.bazel") {
-                if ($line -cmatch '^ *(?:deps = \[)?"//([^"]+)') { $Matches[1] }
+            if ($Replace.ContainsKey($Label)) { $Replace[$Label] } else {
+                foreach ($line in Get-Content -LiteralPath "$rattle/$folder/BUILD.bazel") {
+                    if ($line -cmatch '^ *(?:deps = \[)?"//([^"]+)') { $Matches[1] }
+                }
             }
         )
         foreach ($dep in $deps) { Visit-Crate $dep }

@@ -1,0 +1,118 @@
+#![targets("aarch64-windows")]
+// A single trusted source file of ordinary functions. The ARM64 selector
+// checks that the packed program is closed and fits its scalar subset.
+use base::{ItemId, SourceFile};
+use known::{Body, Listing, admit_unproved};
+use pool::Pool;
+use resolve::{BodyScope, BuildTarget, Source, resolve_crate};
+use std::io::{self, Write};
+use std::sync::Arc;
+use syntax::{ItemKind, parse_body_text, parse_source};
+use traits::Solver;
+use types::{Inference, Tested};
+
+fn compile(source: String) -> Result<Vec<u8>, &'static str> {
+    let app = ItemId::root("app");
+    let entry = app.child("main");
+    let Ok(source) = SourceFile::new(source) else { return Err("invalid source"); };
+    let file = Arc::new(parse_source(source));
+    if !file.file().errors().is_empty() { return Err("invalid item syntax"); }
+    let pool = Pool::new(1);
+    let sources = [Source::new(app, &file)];
+    let resolved = resolve_crate(&pool, "app", &sources, &[]);
+    if !resolved.errors.is_empty() { return Err("name resolution failed"); }
+    let Some(impls) = &resolved.impls else { return Err("missing implementations"); };
+    let definitions = &resolved.definitions;
+    if !definitions.targets().contains(&BuildTarget::Arm64Windows) {
+        return Err("source does not target Windows ARM64");
+    }
+    let items = definitions.items();
+    let mut typed = typeck::Scratch::new();
+    let mut syntax = syntax::Scratch::new();
+    let mut draft = elaborate::Scratch::new();
+    let mut lowering = lower::Scratch::new();
+    let mut out = lower::Lowered::new();
+    for location in &resolved.locations {
+        let id = location.id;
+        let ItemKind::Function(function) = location.item.kind() else {
+            return Err("only functions are supported");
+        };
+        let mut inference = Inference::new();
+        let Some(solver) = Solver::new(items, impls, &mut inference, id)
+            else { return Err("cannot build trait solver"); };
+        let Some(scope) = BodyScope::new(definitions, id, &mut inference.inner)
+            else { return Err("cannot open function scope"); };
+        let Some(text) = function.body() else { return Err("missing function body"); };
+        let Ok(body) = parse_body_text(text, &mut syntax) else { return Err("invalid body syntax"); };
+        if body.has_calls() { return Err("body requires macro expansion"); }
+        let (closure, errors) = typeck::check(
+            scope, &solver, &mut inference, &mut typed, file.file().input(), function, body.block(),
+        );
+        body.recycle(&mut syntax);
+        if !errors.is_empty() || inference.inner.take_flaw() { return Err("type check failed"); }
+        if typed.tree().hidden().is_some() { return Err("hidden return type"); }
+        let Ok(made) = elaborate::elaborate(
+            &mut draft, items, &solver, &mut inference, id, typed.tree(), closure, file.file().input(),
+        ) else { return Err("elaboration failed"); };
+        if inference.inner.take_flaw() { return Err("elaboration failed"); }
+        if made.bodies().len() != 1 || made.bodies()[0].0 != id
+            || made.bodies()[0].1.coroutine().is_some()
+            || !made.items().is_empty() || !made.exported().is_empty() || !made.strings().is_empty() {
+            return Err("function needs additional declarations");
+        }
+        let function = made.bodies()[0].1.function();
+        let mut tested = Tested::new(items);
+        if borrowck::solve_item(&mut tested, &[], &[(id, function)]).is_err() {
+            return Err("borrow check failed");
+        }
+        let mut listing = Listing::new();
+        let mut marks = tested.marks();
+        let inputs = [(id, known::Source::Function(function))];
+        let Some(admission) = admit_unproved(&mut tested, &mut marks, &mut listing, &[], &inputs)
+            else { return Err("cannot admit function"); };
+        let Some(&(found, Body::Function(known))) = admission.bodies.first()
+            else { return Err("expected function"); };
+        if found != id { return Err("unexpected function id"); }
+        if lower::Context::function(known, id, &mut lowering, &mut out).is_err() {
+            return Err("lowering failed");
+        }
+    }
+    if !out.declarations().is_empty() || !out.generic_calls().is_empty() {
+        return Err("only closed functions are supported");
+    }
+    let (functions, _) = out.into_parts();
+    if !functions.iter().any(|pair| pair.0 == entry) { return Err("missing main"); }
+    let bodies: base::IdVec<(), (ItemId, mir::PackedFunction)> = base::IdVec::from_vec(functions);
+    Ok(encoding::to_bytes(&(0x524d4901u64, (entry, bodies))))
+}
+
+fn report(message: &str) {
+    let _ = io::stderr().write_all(message.as_bytes());
+    let _ = io::stderr().write_all(b"\n");
+}
+
+fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 2; };
+    let mut paths = args.skip(1);
+    let (Some(input), Some(output), None) = (paths.next(), paths.next(), paths.next()) else {
+        report("usage  rattle-compile source.rt program.rmi");
+        return 2;
+    };
+    let Ok(source) = std::fs::read_to_string(input.as_str()) else {
+        report("cannot read source");
+        return 2;
+    };
+    match compile(source) {
+        Ok(bytes) => {
+            if std::fs::write(output.as_str(), &bytes).is_err() {
+                report("cannot write packed MIR");
+                return 2;
+            }
+            0
+        }
+        Err(why) => {
+            report(why);
+            1
+        }
+    }
+}

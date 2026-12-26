@@ -1,0 +1,273 @@
+//! An `f64` in integers, for Stage 0, which has no floats. The interpreter computes
+//! constants with it. number_test.rs is a Rust program that compares this file with the
+//! processor's floats. What no constant of the compiler needs stops the program.
+
+use std::cmp::Ordering;
+
+#[derive(Clone, Copy)]
+pub struct Number { bits: u64 }
+
+/// The value is `whole * 2^power`, and a little more if `is_more`. An infinity has the
+/// power `FAR`.
+#[derive(Clone, Copy)]
+struct Parts { is_negative: bool, whole: u128, power: i32, is_more: bool }
+
+const FAR: i32 = 1 << 20;
+const SIGN: u64 = 1 << 63;
+const INFINITE: u64 = 0x7ff << 52;
+const NAN: u64 = 0x7ff8 << 48;
+
+fn length(whole: u128) -> i32 {
+    let mut rest = whole;
+    let mut bits = 0i32;
+    let mut step = 64i32;
+    while step > 0 {
+        if rest >> step as u32 != 0 { rest = rest >> step as u32; bits = bits + step; }
+        step = step / 2;
+    }
+    if rest == 0 { bits } else { bits + 1 }
+}
+
+/// Rounds to the nearest, or to the even one of two. A float has `digits` bits, and
+/// `least` is the power of the last bit of the smallest.
+fn round(it: Parts, digits: i32, least: i32) -> Parts {
+    if it.whole == 0 || it.power == FAR { return it; }
+    let mut drop = length(it.whole) - digits;
+    if it.power + drop < least { drop = least - it.power; }
+    if drop <= 0 {
+        // The callers leave `is_more` only where there are bits to drop.
+        return it;
+    }
+    if drop > 128 { return Parts { is_negative: it.is_negative, whole: 0, power: 0, is_more: false }; }
+    let (kept, rest) = if drop == 128 { (0, it.whole) } else {
+        (it.whole >> drop as u32, it.whole & ((1u128 << drop as u32) - 1))
+    };
+    let half = 1u128 << (drop - 1) as u32;
+    let is_up = rest > half || rest == half && (it.is_more || kept & 1 == 1);
+    let whole = if is_up { kept + 1 } else { kept };
+    Parts { is_negative: it.is_negative, whole, power: it.power + drop, is_more: false }
+}
+
+fn pack(it: Parts) -> Number {
+    let sign = if it.is_negative { SIGN } else { 0 };
+    let it = round(it, 53, -1074);
+    if it.whole == 0 { return Number { bits: sign }; }
+    if it.power == FAR { return Number { bits: sign | INFINITE }; }
+    // Moves the highest bit to its place, or the last bit to the least power.
+    let mut whole = it.whole;
+    let mut power = it.power;
+    while whole >> 53 != 0 { whole = whole >> 1; power = power + 1; }
+    while whole >> 52 == 0 && power > -1074 { whole = whole << 1; power = power - 1; }
+    if whole >> 52 == 0 { return Number { bits: sign | whole as u64 }; }
+    let exponent = power + 1075;
+    if exponent >= 0x7ff { return Number { bits: sign | INFINITE }; }
+    Number { bits: sign | (exponent as u64) << 52 | whole as u64 & ((1u64 << 52) - 1) }
+}
+
+fn unpack(number: Number) -> Parts {
+    let is_negative = number.bits & SIGN != 0;
+    let exponent = (number.bits >> 52 & 0x7ff) as i32;
+    let low = (number.bits & ((1u64 << 52) - 1)) as u128;
+    if exponent == 0x7ff { return Parts { is_negative, whole: 1, power: FAR, is_more: false }; }
+    if exponent == 0 { return Parts { is_negative, whole: low, power: -1074, is_more: false }; }
+    Parts { is_negative, whole: low | 1 << 52, power: exponent - 1075, is_more: false }
+}
+
+fn nan() -> Number { Number { bits: NAN } }
+
+impl Number {
+    pub fn from_bits(bits: u64) -> Number { Number { bits } }
+
+    pub fn to_bits(self) -> u64 { self.bits }
+
+    pub fn infinity() -> Number { Number { bits: INFINITE } }
+
+    pub fn is_nan(self) -> bool { self.bits & !SIGN > INFINITE }
+
+    fn is_infinite(self) -> bool { self.bits & !SIGN == INFINITE }
+
+    fn is_zero(self) -> bool { self.bits & !SIGN == 0 }
+
+    pub fn neg(self) -> Number { Number { bits: self.bits ^ SIGN } }
+
+    /// The number that the bits of an `f32` are.
+    pub fn from_short(bits: u32) -> Number {
+        let sign = ((bits >> 31) as u64) << 63;
+        let exponent = (bits >> 23 & 0xff) as i32;
+        let low = bits & 0x7fffff;
+        if exponent == 0xff {
+            let quiet = if low == 0 { 0 } else { 1u64 << 51 };
+            return Number { bits: sign | INFINITE | quiet | (low as u64) << 29 };
+        }
+        let whole = if exponent == 0 { low } else { low | 0x800000 };
+        let power = if exponent == 0 { -149 } else { exponent - 150 };
+        pack(Parts { is_negative: sign != 0, whole: whole as u128, power, is_more: false })
+    }
+
+    /// The nearest `f32`, as an `f64`. It is not for a NaN.
+    pub fn shortened(self) -> Number {
+        if self.is_infinite() { return self; }
+        let it = round(unpack(self), 24, -149);
+        if it.whole != 0 && length(it.whole) + it.power > 128 {
+            return Number { bits: self.bits & SIGN | INFINITE };
+        }
+        pack(it)
+    }
+
+    /// The bits of the nearest `f32`. It is not for a NaN.
+    pub fn to_short(self) -> u32 {
+        let short = self.shortened();
+        let sign = (short.bits >> 63) as u32;
+        let it = unpack(short);
+        if it.power == FAR { return sign << 31 | 0x7f800000; }
+        if it.whole == 0 { return sign << 31; }
+        // The highest bit is at place 52 here and at 23 there.
+        let mut whole = it.whole;
+        let mut power = it.power;
+        while whole & 1 == 0 && power < -149 || whole >> 24 != 0 { whole = whole >> 1; power = power + 1; }
+        while whole >> 23 == 0 && power > -149 { whole = whole << 1; power = power - 1; }
+        if whole >> 23 == 0 { return sign << 31 | whole as u32; }
+        sign << 31 | ((power + 150) as u32) << 23 | whole as u32 & 0x7fffff
+    }
+
+    pub fn from_whole(whole: u128) -> Number {
+        pack(Parts { is_negative: false, whole, power: 0, is_more: false })
+    }
+
+    /// The nearest `f32` to it, in one rounding.
+    pub fn from_whole_shortened(whole: u128) -> Number {
+        let it = round(Parts { is_negative: false, whole, power: 0, is_more: false }, 24, -149);
+        if it.whole != 0 && length(it.whole) + it.power > 128 { return Number::infinity(); }
+        pack(it)
+    }
+
+    /// Without its sign or its fraction. What is too large gives the largest, and a NaN gives 0.
+    pub fn magnitude(self) -> u128 {
+        if self.is_nan() { return 0; }
+        let it = unpack(self);
+        if it.power == FAR || it.whole != 0 && length(it.whole) + it.power > 128 { return !0u128; }
+        if it.whole == 0 || it.power <= -128 { return 0; }
+        if it.power < 0 { it.whole >> (-it.power) as u32 } else { it.whole << it.power as u32 }
+    }
+
+    pub fn is_negative(self) -> bool { self.bits & SIGN != 0 }
+
+    pub fn is_less(self, other: Number) -> bool {
+        if self.is_nan() || other.is_nan() || self.is_zero() && other.is_zero() { return false; }
+        if self.is_negative() != other.is_negative() { return self.is_negative(); }
+        if self.is_negative() { other.bits < self.bits } else { self.bits < other.bits }
+    }
+
+    pub fn is_equal(self, other: Number) -> bool {
+        !self.is_nan() && !other.is_nan() && (self.bits == other.bits || self.is_zero() && other.is_zero())
+    }
+
+    pub fn compare(self, other: Number) -> Option<Ordering> {
+        if self.is_equal(other) { return Some(Ordering::Equal); }
+        if self.is_less(other) { return Some(Ordering::Less); }
+        if other.is_less(self) { Some(Ordering::Greater) } else { None }
+    }
+
+    pub fn add(self, other: Number) -> Number {
+        if self.is_nan() || other.is_nan() { return nan(); }
+        if self.is_infinite() {
+            return if other.is_infinite() && self.bits != other.bits { nan() } else { self };
+        }
+        if other.is_infinite() { return other; }
+        if self.is_zero() && other.is_zero() { return Number { bits: self.bits & other.bits }; }
+        if self.is_zero() { return other; }
+        if other.is_zero() { return self; }
+        let (a, b) = (unpack(self), unpack(other));
+        let (high, low) = if a.power >= b.power { (a, b) } else { (b, a) };
+        // The higher has 53 bits, so this leaves room for a carry.
+        let gap = high.power - low.power;
+        let shift = if gap > 72 { 72 } else { gap };
+        let far = gap - shift;
+        let first = high.whole << shift as u32;
+        // What the shift drops is less than one, so an odd last bit stands for it.
+        let second = if far == 0 { low.whole } else if far >= 64 { 1 } else {
+            let kept = low.whole >> far as u32;
+            if kept << far as u32 == low.whole { kept } else { kept | 1 }
+        };
+        let power = high.power - shift;
+        if high.is_negative == low.is_negative {
+            return pack(Parts { is_negative: high.is_negative, whole: first + second, power, is_more: false });
+        }
+        if first == second { return Number { bits: 0 }; }
+        if first > second {
+            pack(Parts { is_negative: high.is_negative, whole: first - second, power, is_more: false })
+        } else {
+            pack(Parts { is_negative: low.is_negative, whole: second - first, power, is_more: false })
+        }
+    }
+
+    pub fn sub(self, other: Number) -> Number {
+        if other.is_nan() { nan() } else { self.add(other.neg()) }
+    }
+
+    pub fn mul(self, other: Number) -> Number {
+        if self.is_nan() || other.is_nan() { return nan(); }
+        let sign = (self.bits ^ other.bits) & SIGN;
+        if self.is_infinite() || other.is_infinite() {
+            return if self.is_zero() || other.is_zero() { nan() } else { Number { bits: sign | INFINITE } };
+        }
+        let (a, b) = (unpack(self), unpack(other));
+        pack(Parts { is_negative: sign != 0, whole: a.whole * b.whole, power: a.power + b.power, is_more: false })
+    }
+
+    pub fn div(self, other: Number) -> Number {
+        if self.is_nan() || other.is_nan() { return nan(); }
+        let sign = (self.bits ^ other.bits) & SIGN;
+        if self.is_infinite() {
+            return if other.is_infinite() { nan() } else { Number { bits: sign | INFINITE } };
+        }
+        if other.is_infinite() { return Number { bits: sign }; }
+        if other.is_zero() {
+            return if self.is_zero() { nan() } else { Number { bits: sign | INFINITE } };
+        }
+        if self.is_zero() { return Number { bits: sign }; }
+        let (a, b) = (unpack(self), unpack(other));
+        // The quotient then has more than 60 bits.
+        let room = 128 - length(a.whole);
+        let top = a.whole << room as u32;
+        let whole = top / b.whole;
+        let is_more = whole * b.whole != top;
+        pack(Parts { is_negative: sign != 0, whole, power: a.power - room - b.power, is_more })
+    }
+
+    /// The nearest whole number toward zero, with the sign that it has.
+    pub fn trunc(self) -> Number {
+        if self.is_nan() { return nan(); }
+        let it = unpack(self);
+        if it.power >= 0 { return self; }
+        let whole = if it.power <= -64 { 0 } else { it.whole >> (-it.power) as u32 };
+        pack(Parts { is_negative: it.is_negative, whole, power: 0, is_more: false })
+    }
+
+    fn stepped(self, is_away: bool) -> Number {
+        let near = self.trunc();
+        if !is_away { return near; }
+        let one = Number { bits: self.bits & SIGN | 0x3ff << 52 };
+        near.add(one)
+    }
+
+    pub fn floor(self) -> Number { self.stepped(self.is_negative() && !self.is_nan() && !self.trunc().is_equal(self)) }
+
+    pub fn ceil(self) -> Number { self.stepped(!self.is_negative() && !self.is_nan() && !self.trunc().is_equal(self)) }
+
+    /// How the fraction compares with a half: 0 if it is less, 1 if equal, 2 if more.
+    fn half(self) -> u32 {
+        let it = unpack(self);
+        if self.is_nan() || it.power >= 0 || it.power < -53 { return 0; }
+        let rest = it.whole & ((1u128 << (-it.power) as u32) - 1);
+        let half = 1u128 << (-it.power - 1) as u32;
+        if rest < half { 0 } else if rest == half { 1 } else { 2 }
+    }
+
+    pub fn round(self) -> Number { self.stepped(self.half() != 0) }
+
+    pub fn round_ties_even(self) -> Number {
+        let half = self.half();
+        self.stepped(half == 2 || half == 1 && self.magnitude() & 1 == 1)
+    }
+}

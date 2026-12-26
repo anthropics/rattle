@@ -1,3 +1,7 @@
+# The checker and the emitters write UTF-8. PowerShell decodes a program's output
+# with the console's code page, which in a new console is not UTF-8.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
 # A portable installation must never silently fall back to a Rust build.
 function Get-PackagedTool([string]$Name) {
     $bin = "$PSScriptRoot/tools"

@@ -6,11 +6,29 @@ driver uses LLVM MinGW to assemble and link an ARM64 Windows console executable.
 The self-hosted compiler still emits x86-64 Linux code. The Windows
 experiment uses separate drivers and keeps the Linux verification theorem.
 
-The [bootstrap readiness report](Bootstrap.md) tracks what prevents Rattle
-from compiling itself on Windows ARM64. Its PowerShell script inventories
-both compiler stages and tests selected compiler sources on this machine.
+The compiler's front end [builds itself on Windows ARM64](Bootstrap.md#the-compiler-builds-itself),
+with the standard library that it has on Linux. LLVM makes the machine
+code, and proofs aren't checked. The [bootstrap report](Bootstrap.md) has
+the details, and what is left.
 
-### Compile with a backend written in Rattle
+### Compile with a front end and backend written in Rattle
+
+The [native source compiler](Bootstrap.md#native-source-compiler) uses
+27 Rattle libraries, including the upstream resolver, type checker,
+elaborator, borrow checker and lowerer. In a portable kit built with
+`-WithCompiler`, run the following from `rattle/windows-arm64`.
+
+```powershell
+./CompileArm64.ps1 examples/stage0.rt -Compiler ./tools/rattle-compile.exe -Run
+./stage0/TestNativeCompiler.ps1
+```
+
+This compiles trusted single-file programs in the Direct subset.
+The example returns 42 on Windows and in AnTT. No installed Rust or
+LLVM toolchain is needed to run it. Stage 0 and LLVM still build the
+compiler tools themselves.
+
+### Compile with the reference front end
 
 In PowerShell from `rattle/windows-arm64`, build the backend once using
 the Stage 0 LLVM toolchain. The [portable kit](Portable.md) includes the
@@ -37,8 +55,7 @@ loops, at most eight register arguments and up to 120 frame slots.
 Packed unwind records limit each function to 2,047 instructions.
 These executables have no imports. The test compares the code and unwind
 records with the original Clang path and checks rejected programs.
-This is one part of a Windows compiler. The reference front end still
-runs in AnTT and the backend cannot compile its own source.
+The backend cannot yet compile its own source.
 
 For trusted programs in the [packed MIR format](Bootstrap.md#packed-mir-input),
 the backend also selects the instructions in Rattle. Run
@@ -105,12 +122,13 @@ To create the kit on a development machine with the toolchain below,
 run these commands from the repository root.
 
 ```powershell
-./rattle/windows-arm64/New-Portable.ps1
+./rattle/windows-arm64/New-Portable.ps1 -WithCompiler
 ./rattle/windows-arm64/TestPortable.ps1 -Smoke
 ./rattle/windows-arm64/TestPortable.ps1
 ```
 
-The smoke test checks the six packaged ARM64 tools, the checker's build ID,
+Omit `-WithCompiler` to skip the long build of `rattle-compile.exe`.
+The smoke test checks all packaged ARM64 tools, the checker's build ID,
 the syntax parser, and both source and packed MIR inputs. It runs without
 Rust or LLVM on PATH. The full test also needs LLVM MinGW.
 

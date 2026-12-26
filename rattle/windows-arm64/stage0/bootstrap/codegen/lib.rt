@@ -1,0 +1,95 @@
+#![targets("aarch64-windows", "x86_64-linux")]
+// The driver's view of a code generator, without the x86-64 backend. The
+// build adds the upstream declarations, refusal and unit modules. MIR leaves
+// this build through Session::check. Asking for an object always fails.
+mod declarations;
+mod refusal;
+mod unit;
+
+pub use declarations::Declarations;
+pub use refusal::Refusal;
+pub use unit::{Named, Part, Unit, without_body};
+
+use base::ItemId;
+use layout::{Item, Items, Missing};
+use limits::CompilationConfig;
+use mir::{PackedDeclaration, PackedFunction};
+use object::{Declaration, Definition, Symbol};
+
+/// A callee without the x86-64 signature that upstream computes here.
+#[derive(Drop)]
+pub struct Header { function: Named<PackedFunction> }
+
+impl Header {
+    pub fn new<'a, S: Items<'a>>(function: Named<PackedFunction>, _items: &mut S) -> Result<Self, Missing> {
+        Ok(Header { function })
+    }
+
+    pub fn declare(&self, symbol: Symbol) -> Declaration {
+        Declaration::new(symbol, self.function.name().clone(), encoding::to_bytes(self.function.item()))
+    }
+
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.function.id() == other.function.id()
+            && self.function.name() == other.function.name()
+            && self.function.item().is_same(other.function.item())
+    }
+}
+
+pub trait Neighbors {
+    fn declarations(&self) -> &Declarations;
+    fn callees(&self, unit: &Unit) -> &[ItemId];
+    fn header(&self, id: ItemId) -> Option<&Header>;
+}
+
+pub trait Context<'a>: Items<'a> {
+    fn header(&mut self, id: ItemId) -> Result<&'a Header, Missing>;
+    fn own_header(&self, id: ItemId) -> Option<&'a PackedFunction>;
+}
+
+#[derive(Drop)]
+pub struct Scratch {}
+
+impl Scratch {
+    pub fn new() -> Self { Scratch {} }
+}
+
+#[derive(Drop)]
+pub struct Definitions {}
+
+impl Definitions {
+    pub fn new() -> Self { Definitions {} }
+    pub fn into_parts(self) -> (Vec<Definition>, Vec<Definition>) { (Vec::new(), Vec::new()) }
+}
+
+/// Refuses every item, so that no caller can take an empty object for code.
+pub fn compile<'a, C: Context<'a>>(
+    items: &[Part<'_>], _callees: &[ItemId], _context: &mut C, _scratch: &mut Scratch, _out: &mut Definitions,
+) -> Result<Vec<(usize, Refusal)>, Missing> {
+    let mut refused = Vec::new();
+    for index in 0..items.len() { refused.push((index, Refusal::Unsupported)); }
+    Ok(refused)
+}
+
+#[derive(Drop)]
+pub struct Series {}
+
+impl Series {
+    pub fn new(_own: &[(ItemId, Item)], _limits: CompilationConfig) -> Self { Series {} }
+
+    // None sends the driver to compile, which reports the refusal.
+    pub fn compile<'a, C: Context<'a>>(
+        &mut self, _items: &[Part<'_>], _callees: &[ItemId], _context: &mut C, _scratch: &mut Scratch,
+    ) -> Option<Definitions> {
+        None
+    }
+}
+
+pub fn own_declarations(_items: &[Part<'_>]) -> Vec<(ItemId, Item)> { Vec::new() }
+
+pub fn declare(symbol: Symbol, declaration: &Named<PackedDeclaration>) -> Declaration {
+    Declaration::new(symbol, declaration.name().clone(), encoding::to_bytes(declaration.item()))
+}
+
+/// Only recipes have scopes, and this crate writes none.
+pub fn is_scope(_recipe: &Definition) -> bool { false }

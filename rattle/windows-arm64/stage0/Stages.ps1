@@ -230,7 +230,12 @@ result = checkpoint ($Expression)
                         $prefix += "`npub mod $imported"
                         $resolve = "$resume $imported.saved"
                     }
-                    $null = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
+                    if ($InParts -and $i -eq $Crates.Count -and $resume.StartsWith('advance_imported ')) {
+                        $made = & "$PSScriptRoot/AdvanceInParts.ps1" $dir $i -Signatures $signatures -Checker $Checker
+                        Copy-Item -LiteralPath $made -Destination $pendingFile
+                    } else {
+                        $null = Save-Stage $prefix $resolve Pending $work "stage-$i-names"
+                    }
                     if ($StageCache) { Publish-Stage $key $pendingFile }
                 }
                 $size = if ($BatchSize.ContainsKey($label)) { [int]$BatchSize[$label] } else { 160 }
