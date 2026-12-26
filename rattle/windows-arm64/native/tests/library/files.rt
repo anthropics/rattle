@@ -1,0 +1,130 @@
+#![dialect(Rust)]
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+
+fn text_of(name: &str) -> String { fs::read_to_string(name).unwrap() }
+
+fn writes_and_reads() {
+    let mut file = File::create("a.txt").unwrap();
+    file.write_all(b"0123456789").unwrap();
+    assert!(file.read(&mut [0; 4]).err().unwrap().kind() == ErrorKind::PermissionDenied);
+    drop(file);
+    assert!(text_of("a.txt") == "0123456789");
+
+    let mut file = OpenOptions::new().append(true).open("a.txt").unwrap();
+    file.write_all(b"ab").unwrap();
+    drop(file);
+    assert!(text_of("a.txt") == "0123456789ab");
+
+    drop(OpenOptions::new().write(true).open("a.txt").unwrap());
+    assert!(text_of("a.txt") == "0123456789ab");
+    File::create("a.txt").unwrap().write_all(b"new").unwrap();
+    assert!(text_of("a.txt") == "new");
+}
+
+fn seeks() {
+    fs::write("b.txt", "0123456789").unwrap();
+    let mut file = OpenOptions::new().read(true).write(true).open("b.txt").unwrap();
+    let mut two = [0u8; 2];
+    assert!(file.seek(SeekFrom::Start(4)).unwrap() == 4);
+    file.read_exact(&mut two).unwrap();
+    assert!(&two == b"45");
+    assert!(file.seek(SeekFrom::Current(-3)).unwrap() == 3);
+    file.read_exact(&mut two).unwrap();
+    assert!(&two == b"34");
+    assert!(file.seek(SeekFrom::End(-2)).unwrap() == 8);
+    file.read_exact(&mut two).unwrap();
+    assert!(&two == b"89");
+    assert!(file.read(&mut two).unwrap() == 0);
+    assert!(file.seek(SeekFrom::Current(-20)).err().unwrap().kind() == ErrorKind::InvalidInput);
+    assert!(file.stream_position().unwrap() == 10);
+    file.seek(SeekFrom::Start(1)).unwrap();
+    file.write_all(b"xy").unwrap();
+    drop(file);
+    assert!(text_of("b.txt") == "0xy3456789");
+}
+
+fn appends_from_two_handles() {
+    let open = || OpenOptions::new().append(true).create(true).open("both.txt").unwrap();
+    let (mut one, mut other) = (open(), open());
+    for i in 0..5 {
+        one.write_all(b"one ").unwrap();
+        other.write_all(b"other ").unwrap();
+        assert!(fs::metadata("both.txt").unwrap().len() == (i + 1) * 10);
+    }
+    assert!(text_of("both.txt") == "one other ".repeat(5));
+}
+
+fn holds_large_files() {
+    let file = File::create("large").unwrap();
+    file.set_len(5 << 30).unwrap();
+    assert!(file.metadata().unwrap().len() == 5 << 30);
+    assert!(fs::metadata("large").unwrap().len() == 5 << 30);
+    file.set_len(0).unwrap();
+    assert!(fs::metadata("large").unwrap().len() == 0);
+}
+
+fn takes_names() {
+    fs::write("ö😀.txt", "é").unwrap();
+    assert!(text_of("ö😀.txt") == "é");
+    // The test made these folders, and a path to the last is more than 400 characters long.
+    let long = ["0123456789".repeat(10), "0123456789".repeat(10), "0123456789".repeat(10), "0123456789".repeat(10)];
+    let name = format!("{}/{}\\{}/{}/../{}/x.txt", long[0], long[1], long[2], long[3], long[3]);
+    fs::write(&name, "far").unwrap();
+    assert!(fs::read_to_string(&name).unwrap() == "far");
+    assert!(File::open(format!("{name}y")).err().unwrap().raw_os_error() == Some(2));
+}
+
+fn holds_megabytes() {
+    let mut bytes: Vec<u8> = Vec::new();
+    for i in 0..(3usize << 20) { bytes.push((i * 31 / 7) as u8); }
+    fs::write("much", &bytes).unwrap();
+    assert!(fs::read("much").unwrap() == bytes);
+    let mut again = Vec::new();
+    let mut file = File::open("much").unwrap();
+    file.seek(SeekFrom::Start(1000)).unwrap();
+    file.read_to_end(&mut again).unwrap();
+    assert!(again.as_slice() == &bytes[1000..]);
+}
+
+fn takes_the_null_device() {
+    fs::write("NUL", "gone").unwrap();
+    assert!(fs::read("NUL").unwrap().is_empty());
+    assert!(!fs::metadata("NUL").unwrap().is_file());
+}
+
+fn knows_folders() {
+    assert!(fs::metadata("a.txt").unwrap().is_file());
+    let folder = fs::metadata(".").unwrap();
+    assert!(folder.is_dir() && !folder.is_file());
+}
+
+fn clones() {
+    let mut file = File::create("c.txt").unwrap();
+    let mut other = file.try_clone().unwrap();
+    file.write_all(b"one ").unwrap();
+    drop(file);
+    other.write_all(b"two").unwrap();
+    drop(other);
+    assert!(text_of("c.txt") == "one two");
+}
+
+/// Each handle that isn't closed would keep a file from being opened for one program alone.
+fn closes() {
+    for _ in 0..20_000 { drop(File::open("a.txt").unwrap()); }
+}
+
+fn main() {
+    writes_and_reads();
+    seeks();
+    appends_from_two_handles();
+    holds_large_files();
+    takes_names();
+    holds_megabytes();
+    takes_the_null_device();
+    knows_folders();
+    clones();
+    closes();
+    println!("ok");
+}

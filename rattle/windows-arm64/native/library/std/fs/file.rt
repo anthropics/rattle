@@ -1,0 +1,230 @@
+//! Files, each a handle of Windows. Upstream's contracts describe Linux's calls, so there are none here.
+
+pub(crate) mod access;
+mod calls;
+pub(crate) mod offsets;
+mod other_calls;
+pub(crate) mod permits;
+mod shared;
+
+use core::marker::Owns;
+use os::windows::file;
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::file::offsets::FileExt;
+use crate::fs::logged::Logged;
+use crate::fs::system::read_rest;
+use crate::fs::{AsPath, Metadata, OpenOptions};
+use crate::io::{self, Error, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write, message};
+use crate::os::windows::error_of;
+use crate::string::String;
+use crate::vec::Vec;
+
+// For the folders, which still use Linux's calls.
+pub(super) const AT_FDCWD: u32 = 0xffff_ff9c;
+pub(super) const READING: u32 = 0x8_0100;
+
+/// An open file. Dropping it closes it.
+pub struct File {
+    descriptor: u32,
+}
+
+unsafe impl<level l> Owns for File logic l {
+    ghost allows: { specs.fs.Ends → specs.fs.Model → Type l };
+    ghost Value = { specs.fs.OpenFile };
+    ghost decode = { specs.owning_files.decode_file };
+    ghost definition = { specs.owning_files.file_definition Self-mir File-ghosts.allows };
+}
+
+impl File {
+    #[partial]
+    #[unconfined]
+    pub fn open<P: AsPath + Drop>(path: P) -> io::Result<File> {
+        OpenOptions::new().read(true).open(path)
+    }
+
+    /// A file that is there loses what it has.
+    #[partial]
+    #[unconfined]
+    pub fn create<P: AsPath + Drop>(path: P) -> io::Result<File> {
+        OpenOptions::new().write(true).create(true).truncate(true).open(path)
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn metadata(&self) -> io::Result<Metadata> {
+        Ok(Metadata::of(file::status(self.descriptor).map_err(error_of)?))
+    }
+
+    /// As dropping it, but with the error.
+    #[partial]
+    #[unconfined]
+    pub fn close(self) -> io::Result<usize> {
+        let descriptor = self.descriptor;
+        crate::mem::forget(self);
+        file::close(descriptor).map_err(error_of)?;
+        Ok(0)
+    }
+}
+
+impl Logged for File {
+    ghost allows = { File-ghosts.allows };
+    ghost file = { λ it. it };
+
+    #[partial]
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        io::described(io::read(self.descriptor, buffer))
+    }
+
+    #[partial]
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        io::described(io::write(self.descriptor, bytes))
+    }
+
+    #[partial]
+    fn metadata(&mut self) -> io::Result<Metadata> {
+        File::metadata(&*self)
+    }
+
+    #[partial]
+    fn sync_all(&mut self) -> io::Result<()> {
+        File::sync_all(&*self)
+    }
+
+    #[partial]
+    fn sync_data(&mut self) -> io::Result<()> {
+        File::sync_data(&*self)
+    }
+
+    #[partial]
+    fn set_len(&mut self, size: usize) -> io::Result<()> {
+        File::set_len(&*self, size as u64)
+    }
+
+    #[partial]
+    fn seek_to(&mut self, offset: usize) -> io::Result<usize> {
+        Ok(io::seek_descriptor(self.descriptor, SeekFrom::Start(offset as u64))? as usize)
+    }
+
+    #[partial]
+    fn seek_to_end(&mut self) -> io::Result<usize> {
+        Ok(io::seek_descriptor(self.descriptor, SeekFrom::End(0))? as usize)
+    }
+
+    #[partial]
+    fn position(&mut self) -> io::Result<usize> {
+        Ok(io::seek_descriptor(self.descriptor, SeekFrom::Current(0))? as usize)
+    }
+
+    #[partial]
+    fn read_at(&mut self, buffer: &mut [u8], offset: usize) -> io::Result<usize> {
+        FileExt::read_at(&*self, buffer, offset as u64)
+    }
+
+    #[partial]
+    fn write_at(&mut self, bytes: &[u8], offset: usize) -> io::Result<usize> {
+        FileExt::write_at(&*self, bytes, offset as u64)
+    }
+
+    /// Windows has no such list of a folder's entries.
+    #[partial]
+    fn read_entries(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+        Err(Error::with_message(message!(Unsupported, "a folder isn't read through its handle on Windows")))
+    }
+}
+
+impl Read for File {
+    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
+    ghost read_to_end_gives = { specs.streams.AppendsRest };
+    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        io::described(io::read(self.descriptor, buffer))
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
+        read_rest(self.descriptor, bytes)
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
+        let mut bytes = Vec::new();
+        let answer = self.read_to_end(&mut bytes);
+        io::append_text(text, bytes.as_slice(), answer)
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
+        io::fill_by_reading(self, buffer)
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
+        io::described(io::read_vectored(self.descriptor, buffers))
+    }
+}
+
+impl Debug for File {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("File").field("handle", &self.descriptor).finish_non_exhaustive()
+    }
+}
+
+impl Write for File {
+    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        io::described(io::write(self.descriptor, bytes))
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        io::write_all(self.descriptor, bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
+        io::described(io::write_vectored(self.descriptor, buffers))
+    }
+}
+
+impl Seek for File {
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
+        io::seek_descriptor(self.descriptor, position)
+    }
+}
+
+impl<level l> Drop<l> for File logic l {
+    ghost dropped = { λ it. Lift {0, l} (specs.fs.WasClosed it) };
+
+    #[partial]
+    fn drop(&mut self) {
+        let _ = file::close(self.descriptor);
+    }
+}

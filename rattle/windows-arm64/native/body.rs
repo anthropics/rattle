@@ -79,13 +79,12 @@ const NO_VALUE: &str = "a generic argument has no value";
 
 /// The system calls that `linux.c` has. Linux gives `ENOSYS` for any that it lacks.
 const SYSTEM_CALLS: &[&str] = &[
-    "access", "chdir", "clock_gettime", "clock_nanosleep", "close", "dup", "exit_group",
-    "faccessat", "fcntl_dupfd_cloexec", "fcntl_getfl", "fdatasync", "flock", "fstat", "fsync",
-    "ftruncate", "getcwd", "getdents64", "getegid", "geteuid", "getgid", "getpid", "getrandom",
-    "gettid", "getuid", "ioctl_tcgets", "ioctl_tiocgwinsz", "lseek", "lstat", "mkdir",
-    "mkdirat", "nanosleep", "newfstatat", "open", "openat", "pread64", "preadv", "pwrite64",
-    "pwritev", "read", "readv", "rename", "renameat", "renameat2", "rmdir",
-    "sched_getaffinity", "stat", "statx", "unlink", "unlinkat", "write", "writev",
+    "access", "chdir", "clock_gettime", "clock_nanosleep", "close", "exit_group",
+    "faccessat", "fcntl_getfl", "fdatasync", "flock", "fsync", "getcwd", "getdents64",
+    "getegid", "geteuid", "getgid", "getpid", "getrandom", "gettid", "getuid",
+    "ioctl_tcgets", "ioctl_tiocgwinsz", "mkdir", "nanosleep", "openat", "pread64", "preadv",
+    "pwrite64", "pwritev", "readv", "rename", "renameat", "renameat2", "rmdir",
+    "sched_getaffinity", "unlink", "unlinkat", "writev",
 ];
 
 fn float_bits(format: Format, bits: u128) -> String {

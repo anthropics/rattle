@@ -1,0 +1,10 @@
+//! What a failed `print!` says. Upstream's file has LLVM's texts for Linux's numbers in this place. A number of
+//! Windows has the text of its kind.
+
+macro_rules! failed_print_text {
+    (Device) => { "failed printing to stdout: the device failed" };
+    (Space) => { "failed printing to stdout: no storage space" };
+    (Pipe) => { "failed printing to stdout: broken pipe" };
+}
+
+pub(crate) use failed_print_text;

@@ -1,0 +1,14 @@
+//! Making a folder.
+
+use os::windows::folder;
+use crate::fs::{AsPath, File};
+use crate::io;
+use crate::os::windows::{error_of, wide};
+
+impl File {
+    #[partial]
+    #[unconfined]
+    pub fn create_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
+        folder::create(wide::of_path(path.as_ref().bytes())?.as_slice()).map_err(error_of)
+    }
+}

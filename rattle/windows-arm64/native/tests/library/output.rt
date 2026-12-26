@@ -1,0 +1,12 @@
+#![dialect(Rust)]
+
+use std::io::{self, ErrorKind, Write};
+
+fn main() {
+    let mut output = io::stdout();
+    for i in 0..100_000 {
+        if let Err(error) = writeln!(output, "line {i}") {
+            std::process::exit(if error.kind() == ErrorKind::BrokenPipe { 3 } else { 4 });
+        }
+    }
+}

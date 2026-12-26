@@ -1,0 +1,107 @@
+//! How to open a file.
+
+use os::windows::file::{self, APPENDING, CREATE_NEW, GENERIC_READ, GENERIC_WRITE, OPEN_ALWAYS, OPEN_EXISTING};
+use crate::fmt::Debug;
+use crate::fs::{AsPath, File};
+use crate::io::{self, Error, Message, message};
+use crate::os::windows::{error_of, wide};
+
+/// What `open` may do with a file, and what it does if there is none.
+#[derive(Clone, Debug, Drop)]
+pub struct OpenOptions {
+    read: bool,
+    write: bool,
+    append: bool,
+    truncate: bool,
+    create: bool,
+    create_new: bool,
+}
+
+impl OpenOptions {
+    pub fn new() -> OpenOptions {
+        OpenOptions { read: false, write: false, append: false, truncate: false, create: false, create_new: false }
+    }
+
+    pub fn read(&mut self, read: bool) -> &mut OpenOptions {
+        self.read = read;
+        self
+    }
+
+    pub fn write(&mut self, write: bool) -> &mut OpenOptions {
+        self.write = write;
+        self
+    }
+
+    /// Each write goes to the end, wherever that then is.
+    pub fn append(&mut self, append: bool) -> &mut OpenOptions {
+        self.append = append;
+        self
+    }
+
+    pub fn truncate(&mut self, truncate: bool) -> &mut OpenOptions {
+        self.truncate = truncate;
+        self
+    }
+
+    pub fn create(&mut self, create: bool) -> &mut OpenOptions {
+        self.create = create;
+        self
+    }
+
+    /// Fails if the file is there.
+    pub fn create_new(&mut self, create_new: bool) -> &mut OpenOptions {
+        self.create_new = create_new;
+        self
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn open<P: AsPath + Drop>(&self, path: P) -> io::Result<File> {
+        if let Some(message) = self.refusal() {
+            return Err(Error::with_message(message));
+        }
+        let name = wide::of_path(path.as_ref().bytes())?;
+        let opened = file::open(name.as_slice(), self.access(), self.creation(), 0).map_err(error_of)?;
+        let file = File::adopt(opened);
+        // `CREATE_ALWAYS` would also take the file's attributes away. A device has no size.
+        if self.truncate && !self.create_new && file::is_on_disk(opened) {
+            file::set_size(opened, 0).map_err(error_of)?;
+        }
+        Ok(file)
+    }
+
+    fn refusal(&self) -> Option<&'static Message> {
+        let (writes, creates) = (self.write || self.append, self.create || self.create_new);
+        let truncates = self.truncate && !self.create_new;
+        if (!writes && (creates || truncates)) || (self.append && truncates) {
+            return Some(message!(InvalidInput, "creating or truncating a file requires write or append access"));
+        }
+        if !writes && !self.read {
+            return Some(message!(InvalidInput, "must specify at least one of read, write, or append access"));
+        }
+        None
+    }
+
+    fn access(&self) -> u32 {
+        let reading = if self.read { GENERIC_READ } else { 0 };
+        let writing = if self.append { APPENDING } else if self.write { GENERIC_WRITE } else { 0 };
+        reading | writing
+    }
+
+    fn creation(&self) -> u32 {
+        if self.create_new { CREATE_NEW } else if self.create { OPEN_ALWAYS } else { OPEN_EXISTING }
+    }
+}
+
+impl File {
+    pub fn options() -> OpenOptions {
+        OpenOptions::new()
+    }
+
+    #[partial]
+    #[never_panics]
+    #[unconfined]
+    pub fn create_new<P: AsPath + Drop>(path: P) -> io::Result<File> {
+        OpenOptions::new().read(true).write(true).create_new(true).open(path.as_ref())
+    }
+}

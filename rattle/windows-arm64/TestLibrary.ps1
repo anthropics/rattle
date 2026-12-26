@@ -40,8 +40,85 @@ function Assert-Equal([string]$What, $Wanted, $Got) {
     if ($Wanted -cne $Got) { throw "$What should be:`n$Wanted`nbut is:`n$Got" }
 }
 
+# Types a text, Enter, Ctrl+Z and Enter at a console. It runs in a hidden console of its own.
+$typing = @'
+$text, $program, $out = $env:RATTLE_TEXT, $env:RATTLE_PROGRAM, $env:RATTLE_OUT
+$calls = Add-Type -PassThru -Name Calls -Namespace Typing -MemberDefinition @"
+[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint how, uint flags, IntPtr template);
+[DllImport("kernel32", SetLastError = true)]
+public static extern bool WriteConsoleInputW(IntPtr console, byte[] records, uint count, out uint done);
+"@
+$console = $calls::CreateFileW('CONIN$', 3221225472, 3, [IntPtr]::Zero, 3, 0, [IntPtr]::Zero)
+foreach ($unit in "$text`r$([char]26)`r".ToCharArray()) {
+    foreach ($isDown in 1,0) {
+        # An INPUT_RECORD with a KEY_EVENT.
+        $key = if ($unit -eq "`r") { 13 } else { 0 }
+        [byte[]]$record = [BitConverter]::GetBytes([uint32]1) + [BitConverter]::GetBytes([uint32]$isDown) +
+            [BitConverter]::GetBytes([uint16]1) + [BitConverter]::GetBytes([uint16]$key) +
+            [BitConverter]::GetBytes([uint16]0) + [BitConverter]::GetBytes([uint16]$unit) + [byte[]]::new(4)
+        $done = 0
+        if (!$calls::WriteConsoleInputW($console, $record, 1, [ref]$done)) { exit 9 }
+    }
+}
+# This process may have another input than its console.
+cmd /c "`"`"$program`" < CONIN$ > `"$out`"`""
+exit $LASTEXITCODE
+'@
+
+function Invoke-AtConsole([string]$Path, [string]$Text, [string]$Out) {
+    $start = [Diagnostics.ProcessStartInfo]@{
+        FileName = (Get-Process -Id $PID).Path; UseShellExecute = $false; CreateNoWindow = $true
+        Arguments = '-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($typing))
+    }
+    $start.Environment['RATTLE_TEXT'] = $Text
+    $start.Environment['RATTLE_PROGRAM'] = $Path
+    $start.Environment['RATTLE_OUT'] = $Out
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        if (!$process.WaitForExit(8000)) { $process.Kill($true); throw "$Path waited at the console for more than 8 s." }
+        [pscustomobject]@{ Output = [IO.File]::ReadAllText($Out).Replace("`r`n","`n"); Code = $process.ExitCode }
+    } finally { $process.Dispose() }
+}
+
 # Programs that need more than an empty folder.
 $special = @{
+    errors = {
+        param($Path, $Work)
+        [void][IO.Directory]::CreateDirectory("$Work/folder")
+        [IO.File]::WriteAllText("$Work/there.txt", 'there')
+        $held = [IO.File]::Open("$Work/held.txt", 'Create', 'ReadWrite', 'None')
+        try { $got = Invoke-Program $Path '' $Work } finally { $held.Dispose() }
+        Assert-Equal 'What errors gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
+    }
+    files = {
+        param($Path, $Work)
+        $name = '0123456789' * 10
+        [void][IO.Directory]::CreateDirectory("\\?\$($Work.Replace('/','\'))\$name\$name\$name\$name")
+        $got = Invoke-Program $Path '' $Work
+        Assert-Equal 'What files gives' "ok`n0" "$($got.Output)$($got.Code)$($got.Errors)"
+    }
+    console = {
+        param($Path, $Work)
+        $wanted = "195 169 226 130 172 240 159 152 128 10`n`"`"`n0"
+        $got = Invoke-Program $Path '' $Work -Data ([Text.Encoding]::UTF8.GetBytes("é€😀`n"))
+        Assert-Equal 'What a pipe gives' $wanted "$($got.Output)$($got.Code)$($got.Errors)"
+        $got = Invoke-AtConsole $Path 'é€😀' "$Work/typed.txt"
+        Assert-Equal 'What a console gives' $wanted "$($got.Output)$($got.Code)"
+    }
+    output = {
+        param($Path, $Work)
+        # Read one line, and then nothing more.
+        $process = [Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]@{
+            FileName = $Path; WorkingDirectory = $Work; UseShellExecute = $false; RedirectStandardOutput = $true
+        })
+        try {
+            Assert-Equal 'The first line' 'line 0' $process.StandardOutput.ReadLine()
+            $process.StandardOutput.Close()
+            if (!$process.WaitForExit(10000)) { $process.Kill($true); throw 'It still ran 10 s after its reader was gone.' }
+            Assert-Equal 'The code after its reader was gone' 3 $process.ExitCode
+        } finally { $process.Dispose() }
+    }
     arguments = {
         param($Path, $Work)
         # What Windows's own C runtime makes of these.

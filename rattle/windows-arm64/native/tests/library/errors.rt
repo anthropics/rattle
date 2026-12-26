@@ -1,0 +1,76 @@
+#![dialect(Rust)]
+// Runs with the folder `folder`, the file `there.txt`, and `held.txt`, which another program has for itself alone.
+
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind, Write};
+use std::time::{Duration, Instant};
+
+fn assert_fails<T>(what: &str, outcome: io::Result<T>, code: i32, kind: ErrorKind) {
+    match outcome {
+        Ok(_) => panic!("{what} should fail"),
+        Err(error) => {
+            if error.raw_os_error() != Some(code) || error.kind() != kind { panic!("{what} gives {error:?}"); }
+        }
+    }
+}
+
+fn has_numbers_of_windows() {
+    assert_fails("a missing file", File::open("none"), 2, ErrorKind::NotFound);
+    assert_fails("a missing folder", File::open("none/x"), 3, ErrorKind::NotFound);
+    assert_fails("no name", File::open(""), 3, ErrorKind::NotFound);
+    assert_fails("metadata of nothing", fs::metadata("none"), 2, ErrorKind::NotFound);
+    let to_write = OpenOptions::new().write(true).open("folder");
+    assert_fails("writing a folder", to_write, 5, ErrorKind::PermissionDenied);
+    assert_fails("a file that is there", File::create_new("there.txt"), 80, ErrorKind::AlreadyExists);
+    assert_fails("a name with a star", File::create("a*b"), 123, ErrorKind::InvalidFilename);
+}
+
+fn has_texts() {
+    let error = File::open("none").err().unwrap();
+    assert!(format!("{error}") == "entity not found (os error 2)");
+    let error = io::Error::from_raw_os_error(4);
+    assert!(error.kind() == ErrorKind::Uncategorized);
+    assert!(format!("{error}") == "uncategorized error (os error 4)");
+    assert!(format!("{}", io::Error::from_raw_os_error(232)) == "broken pipe (os error 232)");
+}
+
+fn refuses_names() {
+    assert!(File::open("a\0b").err().unwrap().kind() == ErrorKind::InvalidInput);
+    assert!(File::create("a\0b").err().unwrap().kind() == ErrorKind::InvalidInput);
+    assert!(File::create(OsStr::from_bytes(&[0xff])).is_err());
+}
+
+fn reports_a_held_file_at_once() {
+    let start = Instant::now();
+    assert_fails("a held file", File::open("held.txt"), 32, ErrorKind::ResourceBusy);
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+struct Failing(u32);
+
+impl Write for Failing {
+    fn write(&mut self, _bytes: &[u8]) -> io::Result<usize> {
+        self.0 += 1;
+        if self.0 > 3 { panic!("number 4 was tried again"); }
+        Err(io::Error::from_raw_os_error(4))
+    }
+
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+
+/// Linux's number 4 means that a call was interrupted. Here it means too many open files.
+fn gives_up_at_number_4() {
+    let mut writer = Failing(0);
+    assert_fails("a failing writer", writer.write_all(b"text"), 4, ErrorKind::Uncategorized);
+    assert!(writer.0 == 1);
+}
+
+fn main() {
+    has_numbers_of_windows();
+    has_texts();
+    refuses_names();
+    reports_a_held_file_at_once();
+    gives_up_at_number_4();
+    println!("ok");
+}

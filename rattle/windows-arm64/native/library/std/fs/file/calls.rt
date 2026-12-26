@@ -1,0 +1,13 @@
+//! A `File` and its handle.
+
+use crate::fs::File;
+
+impl File {
+    pub(crate) fn adopt(descriptor: u32) -> File {
+        File { descriptor }
+    }
+
+    pub(crate) fn descriptor(&self) -> u32 {
+        self.descriptor
+    }
+}

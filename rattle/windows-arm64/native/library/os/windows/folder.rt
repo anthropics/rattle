@@ -1,0 +1,9 @@
+//! Folders. Each path ends in a zero.
+
+use super::calls;
+use super::error::{self, Code};
+
+pub fn create(path: &[u16]) -> Result<(), Code> {
+    if path.len() == 0 || path[path.len() - 1] != 0 { return Err(Code(87)); }
+    if unsafe { calls::create_directory(path.as_ptr()) } { Ok(()) } else { Err(error::last()) }
+}

@@ -1,0 +1,86 @@
+//! Paths and texts as Windows takes them.
+
+use os::windows::calls;
+use os::windows::error;
+use os::windows::text;
+use crate::io::{self, Errno, Error, message};
+use crate::os::windows::error_of;
+use crate::string::String;
+use crate::vec::{self, Vec};
+
+const PATH_NOT_FOUND: u16 = 3;
+const NAME_TOO_LONG: u16 = 206;
+
+/// With `C:\` or the like in front, a longer path needs `\\?\`. A folder's limit is 12 less than a file's.
+const MOST_WITHOUT_PREFIX: usize = 247;
+const USUAL_ROOM: usize = 260;
+
+const BACKSLASH: u16 = 92;
+const QUESTION: u16 = 63;
+const DOT: u16 = 46;
+
+/// The absolute path, with a zero at its end.
+pub(crate) fn of_path(path: &[u8]) -> io::Result<Vec<u16>> {
+    if path.len() == 0 { return Err(Error::from_errno(Errno(PATH_NOT_FOUND))); }
+    let mut index = 0usize;
+    while index < path.len() {
+        if path[index] == 0 {
+            return Err(Error::with_message(message!(InvalidInput, "file name contained an unexpected NUL byte")));
+        }
+        index += 1;
+    }
+    let units = of_text(path)?;
+    // Windows takes such a path as it is.
+    if starts_with(units.as_slice(), QUESTION) { return Ok(units); }
+    let full = full_path(units.as_slice())?;
+    let size = full.len() - 1;
+    if size <= MOST_WITHOUT_PREFIX || starts_with(full.as_slice(), DOT) || starts_with(full.as_slice(), QUESTION) {
+        return Ok(full);
+    }
+    let is_share = full[0] == BACKSLASH && full[1] == BACKSLASH;
+    let (prefix, start): (&[u8], usize) = if is_share { (b"\\\\?\\UNC", 1) } else { (b"\\\\?\\", 0) };
+    let mut long = Vec::with_capacity(prefix.len() + full.len());
+    for byte in prefix { long.push(*byte as u16); }
+    for unit in full.as_slice().split_at(start).1 { long.push(*unit); }
+    Ok(long)
+}
+
+/// With a zero at its end.
+fn of_text(bytes: &[u8]) -> io::Result<Vec<u16>> {
+    let size = text::to_wide(bytes, &mut []).map_err(error_of)?;
+    let mut units = vec::from_zero(0u16, size + 1);
+    text::to_wide(bytes, units.as_mut_slice().split_at_mut(size).0).map_err(error_of)?;
+    Ok(units)
+}
+
+/// Whether it starts with `\\?\` or `\\.\`.
+fn starts_with(path: &[u16], third: u16) -> bool {
+    path.len() > 4 && path[0] == BACKSLASH && path[1] == BACKSLASH && path[2] == third && path[3] == BACKSLASH
+}
+
+fn full_path(path: &[u16]) -> io::Result<Vec<u16>> {
+    let mut room = USUAL_ROOM;
+    // Another thread may change the folder between two calls.
+    loop {
+        let mut out = vec::from_zero(0u16, room);
+        let size = unsafe { calls::get_full_path_name(path.as_ptr(), room as u32, out.as_mut_ptr()) } as usize;
+        if size == 0 { return Err(error_of(error::last())); }
+        if size < room {
+            out.truncate(size + 1);
+            return Ok(out);
+        }
+        if size > 0x8000 { return Err(Error::from_errno(Errno(NAME_TOO_LONG))); }
+        room = size + 1;
+    }
+}
+
+/// An error if the units aren't valid UTF-16.
+pub(crate) fn text_of(units: &[u16]) -> io::Result<String> {
+    let size = text::to_narrow(units, &mut []).map_err(error_of)?;
+    let mut bytes = Vec::zeroed(size);
+    text::to_narrow(units, bytes.as_mut_slice()).map_err(error_of)?;
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(text),
+        Err(_) => Err(Error::with_message(message!(InvalidData, "stream did not contain valid UTF-8"))),
+    }
+}

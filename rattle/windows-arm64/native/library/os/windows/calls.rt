@@ -268,6 +268,150 @@ pub unsafe fn write_file(file: usize, bytes: *const u8, size: u32, done: &mut u3
     unsafe { raw_write_file(file, bytes, size, done, 0) as u32 != 0 }
 }
 
+#[system_call = "kernel32!SetStdHandle"]
+unsafe fn raw_set_std_handle(which: u32, file: usize) -> isize;
+
+pub fn set_std_handle(which: u32, file: usize) {
+    unsafe { raw_set_std_handle(0xffff_fff6 - which, file) };
+}
+
+#[system_call = "kernel32!CreateFileW"]
+unsafe fn raw_create_file(
+    path: *const u16,
+    access: u32,
+    sharing: u32,
+    security: usize,
+    creation: u32,
+    flags: u32,
+    template: usize,
+) -> isize;
+
+/// The path ends in a zero. The result is a handle, or all ones.
+pub unsafe fn create_file(path: *const u16, access: u32, sharing: u32, creation: u32, flags: u32) -> usize {
+    unsafe { raw_create_file(path, access, sharing, 0, creation, flags, 0) as usize }
+}
+
+#[system_call = "kernel32!ReadFile"]
+unsafe fn raw_read_file(file: usize, buffer: *mut u8, size: u32, done: *mut u32, place: usize) -> isize;
+
+/// As `write_file`.
+pub unsafe fn read_file(file: usize, buffer: *mut u8, size: u32, done: &mut u32) -> bool {
+    unsafe { raw_read_file(file, buffer, size, done, 0) as u32 != 0 }
+}
+
+#[system_call = "kernel32!GetFileType"]
+unsafe fn raw_get_file_type(file: usize) -> isize;
+
+/// 1 is a disk, 2 a device such as a console, 3 a pipe, and 0 unknown.
+pub fn get_file_type(file: usize) -> u32 {
+    unsafe { raw_get_file_type(file) as u32 }
+}
+
+#[system_call = "kernel32!SetFilePointerEx"]
+unsafe fn raw_set_file_pointer(file: usize, distance: i64, position: *mut u64, origin: u32) -> isize;
+
+pub fn set_file_pointer(file: usize, distance: i64, position: &mut u64, origin: u32) -> bool {
+    unsafe { raw_set_file_pointer(file, distance, position, origin) as u32 != 0 }
+}
+
+/// Windows's `BY_HANDLE_FILE_INFORMATION`. Its 64-bit numbers are halves, so that they need no alignment.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct FileInformation {
+    pub attributes: u32,
+    /// The lower half is first here,
+    pub created: [u32; 2],
+    pub accessed: [u32; 2],
+    pub written: [u32; 2],
+    pub volume: u32,
+    /// and the upper half here.
+    pub size: [u32; 2],
+    pub links: u32,
+    pub index: [u32; 2],
+}
+
+#[system_call = "kernel32!GetFileInformationByHandle"]
+unsafe fn raw_get_file_information(file: usize, out: *mut FileInformation) -> isize;
+
+pub fn get_file_information(file: usize) -> Option<FileInformation> {
+    let mut it = FileInformation {
+        attributes: 0,
+        created: [0; 2],
+        accessed: [0; 2],
+        written: [0; 2],
+        volume: 0,
+        size: [0; 2],
+        links: 0,
+        index: [0; 2],
+    };
+    if unsafe { raw_get_file_information(file, &mut it) as u32 } == 0 { None } else { Some(it) }
+}
+
+#[system_call = "kernel32!GetFileInformationByHandleEx"]
+unsafe fn raw_get_file_information_ex(file: usize, class: u32, out: *mut u8, size: u32) -> isize;
+
+pub unsafe fn get_file_information_ex(file: usize, class: u32, out: *mut u8, size: u32) -> bool {
+    unsafe { raw_get_file_information_ex(file, class, out, size) as u32 != 0 }
+}
+
+#[system_call = "kernel32!SetFileInformationByHandle"]
+unsafe fn raw_set_file_information(file: usize, class: u32, information: *const u8, size: u32) -> isize;
+
+pub unsafe fn set_file_information(file: usize, class: u32, information: *const u8, size: u32) -> bool {
+    unsafe { raw_set_file_information(file, class, information, size) as u32 != 0 }
+}
+
+#[system_call = "kernel32!DuplicateHandle"]
+unsafe fn raw_duplicate_handle(
+    from: usize,
+    handle: usize,
+    to: usize,
+    out: *mut usize,
+    access: u32,
+    inherits: u32,
+    options: u32,
+) -> isize;
+
+/// Another handle for the same thing in this process, which no process that it starts inherits.
+pub fn duplicate_handle(handle: usize) -> Option<usize> {
+    let mut out = 0usize;
+    let done = unsafe { raw_duplicate_handle(THIS_PROCESS, handle, THIS_PROCESS, &mut out, 0, 0, 2) as u32 };
+    if done == 0 { None } else { Some(out) }
+}
+
+#[system_call = "kernel32!CreateDirectoryW"]
+unsafe fn raw_create_directory(path: *const u16, security: usize) -> isize;
+
+pub unsafe fn create_directory(path: *const u16) -> bool {
+    unsafe { raw_create_directory(path, 0) as u32 != 0 }
+}
+
+#[system_call = "kernel32!GetFullPathNameW"]
+unsafe fn raw_get_full_path_name(path: *const u16, room: u32, out: *mut u16, name: usize) -> isize;
+
+/// The length without the zero, or the room that it needs with it if that is more than `room`. 0 is a failure.
+pub unsafe fn get_full_path_name(path: *const u16, room: u32, out: *mut u16) -> u32 {
+    unsafe { raw_get_full_path_name(path, room, out, 0) as u32 }
+}
+
+// ---- The console
+
+#[system_call = "kernel32!GetConsoleMode"]
+unsafe fn raw_get_console_mode(console: usize, mode: *mut u32) -> isize;
+
+/// None if this isn't a console.
+pub fn get_console_mode(console: usize) -> Option<u32> {
+    let mut mode = 0u32;
+    if unsafe { raw_get_console_mode(console, &mut mode) as u32 } == 0 { None } else { Some(mode) }
+}
+
+#[system_call = "kernel32!ReadConsoleW"]
+unsafe fn raw_read_console(console: usize, out: *mut u16, room: u32, done: *mut u32, control: usize) -> isize;
+
+pub unsafe fn read_console(console: usize, out: *mut u16, room: u32, done: &mut u32) -> bool {
+    unsafe { raw_read_console(console, out, room, done, 0) as u32 != 0 }
+}
+
 #[system_call = "kernel32!SetConsoleOutputCP"]
 unsafe fn raw_set_console_output_code_page(page: u32) -> isize;
 

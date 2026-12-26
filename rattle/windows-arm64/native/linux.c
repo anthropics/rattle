@@ -126,17 +126,6 @@ i64 rattle_sys_close(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
     return 0;
 }
 
-static i64 duplicate(i64 number, u32 from) {
-    struct file *it = hold(number);
-    return it ? install(it, from) : -EBADF;
-}
-
-i64 rattle_sys_dup(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) { return duplicate(number, 0); }
-
-i64 rattle_sys_fcntl_dupfd_cloexec(i64 number, i64 command, i64 from, i64 d, i64 e, i64 f) {
-    return (u32)from < FILES ? duplicate(number, (u32)from) : -EINVAL;
-}
-
 i64 rattle_sys_fcntl_getfl(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
     struct file *it = hold(number);
     if (!it) return -EBADF;
@@ -212,14 +201,6 @@ done:
     return total;
 }
 
-i64 rattle_sys_read(i64 file, i64 bytes, i64 size, i64 d, i64 e, i64 f) {
-    struct part it = {(void *)bytes, size};
-    return transfer_parts(file, &it, 1, NULL, FALSE);
-}
-i64 rattle_sys_write(i64 file, i64 bytes, i64 size, i64 d, i64 e, i64 f) {
-    struct part it = {(void *)bytes, size};
-    return transfer_parts(file, &it, 1, NULL, TRUE);
-}
 i64 rattle_sys_pread64(i64 file, i64 bytes, i64 size, i64 offset, i64 e, i64 f) {
     struct part it = {(void *)bytes, size};
     return transfer_parts(file, &it, 1, &offset, FALSE);
@@ -241,37 +222,6 @@ i64 rattle_sys_pwritev(i64 file, i64 parts, i64 count, i64 offset, i64 e, i64 f)
     return transfer_parts(file, (struct part *)parts, count, &offset, TRUE);
 }
 
-i64 rattle_sys_lseek(i64 number, i64 offset, i64 origin, i64 d, i64 e, i64 f) {
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    i64 result;
-    LARGE_INTEGER size, to;
-    if (GetFileType(it->handle) != FILE_TYPE_DISK) {
-        result = -ESPIPE;
-    } else if (it->kind == STREAM) {
-        size.QuadPart = offset;
-        result = (u32)origin > 2 ? -EINVAL
-            : SetFilePointerEx(it->handle, size, &to, (DWORD)origin) ? to.QuadPart : last();
-    } else {
-        AcquireSRWLockExclusive(&it->lock);
-        if (it->kind == DIRECTORY) {
-            // Only a return to the start has a meaning here.
-            result = origin == 0 && offset == 0 ? 0 : -EINVAL;
-            if (!result) it->is_started = FALSE, it->next = NULL;
-        } else {
-            i64 base = 0;
-            if (origin == 1) base = it->position;
-            else if (origin == 2) base = GetFileSizeEx(it->handle, &size) ? size.QuadPart : -1;
-            result = (u32)origin > 2 || base < 0 || offset > INT64_MAX - base || base + offset < 0
-                ? -EINVAL : base + offset;
-            if (result >= 0) it->position = result;
-        }
-        ReleaseSRWLockExclusive(&it->lock);
-    }
-    let_go(it);
-    return result;
-}
-
 i64 rattle_sys_fsync(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
     struct file *it = hold(number);
     if (!it) return -EBADF;
@@ -282,18 +232,6 @@ i64 rattle_sys_fsync(i64 number, i64 b, i64 c, i64 d, i64 e, i64 f) {
     return result;
 }
 i64 rattle_sys_fdatasync(i64 a, i64 b, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_fsync(a, b, c, d, e, f); }
-
-i64 rattle_sys_ftruncate(i64 number, i64 size, i64 c, i64 d, i64 e, i64 f) {
-    if (size < 0) return -EINVAL;
-    struct file *it = hold(number);
-    if (!it) return -EBADF;
-    FILE_END_OF_FILE_INFO end;
-    end.EndOfFile.QuadPart = size;
-    i64 result = it->kind == DISK && SetFileInformationByHandle(it->handle, FileEndOfFileInfo, &end, sizeof end)
-        ? 0 : it->kind == DISK && GetLastError() != ERROR_ACCESS_DENIED ? last() : -EINVAL;
-    let_go(it);
-    return result;
-}
 
 i64 rattle_sys_flock(i64 number, i64 how, i64 c, i64 d, i64 e, i64 f) {
     struct file *it = hold(number);
@@ -434,20 +372,14 @@ i64 rattle_sys_openat(i64 directory, i64 name, i64 flags, i64 mode, i64 e, i64 f
     struct file *it = new_file(handle, kind, (u32)flags & 02003);
     return it ? install(it, 0) : -ENOMEM;
 }
-i64 rattle_sys_open(i64 name, i64 flags, i64 mode, i64 d, i64 e, i64 f) {
-    return rattle_sys_openat(-100, name, flags, mode, 0, 0);
-}
 
-i64 rattle_sys_mkdirat(i64 directory, i64 name, i64 mode, i64 d, i64 e, i64 f) {
+i64 rattle_sys_mkdir(i64 name, i64 mode, i64 c, i64 d, i64 e, i64 f) {
     wchar_t *path;
-    i64 error = resolve(directory, (const char *)name, &path);
+    i64 error = resolve(-100, (const char *)name, &path);
     if (error) return error;
     if (!CreateDirectoryW(path, NULL)) error = failure_at(path, GetLastError());
     free(path);
     return error;
-}
-i64 rattle_sys_mkdir(i64 name, i64 mode, i64 c, i64 d, i64 e, i64 f) {
-    return rattle_sys_mkdirat(-100, name, mode, 0, 0, 0);
 }
 
 i64 rattle_sys_unlinkat(i64 directory, i64 name, i64 flags, i64 d, i64 e, i64 f) {
@@ -529,116 +461,10 @@ i64 rattle_sys_getcwd(i64 buffer, i64 size, i64 c, i64 d, i64 e, i64 f) {
     return result;
 }
 
-// ---- File status ----
-
-struct status { u64 device, file, links, size, accessed, modified, changed, created; u32 mode; };
-
-static BOOL describe(HANDLE handle, struct status *out) {
-    memset(out, 0, sizeof *out);
-    out->links = 1;
-    switch (GetFileType(handle)) {
-    case FILE_TYPE_CHAR: out->mode = 0020620; return TRUE;
-    case FILE_TYPE_PIPE: out->mode = 0010600; return TRUE;
-    case FILE_TYPE_DISK: break;
-    default: return FALSE;
-    }
-    BY_HANDLE_FILE_INFORMATION it;
-    FILE_BASIC_INFO times;
-    if (!GetFileInformationByHandle(handle, &it)) return FALSE;
-    if (!GetFileInformationByHandleEx(handle, FileBasicInfo, &times, sizeof times)) return FALSE;
-    out->device = it.dwVolumeSerialNumber;
-    out->file = (u64)it.nFileIndexHigh << 32 | it.nFileIndexLow;
-    out->links = it.nNumberOfLinks;
-    out->size = (u64)it.nFileSizeHigh << 32 | it.nFileSizeLow;
-    out->mode = it.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? 0040755
-        : it.dwFileAttributes & FILE_ATTRIBUTE_READONLY ? 0100444 : 0100644;
-    if (it.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
-        FILE_ATTRIBUTE_TAG_INFO tag;
-        // Other tags, such as those of cloud files, are not links.
-        if (GetFileInformationByHandleEx(handle, FileAttributeTagInfo, &tag, sizeof tag)
-            && (tag.ReparseTag == IO_REPARSE_TAG_SYMLINK || tag.ReparseTag == IO_REPARSE_TAG_MOUNT_POINT))
-            out->mode = 0120777;
-    }
-    out->accessed = times.LastAccessTime.QuadPart;
-    out->modified = times.LastWriteTime.QuadPart;
-    out->changed = times.ChangeTime.QuadPart;
-    out->created = times.CreationTime.QuadPart;
-    return TRUE;
-}
-
-static i64 find_status(i64 directory, const char *name, i64 flags, struct status *out) {
-    if ((flags & 0x1000) && (!name || !*name)) {
-        struct file *it = hold(directory);
-        if (!it) return -EBADF;
-        i64 result = describe(it->handle, out) ? 0 : last();
-        let_go(it);
-        return result;
-    }
-    wchar_t *path;
-    i64 error = resolve(directory, name, &path);
-    if (error) return error;
-    HANDLE handle = CreateFileW(path, FILE_READ_ATTRIBUTES, SHARED, NULL, OPEN_EXISTING,
-        FILE_FLAG_BACKUP_SEMANTICS | (flags & 0x100 ? FILE_FLAG_OPEN_REPARSE_POINT : 0), NULL);
-    if (handle == INVALID_HANDLE_VALUE) {
-        error = failure_at(path, GetLastError());
-    } else {
-        if (!describe(handle, out)) error = last();
-        CloseHandle(handle);
-    }
-    free(path);
-    return error;
-}
-
 // Windows counts from 1601, in steps of 100 ns.
 static const i64 EPOCH = 11644473600;
 static i64 seconds_of(u64 time) { return (i64)(time / 10000000) - EPOCH; }
 static u32 nanoseconds_of(u64 time) { return (u32)(time % 10000000) * 100; }
-
-static i64 write_status(i64 error, const struct status *it, u8 *out) {
-    if (error) return error;
-    if (!out) return -EFAULT;
-    u64 words[18] = {it->device, it->file, it->links, it->mode, 0, 0, it->size, 4096, (it->size + 511) / 512,
-        seconds_of(it->accessed), nanoseconds_of(it->accessed), seconds_of(it->modified), nanoseconds_of(it->modified),
-        seconds_of(it->changed), nanoseconds_of(it->changed)};
-    memcpy(out, words, sizeof words);
-    return 0;
-}
-
-i64 rattle_sys_newfstatat(i64 directory, i64 name, i64 out, i64 flags, i64 e, i64 f) {
-    struct status it;
-    i64 error = find_status(directory, (const char *)name, flags, &it);
-    return write_status(error, &it, (u8 *)out);
-}
-i64 rattle_sys_fstat(i64 file, i64 out, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_newfstatat(file, 0, out, 0x1000, 0, 0); }
-i64 rattle_sys_stat(i64 name, i64 out, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_newfstatat(-100, name, out, 0, 0, 0); }
-i64 rattle_sys_lstat(i64 name, i64 out, i64 c, i64 d, i64 e, i64 f) { return rattle_sys_newfstatat(-100, name, out, 0x100, 0, 0); }
-
-i64 rattle_sys_statx(i64 directory, i64 name, i64 flags, i64 mask, i64 out, i64 f) {
-    struct status it;
-    i64 error = find_status(directory, (const char *)name, flags, &it);
-    if (error) return error;
-    if (!out) return -EFAULT;
-    struct { i64 seconds; u32 nanoseconds, spare; } time;
-    u8 *to = (u8 *)out;
-    memset(to, 0, 256);
-#define PUT(at, type, value) do { type v = (type)(value); memcpy(to + (at), &v, sizeof v); } while (0)
-#define PUT_TIME(at, value) do { time.seconds = seconds_of(value); time.nanoseconds = nanoseconds_of(value); \
-        time.spare = 0; memcpy(to + (at), &time, sizeof time); } while (0)
-    PUT(0, u32, 0xfff);
-    PUT(4, u32, 4096);
-    PUT(16, u32, it.links);
-    PUT(28, u16, it.mode);
-    PUT(32, u64, it.file);
-    PUT(40, u64, it.size);
-    PUT(48, u64, (it.size + 511) / 512);
-    PUT_TIME(64, it.accessed);
-    PUT_TIME(80, it.created);
-    PUT_TIME(96, it.changed);
-    PUT_TIME(112, it.modified);
-    PUT(136, u32, it.device >> 16);
-    PUT(140, u32, it.device & 0xffff);
-    return 0;
-}
 
 i64 rattle_sys_getdents64(i64 number, i64 buffer, i64 size, i64 d, i64 e, i64 f) {
     struct file *it = hold(number);

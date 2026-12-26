@@ -52,14 +52,20 @@ function New-WindowsLibrary([string]$Destination) {
     $parts = @($files.GetEnumerator() | ForEach-Object { "$($_.Key) $(Get-TextHash $_.Value)" }) +
         (Get-TextHash ([IO.File]::ReadAllText("$PSScriptRoot/library/Edits.ps1")))
     $stamp = Get-TextHash ($parts -join "`n")
-    if (!(Test-Path "$Destination/stamp.txt") -or [IO.File]::ReadAllText("$Destination/stamp.txt") -cne $stamp) {
-        if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
-        foreach ($it in $files.GetEnumerator()) {
-            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$Destination/$($it.Key)"))
-            [IO.File]::WriteAllText("$Destination/$($it.Key)", $it.Value)
+    # Two builds at once would otherwise both replace it.
+    $turn = [Threading.Mutex]::new($false, "rattle-$(Get-TextHash ([IO.Path]::GetFullPath($Destination)))")
+    try {
+        try { [void]$turn.WaitOne() } catch [Threading.AbandonedMutexException] { }
+        if (!(Test-Path "$Destination/stamp.txt") -or [IO.File]::ReadAllText("$Destination/stamp.txt") -cne $stamp) {
+            if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
+            foreach ($it in $files.GetEnumerator()) {
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$Destination/$($it.Key)"))
+                [IO.File]::WriteAllText("$Destination/$($it.Key)", $it.Value)
+            }
+            Edit-Library "$Destination/os" "$Destination/std"
+            [IO.File]::WriteAllText("$Destination/stamp.txt", $stamp)
         }
-        Edit-Library "$Destination/os" "$Destination/std"
-        [IO.File]::WriteAllText("$Destination/stamp.txt", $stamp)
-    }
+        $turn.ReleaseMutex()
+    } finally { $turn.Dispose() }
     @{ 'library/os' = "$Destination/os/lib.rt"; 'library/std' = "$Destination/std/lib.rt" }
 }

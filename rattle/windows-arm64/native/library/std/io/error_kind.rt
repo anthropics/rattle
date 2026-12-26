@@ -1,0 +1,137 @@
+//===-- Map of POSIX error numbers to strings -------------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// Modified by Anthropic, 2026-12-14
+
+//! What kind of thing went wrong. The kinds and their texts are upstream's.
+
+use crate::fmt::{self, Debug, Display, Formatter};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ErrorKind {
+    NotFound,
+    PermissionDenied,
+    ConnectionRefused,
+    ConnectionReset,
+    HostUnreachable,
+    NetworkUnreachable,
+    ConnectionAborted,
+    NotConnected,
+    AddrInUse,
+    AddrNotAvailable,
+    NetworkDown,
+    BrokenPipe,
+    AlreadyExists,
+    WouldBlock,
+    NotADirectory,
+    IsADirectory,
+    DirectoryNotEmpty,
+    ReadOnlyFilesystem,
+    StaleNetworkFileHandle,
+    InvalidInput,
+    InvalidData,
+    TimedOut,
+    WriteZero,
+    StorageFull,
+    NotSeekable,
+    QuotaExceeded,
+    FileTooLarge,
+    ResourceBusy,
+    ExecutableFileBusy,
+    Deadlock,
+    CrossesDevices,
+    TooManyLinks,
+    InvalidFilename,
+    ArgumentListTooLong,
+    Interrupted,
+    Unsupported,
+    UnexpectedEof,
+    OutOfMemory,
+    Other,
+    Uncategorized,
+}
+
+impl ErrorKind {
+    pub(super) fn text(self) -> &'static str {
+        match self {
+            ErrorKind::NotFound => "entity not found",
+            ErrorKind::PermissionDenied => "permission denied",
+            ErrorKind::ConnectionRefused => "connection refused",
+            ErrorKind::ConnectionReset => "connection reset",
+            ErrorKind::HostUnreachable => "host unreachable",
+            ErrorKind::NetworkUnreachable => "network unreachable",
+            ErrorKind::ConnectionAborted => "connection aborted",
+            ErrorKind::NotConnected => "not connected",
+            ErrorKind::AddrInUse => "address in use",
+            ErrorKind::AddrNotAvailable => "address not available",
+            ErrorKind::NetworkDown => "network down",
+            ErrorKind::BrokenPipe => "broken pipe",
+            ErrorKind::AlreadyExists => "entity already exists",
+            ErrorKind::WouldBlock => "operation would block",
+            ErrorKind::NotADirectory => "not a directory",
+            ErrorKind::IsADirectory => "is a directory",
+            ErrorKind::DirectoryNotEmpty => "directory not empty",
+            ErrorKind::ReadOnlyFilesystem => "read-only filesystem or storage medium",
+            ErrorKind::StaleNetworkFileHandle => "stale network file handle",
+            ErrorKind::InvalidInput => "invalid input parameter",
+            ErrorKind::InvalidData => "invalid data",
+            ErrorKind::TimedOut => "timed out",
+            ErrorKind::WriteZero => "write zero",
+            ErrorKind::StorageFull => "no storage space",
+            ErrorKind::NotSeekable => "seek on unseekable file",
+            ErrorKind::QuotaExceeded => "quota exceeded",
+            ErrorKind::FileTooLarge => "file too large",
+            ErrorKind::ResourceBusy => "resource busy",
+            ErrorKind::ExecutableFileBusy => "executable file busy",
+            ErrorKind::Deadlock => "deadlock",
+            ErrorKind::CrossesDevices => "cross-device link or rename",
+            ErrorKind::TooManyLinks => "too many links",
+            ErrorKind::InvalidFilename => "invalid filename",
+            ErrorKind::ArgumentListTooLong => "argument list too long",
+            ErrorKind::Interrupted => "operation interrupted",
+            ErrorKind::Unsupported => "unsupported",
+            ErrorKind::UnexpectedEof => "unexpected end of file",
+            ErrorKind::OutOfMemory => "out of memory",
+            ErrorKind::Other => "other error",
+            ErrorKind::Uncategorized => "uncategorized error",
+        }
+    }
+}
+
+impl Display for ErrorKind {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_message(self.text())
+    }
+}
+
+/// The kind of one of Windows's numbers.
+pub(super) fn kind_of(code: i32) -> ErrorKind {
+    match code {
+        1 | 50 => ErrorKind::Unsupported,
+        2 | 3 | 15 | 53 | 67 => ErrorKind::NotFound,
+        5 | 1314 => ErrorKind::PermissionDenied,
+        6 | 87 | 131 => ErrorKind::InvalidInput,
+        8 | 14 | 1455 => ErrorKind::OutOfMemory,
+        17 => ErrorKind::CrossesDevices,
+        19 => ErrorKind::ReadOnlyFilesystem,
+        32 | 33 | 170 | 1224 => ErrorKind::ResourceBusy,
+        39 | 112 => ErrorKind::StorageFull,
+        80 | 183 => ErrorKind::AlreadyExists,
+        109 | 232 => ErrorKind::BrokenPipe,
+        121 | 258 => ErrorKind::TimedOut,
+        123 | 206 => ErrorKind::InvalidFilename,
+        132 => ErrorKind::NotSeekable,
+        145 => ErrorKind::DirectoryNotEmpty,
+        223 => ErrorKind::FileTooLarge,
+        267 => ErrorKind::NotADirectory,
+        336 => ErrorKind::IsADirectory,
+        1113 => ErrorKind::InvalidData,
+        1142 => ErrorKind::TooManyLinks,
+        1816 => ErrorKind::QuotaExceeded,
+        _ => ErrorKind::Uncategorized,
+    }
+}
