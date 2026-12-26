@@ -21,15 +21,7 @@ const DOT: u16 = 46;
 
 /// The absolute path, with a zero at its end.
 pub(crate) fn of_path(path: &[u8]) -> io::Result<Vec<u16>> {
-    if path.len() == 0 { return Err(Error::from_errno(Errno(PATH_NOT_FOUND))); }
-    let mut index = 0usize;
-    while index < path.len() {
-        if path[index] == 0 {
-            return Err(Error::with_message(message!(InvalidInput, "file name contained an unexpected NUL byte")));
-        }
-        index += 1;
-    }
-    let units = of_text(path)?;
+    let units = of_name(path)?;
     // Windows takes such a path as it is.
     if starts_with(units.as_slice(), QUESTION) { return Ok(units); }
     let full = full_path(units.as_slice())?;
@@ -43,6 +35,26 @@ pub(crate) fn of_path(path: &[u8]) -> io::Result<Vec<u16>> {
     for byte in prefix { long.push(*byte as u16); }
     for unit in full.as_slice().split_at(start).1 { long.push(*unit); }
     Ok(long)
+}
+
+/// As `of_path`, but as text and however long.
+pub(crate) fn absolute(path: &[u8]) -> io::Result<String> {
+    let mut units = of_name(path)?;
+    if !starts_with(units.as_slice(), QUESTION) { units = full_path(units.as_slice())?; }
+    text_of(units.as_slice().split_at(units.len() - 1).0)
+}
+
+/// The path as it is, with a zero at its end.
+fn of_name(path: &[u8]) -> io::Result<Vec<u16>> {
+    if path.len() == 0 { return Err(Error::from_errno(Errno(PATH_NOT_FOUND))); }
+    let mut index = 0usize;
+    while index < path.len() {
+        if path[index] == 0 {
+            return Err(Error::with_message(message!(InvalidInput, "file name contained an unexpected NUL byte")));
+        }
+        index += 1;
+    }
+    of_text(path)
 }
 
 /// With a zero at its end.

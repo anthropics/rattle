@@ -11,6 +11,7 @@ function Edit-Library([string]$Os, [string]$Std) {
     Edit-Text "$Std/os.rt" "pub mod unix;`n" "pub mod unix;`npub mod windows;`n"
     Edit-Streams $Std
     Edit-Files $Std
+    Edit-Paths $Std
 }
 
 # Reading and writing. An `Errno` holds Windows's number, and none of those means that
@@ -242,4 +243,63 @@ use crate::fs::{AsPath, FileType, Metadata, symlink_metadata};
     Edit-Text "$Std/os/fd/owned.rt" "/// A copy doesn't take the place of a standard stream that is closed.`nconst FIRST_COPY: u32 = 3;`n" ''
     Edit-Text "$Std/os/fd/owned.rt" 'OwnedFd::from_answer(linux::fcntl_dupfd_cloexec(descriptor, F_DUPFD_CLOEXEC, FIRST_COPY))' 'Ok(OwnedFd { descriptor: native::duplicate(descriptor).map_err(error_of)? })'
     Edit-Text "$Std/os/fd/owned.rt" 'unsafe { linux::close(self.descriptor) };' 'let _ = native::close(self.descriptor);'
+}
+
+# Drives, shares and backslashes. path/prefix.rt says what a path may start with.
+function Edit-Paths([string]$Std) {
+    Edit-Text "$Std/path.rt" "mod key;`n" "mod joining;`nmod key;`nmod prefix;`n"
+    Edit-Text "$Std/path.rt" "pub use queries::absolute;`n" "pub use prefix::Prefix;`npub use queries::absolute;`n"
+    Edit-Text "$Std/path.rt" "MAIN_SEPARATOR: char = '/'" "MAIN_SEPARATOR: char = '\\'"
+    Edit-Text "$Std/path.rt" 'MAIN_SEPARATOR_STR: &str = "/"' 'MAIN_SEPARATOR_STR: &str = "\\"'
+    Edit-Text "$Std/path.rt" '    character == MAIN_SEPARATOR' "    character == MAIN_SEPARATOR || character == '/'"
+    Edit-Text "$Std/path.rt" '        !self.has_root()' '        !self.is_absolute()'
+    Edit-Text "$Std/path.rt" "    {`n        self.has_root()" "    {`n        self.has_root() && self.components().prefix().is_some()"
+    Edit-Text "$Std/path.rt" "!self.bytes.is_empty() && self.bytes[0] == b'/'" 'self.components().is_rooted()'
+    Edit-Text "$Std/path.rt" 'if let Component::RootDir = rest.next_back()? {' 'if let Component::RootDir | Component::Prefix(_) = rest.next_back()? {'
+    Edit-Text "$Std/path.rt" '(self.iter(), base.as_ref().iter())' '(self.components(), base.as_ref().components())'
+    Edit-Text "$Std/path.rt" '(self.iter(), child.as_ref().iter())' '(self.components(), child.as_ref().components())'
+    Edit-Text "$Std/path.rt" 'fn is_same(expected: RefOsStr<''_>, found: Option<RefOsStr<''_>>)' 'fn is_same(expected: Component<''_>, found: Option<Component<''_>>)'
+    Edit-Text "$Std/path.rt" 'other.bytes == expected.bytes' 'other == expected'
+
+    Edit-Text "$Std/path/buffer.rt" "use crate::path::key::{are_equal, hash, order};`n" "use crate::path::joining;`nuse crate::path::key::{are_equal, hash, order};`n"
+    Edit-Text "$Std/path/buffer.rt" @'
+        let added = path.as_ref();
+        if added.is_absolute() {
+            self.bytes.clear();
+        } else if needs_separator(self.bytes.as_slice()) {
+            self.bytes.push(b'/');
+        }
+        Vec::extend_from_bytes(&mut self.bytes, added.bytes());
+'@ '        joining::push(&mut self.bytes, path.as_ref());'
+    Edit-Text "$Std/path/buffer.rt" @'
+fn needs_separator(path: &[u8]) -> bool
+    ensures { result ≡ not (eqb (length path.now) 0 || specs.parts.is_separator path.now (length path.now - 1)) }
+{
+    !path.is_empty() && path[path.len() - 1] != b'/'
+}
+'@ ''
+    Edit-Text "$Std/path/buffer.rt" "assert!(find_byte(b'/', extension).is_none());" "assert!(find_byte(b'/', extension).is_none() && find_byte(b'\\', extension).is_none());"
+
+    Edit-Text "$Std/path/queries.rt" "use crate::env;`n" ''
+    Edit-Text "$Std/path/queries.rt" "use crate::io::{self, Error, message};`n" "use crate::io::{self, Error, message};`nuse crate::os::windows::wide;`n"
+    Edit-Text "$Std/path/queries.rt" 'with its `..` and links unresolved.' 'with its links unresolved. Windows takes out the `..`.'
+    Edit-Text "$Std/path/queries.rt" @'
+
+    let whole = if path.is_absolute() { path.to_path_buf() } else { env::current_dir()?.as_path().join(path) };
+
+    // POSIX lets exactly two separators at the start mean something else.
+    let is_doubled = path.bytes().starts_with("//".as_bytes()) && !path.bytes().starts_with("///".as_bytes());
+    let mut tidy = PathBuf::from(if is_doubled { "//" } else { "/" });
+    let mut parts = whole.as_path().components();
+    parts.next();
+    while let Some(part) = parts.next() {
+        tidy.push(part);
+    }
+    if path.bytes().ends_with("/".as_bytes()) {
+        tidy.push("");
+    }
+    Ok(tidy)
+'@ '    Ok(PathBuf::from(wide::absolute(path.bytes())?))'
+
+    Edit-Text "$Std/fs/arguments.rt" "copied(&[b'/'])" "copied(&[b'\\'])"
 }

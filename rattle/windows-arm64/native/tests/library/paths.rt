@@ -1,0 +1,191 @@
+#![dialect(Rust)]
+
+use std::collections::HashMap;
+use std::path::{self, Component, MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path, PathBuf, Prefix};
+
+fn joined(first: &str, second: &str) -> String { text(&Path::new(first).join(second)) }
+
+fn text(path: &PathBuf) -> String { String::from(path.as_path().to_str().unwrap()) }
+
+/// Each component between bars, and what kind it is where the text doesn't say.
+fn parts(whole: &str) -> String {
+    let mut all = String::new();
+    for part in Path::new(whole).components() {
+        all.push_str(match part {
+            Component::Prefix(_) => "prefix ",
+            Component::RootDir => "root ",
+            Component::CurDir => "here ",
+            Component::ParentDir => "up ",
+            Component::Normal(_) => "",
+        });
+        all.push_str(part.as_os_str().to_str().unwrap());
+        all.push('|');
+    }
+    all
+}
+
+/// The same, from the back.
+fn parts_back(whole: &str) -> String {
+    let mut all = String::new();
+    for part in Path::new(whole).components().rev() {
+        all.push_str(part.as_os_str().to_str().unwrap());
+        all.push('|');
+    }
+    all
+}
+
+fn joins() {
+    assert!(joined("a", "b") == "a\\b");
+    assert!(joined("a\\", "b") == "a\\b");
+    assert!(joined("a/", "b") == "a/b");
+    assert!(joined("", "b") == "b");
+    assert!(joined("a", "") == "a\\");
+    assert!(joined("C:\\a", "D:\\b") == "D:\\b");
+    assert!(joined("C:\\a", "\\b") == "C:\\b");
+    assert!(joined("C:\\a", "/b") == "C:/b");
+    assert!(joined("C:\\a", "D:b") == "D:b");
+    assert!(joined("C:", "a") == "C:a");
+    assert!(joined("\\\\srv\\share", "a") == "\\\\srv\\share\\a");
+    assert!(joined("\\\\srv\\share\\a", "\\b") == "\\\\srv\\share\\b");
+}
+
+/// Windows changes nothing in such a path, so that `.` and `..` have to go here.
+fn joins_verbatim() {
+    assert!(joined("\\\\?\\C:\\a", "b/c") == "\\\\?\\C:\\a\\b\\c");
+    assert!(joined("\\\\?\\C:\\a", ".\\..\\b") == "\\\\?\\C:\\b");
+    assert!(joined("\\\\?\\C:\\a", "..\\..\\..") == "\\\\?\\C:\\");
+    assert!(joined("\\\\?\\C:\\a", "\\b") == "\\\\?\\C:\\b");
+    assert!(joined("\\\\?\\C:\\a", "D:\\b") == "D:\\b");
+}
+
+fn splits() {
+    assert!(parts("C:\\a/.\\b\\..\\c") == "prefix C:|root \\|a|b|up ..|c|");
+    assert!(parts("\\\\srv\\share\\x") == "prefix \\\\srv\\share|root \\|x|");
+    assert!(parts("\\\\srv\\share") == "prefix \\\\srv\\share|root \\|");
+    assert!(parts("//srv/share/x") == "prefix //srv/share|root \\|x|");
+    assert!(parts("\\\\?\\C:\\a/b") == "prefix \\\\?\\C:|root \\|a/b|");
+    assert!(parts("\\\\?\\C:\\a\\.\\b") == "prefix \\\\?\\C:|root \\|a|here .|b|");
+    assert!(parts("C:a") == "prefix C:|a|");
+    assert!(parts("\\a\\\\b\\") == "root \\|a|b|");
+    assert!(parts(".\\a\\.") == "here .|a|");
+    assert!(parts("ab:c") == "ab:c|");
+    assert!(parts("\\\\srv") == "root \\|srv|");
+    assert!(parts("") == "");
+    assert!(parts_back("C:\\a/.\\b\\..\\c") == "c|..|b|a|\\|C:|");
+    assert!(parts_back("\\\\srv\\share\\x") == "x|\\|\\\\srv\\share|");
+    assert!(parts_back("\\\\srv\\share") == "\\|\\\\srv\\share|");
+    assert!(parts_back("C:a") == "a|C:|");
+    assert!(parts_back(".\\a\\.") == "a|.|");
+}
+
+/// Both ends at once, and what is left between them.
+fn meets() {
+    let mut parts = Path::new("C:\\a\\\\b\\.\\c").components();
+    assert!(parts.next_back() == Some(Component::Normal("c".as_ref())));
+    assert!(parts.as_path().to_str() == Some("C:\\a\\\\b"));
+    parts.next();
+    assert!(parts.as_path().to_str() == Some("\\a\\\\b"));
+    assert!(parts.next() == Some(Component::RootDir));
+    assert!(parts.next() == Some(Component::Normal("a".as_ref())));
+    assert!(parts.as_path().to_str() == Some("b"));
+    assert!(parts.next_back() == Some(Component::Normal("b".as_ref())));
+    assert!(parts.next_back() == None);
+    assert!(parts.next() == None);
+}
+
+fn kind(path: &str) -> Prefix<'_> {
+    match Path::new(path).components().next() {
+        Some(Component::Prefix(prefix)) => prefix.kind(),
+        _ => panic!(),
+    }
+}
+
+fn knows_prefixes() {
+    assert!(kind("c:\\a") == Prefix::Disk(b'C'));
+    assert!(kind("\\\\srv\\share\\a") == Prefix::Unc("srv".as_ref(), "share".as_ref()));
+    assert!(kind("\\\\?\\pictures\\a") == Prefix::Verbatim("pictures".as_ref()));
+    assert!(kind("\\\\?\\c:\\a") == Prefix::VerbatimDisk(b'C'));
+    assert!(kind("\\\\?\\UNC\\srv\\share\\a") == Prefix::VerbatimUnc("srv".as_ref(), "share".as_ref()));
+    assert!(kind("\\\\.\\COM42") == Prefix::DeviceNs("COM42".as_ref()));
+}
+
+fn knows_absolute() {
+    for path in ["C:\\a", "C:/", "\\\\s\\t\\a", "\\\\?\\C:\\a"] {
+        assert!(Path::new(path).is_absolute() && !Path::new(path).is_relative());
+        assert!(Path::new(path).has_root());
+    }
+    for path in ["\\a", "C:a", "a", "", "C:"] {
+        assert!(!Path::new(path).is_absolute() && Path::new(path).is_relative());
+    }
+    assert!(Path::new("\\a").has_root());
+    assert!(!Path::new("C:a").has_root());
+}
+
+fn takes_apart() {
+    let path = Path::new("C:\\a\\b.tar.gz");
+    assert!(path.parent().unwrap().to_str() == Some("C:\\a"));
+    assert!(path.file_name().unwrap().to_str() == Some("b.tar.gz"));
+    assert!(path.file_stem().unwrap().to_str() == Some("b.tar"));
+    assert!(path.extension().unwrap().to_str() == Some("gz"));
+    assert!(Path::new("C:\\a").parent().unwrap().to_str() == Some("C:\\"));
+    assert!(Path::new("C:a").parent().unwrap().to_str() == Some("C:"));
+    for path in ["C:\\", "C:", "\\\\srv\\share", "\\"] {
+        assert!(Path::new(path).parent().is_none());
+        assert!(Path::new(path).file_name().is_none());
+    }
+}
+
+fn changes() {
+    let mut path = PathBuf::from("C:\\a\\b.txt");
+    path.set_extension("rt");
+    assert!(text(&path) == "C:\\a\\b.rt");
+    path.set_file_name("c");
+    assert!(text(&path) == "C:\\a\\c");
+    assert!(path.pop() && path.pop() && !path.pop());
+    assert!(text(&path) == "C:\\");
+}
+
+fn compares() {
+    assert!(Path::new("a/b") == Path::new("a\\b"));
+    assert!(Path::new("c:\\a") == Path::new("C:/a/."));
+    assert!(Path::new("C:\\a") != Path::new("C:a"));
+    assert!(Path::new("C:\\a") != Path::new("C:\\A"));
+    assert!(Path::new("\\\\?\\C:\\a") != Path::new("C:\\a"));
+    assert!(Path::new("a\\b") < Path::new("a.b"));
+    let mut seen = HashMap::new();
+    seen.insert(PathBuf::from("a/b"), 1);
+    seen.insert(PathBuf::from("a\\b"), 2);
+    seen.insert(PathBuf::from("c:\\a"), 3);
+    seen.insert(PathBuf::from("C:\\a\\"), 4);
+    assert!(seen.len() == 2);
+    assert!(Path::new("c:\\a").starts_with("C:\\"));
+    assert!(!Path::new("C:\\ab").starts_with("C:\\a"));
+    assert!(Path::new("C:\\a\\b").ends_with("a/b"));
+    assert!(Path::new("c:\\a\\b").strip_prefix("C:/a").unwrap().to_str() == Some("b"));
+}
+
+fn makes_absolute() {
+    assert!(text(&path::absolute("C:/a/./b/../c").unwrap()) == "C:\\a\\c");
+    assert!(text(&path::absolute("\\\\?\\C:\\a\\..").unwrap()) == "\\\\?\\C:\\a\\..");
+    let here = path::absolute("x\u{e9}").unwrap();
+    assert!(here.as_path().is_absolute());
+    assert!(here.as_path().file_name().unwrap().to_str() == Some("x\u{e9}"));
+    assert!(path::absolute("").is_err());
+    assert!(path::absolute("a\0b").is_err());
+}
+
+fn main() {
+    assert!(MAIN_SEPARATOR == '\\' && MAIN_SEPARATOR_STR == "\\");
+    assert!(path::is_separator('\\') && path::is_separator('/') && !path::is_separator(':'));
+    joins();
+    joins_verbatim();
+    splits();
+    meets();
+    knows_prefixes();
+    knows_absolute();
+    takes_apart();
+    changes();
+    compares();
+    makes_absolute();
+    println!("ok");
+}

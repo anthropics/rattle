@@ -1,0 +1,346 @@
+//! The parts of a Windows path, from either end.
+
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+use crate::ffi::RefOsStr;
+use crate::fmt::{self, Debug, Formatter};
+use crate::path::RefPath;
+use crate::path::prefix::{Prefix, separates};
+use crate::vec::Vec;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Component<'a> {
+    /// A drive, a share or a device.
+    Prefix(PrefixComponent<'a>),
+    /// Also after a share that has nothing behind it.
+    RootDir,
+    /// A `.` at the very start, or anywhere in a verbatim path. Any other is skipped.
+    CurDir,
+    ParentDir,
+    Normal(RefOsStr<'a>),
+}
+
+impl<'a> Component<'a> {
+    pub fn as_os_str(self) -> RefOsStr<'a> {
+        match self {
+            Component::Prefix(prefix) => prefix.as_os_str(),
+            Component::RootDir => RefOsStr::new("\\"),
+            Component::CurDir => RefOsStr::new("."),
+            Component::ParentDir => RefOsStr::new(".."),
+            Component::Normal(name) => name,
+        }
+    }
+
+    /// What lies between two separators, unless it is skipped.
+    fn between(name: &'a [u8], is_verbatim: bool) -> Option<Component<'a>> {
+        match name {
+            [] => None,
+            [b'.'] => if is_verbatim { Some(Component::CurDir) } else { None },
+            [b'.', b'.'] => Some(Component::ParentDir),
+            _ => Some(Component::Normal(RefOsStr::from_bytes(name))),
+        }
+    }
+}
+
+impl Debug for Component<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match *self {
+            Component::Prefix(prefix) => f.debug_tuple("Prefix").field(&prefix.0).finish(),
+            Component::RootDir => f.write_str("RootDir"),
+            Component::CurDir => f.write_str("CurDir"),
+            Component::ParentDir => f.write_str("ParentDir"),
+            Component::Normal(name) => f.debug_tuple("Normal").field(&name).finish(),
+        }
+    }
+}
+
+/// Its text and its meaning. Only the meaning is compared, so that `c:` is `C:`.
+#[derive(Clone, Copy)]
+pub struct PrefixComponent<'a>(pub(crate) RefOsStr<'a>, pub(super) Prefix<'a>);
+
+impl<'a> PrefixComponent<'a> {
+    #[inline]
+    pub fn as_os_str(self) -> RefOsStr<'a> { self.0 }
+
+    #[inline]
+    pub fn kind(self) -> Prefix<'a> { self.1 }
+}
+
+impl PartialEq for PrefixComponent<'_> {
+    fn eq(&self, other: &Self) -> bool { self.1 == other.1 }
+}
+
+impl Eq for PrefixComponent<'_> {}
+
+impl PartialOrd for PrefixComponent<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.1.cmp(&other.1)) }
+}
+
+impl Ord for PrefixComponent<'_> {
+    fn cmp(&self, other: &Self) -> Ordering { self.1.cmp(&other.1) }
+}
+
+impl Hash for PrefixComponent<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) { self.1.hash(state); }
+}
+
+impl<'a> RefPath<'a> {
+    #[inline]
+    pub fn components(self) -> Components<'a> {
+        let bytes = self.bytes();
+        let (prefix, len) = match Prefix::of(bytes) {
+            Some((kind, len)) => (Some(PrefixComponent(RefOsStr::from_bytes(bytes.split_at(len).0), kind)), len),
+            None => (None, 0),
+        };
+        let mut it = Components { rest: bytes, prefix, has_root: false, front: Place::Prefix, back: Place::Body };
+        it.has_root = bytes.len() > len && it.separates(bytes[len]);
+        it
+    }
+
+    /// The components' text.
+    #[inline]
+    pub fn iter(self) -> Iter<'a> { Iter(self.components()) }
+
+    /// The path itself, its parent, and so on.
+    pub fn ancestors(self) -> Ancestors<'a> { Ancestors { next: Some(self) } }
+}
+
+/// Where an end of what is left lies.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Place {
+    Prefix,
+    /// The root, or a `.` at the start.
+    Root,
+    Body,
+    Done,
+}
+
+#[derive(Clone, Drop)]
+pub struct Components<'a> {
+    rest: &'a [u8],
+    prefix: Option<PrefixComponent<'a>>,
+    /// Whether a separator follows the prefix.
+    has_root: bool,
+    front: Place,
+    back: Place,
+}
+
+impl<'a> Components<'a> {
+    /// The path's, also when it has been taken.
+    pub(super) fn prefix(&self) -> Option<PrefixComponent<'a>> { self.prefix }
+
+    /// A share or a device has a root even if none is written.
+    pub(super) fn is_rooted(&self) -> bool {
+        self.has_root || match self.prefix {
+            Some(prefix) => !prefix.1.is_drive(),
+            None => false,
+        }
+    }
+
+    /// What is left, with nothing skipped at either end.
+    pub fn as_path(&self) -> RefPath<'a> {
+        let mut left = self.clone();
+        if left.front == Place::Body {
+            while !left.rest.is_empty() {
+                let (name, after) = left.first_piece();
+                if Component::between(name, left.is_verbatim()).is_some() { break; }
+                left.rest = after;
+            }
+        }
+        if left.back == Place::Body {
+            let start = left.body_start();
+            while left.rest.len() > start {
+                let (before, name) = left.last_piece(start);
+                if Component::between(name, left.is_verbatim()).is_some() { break; }
+                left.rest = before;
+            }
+        }
+        RefPath::of(left.rest)
+    }
+
+    fn is_verbatim(&self) -> bool {
+        match self.prefix {
+            Some(prefix) => prefix.1.is_verbatim(),
+            None => false,
+        }
+    }
+
+    fn separates(&self, byte: u8) -> bool { separates(byte, self.is_verbatim()) }
+
+    fn is_finished(&self) -> bool {
+        self.front == Place::Done || self.back == Place::Done || self.front > self.back
+    }
+
+    /// What is between the prefix and the body, and its length. Only while it is left.
+    fn root(&self) -> Option<(Component<'a>, usize)> {
+        if self.has_root { return Some((Component::RootDir, 1)); }
+        if let Some(prefix) = self.prefix {
+            return if prefix.1.is_drive() || prefix.1.is_verbatim() { None } else { Some((Component::RootDir, 0)) };
+        }
+        let rest = self.rest;
+        if !rest.is_empty() && rest[0] == b'.' && (rest.len() == 1 || self.separates(rest[1])) {
+            Some((Component::CurDir, 1))
+        } else {
+            None
+        }
+    }
+
+    /// How much of what is left comes before the body.
+    fn body_start(&self) -> usize {
+        if self.front >= Place::Body { return 0; }
+        let root = match self.root() {
+            Some((_, len)) => len,
+            None => 0,
+        };
+        match self.prefix {
+            Some(prefix) if self.front == Place::Prefix => prefix.0.as_bytes().len() + root,
+            _ => root,
+        }
+    }
+
+    /// What is before the first separator, and the rest.
+    fn first_piece(&self) -> (&'a [u8], &'a [u8]) {
+        let rest = self.rest;
+        let mut end = 0usize;
+        while end < rest.len() && !self.separates(rest[end]) { end += 1; }
+        let (name, after) = rest.split_at(end);
+        (name, if after.is_empty() { after } else { after.split_at(1).1 })
+    }
+
+    /// The rest, and what is after the last separator of the body, which starts there.
+    fn last_piece(&self, body: usize) -> (&'a [u8], &'a [u8]) {
+        let rest = self.rest;
+        let mut start = rest.len();
+        while start > body && !self.separates(rest[start - 1]) { start -= 1; }
+        (rest.split_at(if start > body { start - 1 } else { body }).0, rest.split_at(start).1)
+    }
+}
+
+impl<'a> Iterator for Components<'a> {
+    type Item = Component<'a>;
+
+    fn next(&mut self) -> Option<Component<'a>> {
+        while !self.is_finished() {
+            match self.front {
+                Place::Prefix => {
+                    self.front = Place::Root;
+                    if let Some(prefix) = self.prefix {
+                        self.rest = self.rest.split_at(prefix.0.as_bytes().len()).1;
+                        return Some(Component::Prefix(prefix));
+                    }
+                }
+                Place::Root => {
+                    let root = self.root();
+                    self.front = Place::Body;
+                    if let Some((component, len)) = root {
+                        self.rest = self.rest.split_at(len).1;
+                        return Some(component);
+                    }
+                }
+                Place::Body => {
+                    if self.rest.is_empty() {
+                        self.front = Place::Done;
+                    } else {
+                        let (name, after) = self.first_piece();
+                        self.rest = after;
+                        let component = Component::between(name, self.is_verbatim());
+                        if component.is_some() { return component; }
+                    }
+                }
+                Place::Done => return None,
+            }
+        }
+        None
+    }
+}
+
+impl<'a> DoubleEndedIterator for Components<'a> {
+    fn next_back(&mut self) -> Option<Component<'a>> {
+        while !self.is_finished() {
+            match self.back {
+                Place::Body => {
+                    let start = self.body_start();
+                    if self.rest.len() > start {
+                        let (before, name) = self.last_piece(start);
+                        self.rest = before;
+                        let component = Component::between(name, self.is_verbatim());
+                        if component.is_some() { return component; }
+                    } else {
+                        self.back = Place::Root;
+                    }
+                }
+                Place::Root => {
+                    let root = self.root();
+                    self.back = Place::Prefix;
+                    if let Some((component, len)) = root {
+                        self.rest = self.rest.split_at(self.rest.len() - len).0;
+                        return Some(component);
+                    }
+                }
+                Place::Prefix => {
+                    self.back = Place::Done;
+                    self.rest = &[];
+                    return match self.prefix {
+                        Some(prefix) => Some(Component::Prefix(prefix)),
+                        None => None,
+                    };
+                }
+                Place::Done => return None,
+            }
+        }
+        None
+    }
+}
+
+impl Debug for Components<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let left: Vec<Component<'_>> = self.clone().collect();
+        f.debug_tuple("Components").field(&left).finish()
+    }
+}
+
+#[derive(Clone, Drop)]
+pub struct Iter<'a>(Components<'a>);
+
+impl<'a> Iter<'a> {
+    #[inline]
+    pub fn as_path(&self) -> RefPath<'a> { self.0.as_path() }
+}
+
+impl<'a> Iterator for Iter<'a> {
+    type Item = RefOsStr<'a>;
+
+    fn next(&mut self) -> Option<RefOsStr<'a>> { Some(self.0.next()?.as_os_str()) }
+}
+
+impl<'a> DoubleEndedIterator for Iter<'a> {
+    fn next_back(&mut self) -> Option<RefOsStr<'a>> { Some(self.0.next_back()?.as_os_str()) }
+}
+
+impl Debug for Iter<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let left: Vec<RefOsStr<'_>> = self.clone().collect();
+        f.debug_tuple("Iter").field(&left).finish()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Ancestors<'a> {
+    next: Option<RefPath<'a>>,
+}
+
+impl Debug for Ancestors<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ancestors").field("next", &self.next).finish()
+    }
+}
+
+impl<'a> Iterator for Ancestors<'a> {
+    type Item = RefPath<'a>;
+
+    fn next(&mut self) -> Option<RefPath<'a>> {
+        let path = self.next?;
+        self.next = path.parent();
+        Some(path)
+    }
+}

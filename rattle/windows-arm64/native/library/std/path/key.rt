@@ -1,0 +1,32 @@
+//! Comparing and hashing paths, by their components.
+
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+use crate::path::RefPath;
+
+/// Equal paths are usually spelled alike.
+#[inline]
+pub(super) fn are_equal(left: &[u8], right: &[u8]) -> bool {
+    left == right || order(left, right).is_eq()
+}
+
+pub(super) fn order(left: &[u8], right: &[u8]) -> Ordering {
+    let (mut left, mut right) = (RefPath::of(left).components(), RefPath::of(right).components());
+    loop {
+        let Some(one) = left.next() else {
+            return if right.next().is_none() { Ordering::Equal } else { Ordering::Less };
+        };
+        let Some(other) = right.next() else { return Ordering::Greater; };
+        let order = one.cmp(&other);
+        if !order.is_eq() { return order; }
+    }
+}
+
+pub(super) fn hash<H: Hasher>(path: &[u8], state: &mut H) {
+    let mut count = 0usize;
+    for part in RefPath::of(path).components() {
+        part.hash(state);
+        count += 1;
+    }
+    state.write_usize(count);
+}
