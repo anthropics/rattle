@@ -1,0 +1,752 @@
+// Ownership operations used by compiler collections. A displaced value is
+// moved out exactly once before the replacement is stored in its place.
+pub mod mem {
+    #[intrinsic = "load"]
+    unsafe fn load<T>(pointer: *const T) -> T;
+    #[intrinsic = "store"]
+    unsafe fn store<T>(pointer: *mut T, value: T);
+    #[intrinsic = "forget"]
+    pub fn forget<T>(value: T);
+
+    pub fn replace<T>(target: &mut T, value: T) -> T {
+        let p = &raw mut *target;
+        unsafe {
+            let old = load(p);
+            store(p, value);
+            old
+        }
+    }
+
+    pub fn take<T: crate::Default>(target: &mut T) -> T {
+        replace(target, T::default())
+    }
+
+    pub fn swap<T>(left: &mut T, right: &mut T) {
+        unsafe {
+            let a = load(&raw mut *left);
+            let b = replace(right, a);
+            store(&raw mut *left, b);
+        }
+    }
+}
+
+// A shared slice can travel with a job when its elements can be shared.
+unsafe impl<T: Sync> Send for RefSlice<'_, T> {}
+
+impl i64 {
+    pub fn wrapping_add(self, right: i64) -> i64 { wrap_add(self, right) }
+    pub fn unsigned_abs(self) -> u64 {
+        // The extra unit fits only after conversion for the most negative value.
+        if self < 0 { (-(self + 1)) as u64 + 1 } else { self as u64 }
+    }
+}
+
+impl u128 {
+    pub fn is_power_of_two(self) -> bool { self != 0 && (self & (self - 1)) == 0 }
+
+    pub fn count_ones(self) -> u32 {
+        ((self & u64::MAX as u128) as u64).count_ones() + ((self >> 64u32) as u64).count_ones()
+    }
+
+    pub fn min(self, other: u128) -> u128 { if self < other { self } else { other } }
+    pub fn checked_sub(self, right: u128) -> Option<u128> {
+        if self < right { None } else { Some(self - right) }
+    }
+
+    pub fn checked_add(self, right: u128) -> Option<u128> {
+        if right > u128::MAX - self { None } else { Some(self + right) }
+    }
+    pub fn checked_mul(self, right: u128) -> Option<u128> {
+        if right != 0 && self > u128::MAX / right { None } else { Some(self * right) }
+    }
+}
+
+impl u8 {
+    pub fn is_ascii_control(self) -> bool { self < 32 || self == 127 }
+    pub fn is_ascii_alphabetic(self) -> bool {
+        (self >= 65 && self <= 90) || (self >= 97 && self <= 122)
+    }
+    pub fn is_ascii_alphanumeric(self) -> bool { self.is_ascii_alphabetic() || self.is_ascii_digit() }
+    pub fn is_ascii_punctuation(self) -> bool {
+        match self { 33..=47 | 58..=64 | 91..=96 | 123..=126 => true, _ => false }
+    }
+    pub fn wrapping_sub(self, other: u8) -> u8 { wrap_sub(self, other) }
+    pub fn is_ascii_whitespace(self) -> bool {
+        match self { 9 | 10 | 12 | 13 | 32 => true, _ => false }
+    }
+    pub fn checked_sub(self, other: u8) -> Option<u8> {
+        if self < other { None } else { Some(self - other) }
+    }
+    pub fn wrapping_add(self, other: u8) -> u8 { wrap_add(self, other) }
+    pub fn max(self, other: u8) -> u8 { if self > other { self } else { other } }
+}
+
+impl u32 {
+    pub const BITS: u32 = 32;
+    pub fn is_power_of_two(self) -> bool { self != 0 && (self & (self - 1)) == 0 }
+    pub fn checked_mul(self, right: u32) -> Option<u32> {
+        let product = (self as u64) * (right as u64);
+        if product > u32::MAX as u64 { None } else { Some(product as u32) }
+    }
+    pub fn checked_add(self, right: u32) -> Option<u32> {
+        if right > u32::MAX - self { None } else { Some(self + right) }
+    }
+
+    pub fn saturating_add(self, right: u32) -> u32 {
+        self.checked_add(right).unwrap_or(u32::MAX)
+    }
+
+    pub fn checked_sub(self, right: u32) -> Option<u32> {
+        if self < right { None } else { Some(self - right) }
+    }
+}
+
+impl u64 {
+    pub fn cast_signed(self) -> i64 {
+        if self <= i64::MAX as u64 { self as i64 } else { -1 - ((u64::MAX - self) as i64) }
+    }
+    pub fn trailing_zeros(self) -> u32 { trailing_zeros(self) as u32 }
+
+    pub fn saturating_sub(self, other: u64) -> u64 { self.checked_sub(other).unwrap_or(0) }
+
+    pub fn saturating_mul(self, other: u64) -> u64 {
+        self.checked_mul(other).unwrap_or(u64::MAX)
+    }
+
+    pub fn checked_shl(self, shift: u32) -> Option<u64> {
+        if shift >= 64 { None } else { Some(self << shift) }
+    }
+
+    pub fn checked_shr(self, shift: u32) -> Option<u64> {
+        if shift >= 64 { None } else { Some(self >> shift) }
+    }
+
+    pub fn checked_add(self, right: u64) -> Option<u64> {
+        if right > u64::MAX - self { None } else { Some(self + right) }
+    }
+
+    pub fn wrapping_neg(self) -> u64 { wrap_sub(0u64, self) }
+
+    pub fn saturating_add(self, right: u64) -> u64 {
+        match self.checked_add(right) { Some(value) => value, None => u64::MAX }
+    }
+}
+
+impl Default for bool { fn default() -> bool { false } }
+
+impl bool {
+    pub fn then<T, F: FnOnce() -> T + Drop>(self, f: F) -> Option<T> {
+        if self { Some(f()) } else { None }
+    }
+}
+
+impl<T: PartialEq> PartialEq for &T {
+    fn eq(&self, other: &Self) -> bool { **self == **other }
+}
+impl<T: Eq> Eq for &T {}
+impl usize {
+    pub const BITS: u32 = 64;
+}
+
+impl cmp::PartialOrd for bool {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl cmp::Ord for bool {
+    fn cmp(&self, other: &Self) -> cmp::Ordering { (*self as u8).cmp(&(*other as u8)) }
+}
+
+impl<T: cmp::Ord> cmp::PartialOrd for Option<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<T: cmp::Ord> cmp::Ord for Option<T> {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        match (self, other) {
+            (None, None) => cmp::Ordering::Equal,
+            (None, Some(_)) => cmp::Ordering::Less,
+            (Some(_), None) => cmp::Ordering::Greater,
+            (Some(a), Some(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl<T: cmp::Ord> cmp::PartialOrd for RefSlice<'_, T> {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<T: cmp::Ord> cmp::Ord for RefSlice<'_, T> {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        for i in 0..self.len().min(other.len()) {
+            let order = self[i].cmp(&other[i]);
+            if order != cmp::Ordering::Equal { return order; }
+        }
+        self.len().cmp(&other.len())
+    }
+}
+
+impl<T: cmp::PartialOrd> cmp::PartialOrd for &T {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { (*self).partial_cmp(*other) }
+}
+impl<T: cmp::Ord> cmp::Ord for &T {
+    fn cmp(&self, other: &Self) -> cmp::Ordering { (*self).cmp(*other) }
+}
+impl<T: Eq> Eq for RefSlice<'_, T> {}
+
+impl<T: PartialEq, const N: usize> PartialEq for [T; N] {
+    fn eq(&self, other: &Self) -> bool { self.as_slice() == other.as_slice() }
+}
+impl<T: Eq, const N: usize> Eq for [T; N] {}
+
+impl<A: Clone, B: Clone> Clone for (A, B) {
+    fn clone(&self) -> Self { (self.0.clone(), self.1.clone()) }
+}
+
+#[lang = "range_inclusive"]
+#[derive(Drop)]
+pub struct RangeInclusive<T> { start: T, end: T, exhausted: bool }
+
+impl<T> RangeInclusive<T> {
+    #[lang = "range_inclusive_new"]
+    pub fn new(start: T, end: T) -> Self {
+        RangeInclusive { start, end, exhausted: false }
+    }
+}
+
+macro_rules! inclusive_range {
+    ($ty:ty) => {
+        impl iter::Iterator for RangeInclusive<$ty> {
+            type Item = $ty;
+            fn next(&mut self) -> Option<$ty> {
+                if self.exhausted || self.start > self.end { return None; }
+                let at = self.start;
+                if at == self.end { self.exhausted = true; } else { self.start += 1; }
+                Some(at)
+            }
+        }
+    };
+}
+
+inclusive_range!(usize);
+
+impl<T: cmp::Ord> Range<T> {
+    pub fn is_empty(&self) -> bool { self.start >= self.end }
+}
+
+macro_rules! integer_range {
+    ($ty:ty) => {
+        inclusive_range!($ty);
+
+        impl iter::DoubleEndedIterator for Range<$ty> {
+            fn next_back(&mut self) -> Option<$ty> {
+                if self.start >= self.end { return None; }
+                self.end -= 1;
+                Some(self.end)
+            }
+        }
+
+        impl Drop for Range<$ty> { fn drop(&mut self) {} }
+
+        impl iter::Iterator for Range<$ty> {
+            type Item = $ty;
+            fn next(&mut self) -> Option<$ty> {
+                if self.start >= self.end { return None; }
+                let at = self.start;
+                self.start += 1;
+                Some(at)
+            }
+        }
+    };
+}
+
+integer_range!(u8);
+integer_range!(u32);
+integer_range!(u64);
+integer_range!(u128);
+integer_range!(i32);
+
+impl<T: Copy, E: Copy> Copy for Result<T, E> {}
+
+pub trait SliceGetMut<'a, T, U> {
+    fn lookup_mut(self, slice: &'a mut [T]) -> Option<U>;
+}
+
+impl<'a, T> SliceGetMut<'a, T, &'a mut T> for usize {
+    fn lookup_mut(self, slice: &'a mut [T]) -> Option<&'a mut T> {
+        if self >= slice.len() { None } else { Some(&mut slice[self]) }
+    }
+}
+
+impl<'a, T, R: SliceRange> SliceGetMut<'a, T, &'a mut [T]> for R {
+    fn lookup_mut(self, slice: &'a mut [T]) -> Option<&'a mut [T]> {
+        let (start, end) = self.bounds(slice.len());
+        if start > end || end > slice.len() { return None; }
+        Some(slice.split_at_mut(end).0.split_at_mut(start).1)
+    }
+}
+
+impl<'a, T> MutSlice<'a, T> {
+    pub fn get_mut<U, I: SliceGetMut<'a, T, U>>(self, index: I) -> Option<U> {
+        index.lookup_mut(self)
+    }
+
+    pub fn iter_mut(self) -> SliceIterMut<'a, T> { SliceIterMut { rest: Some(self) } }
+}
+
+// Each next() splits off a disjoint element. Only the unvisited suffix
+// stays borrowed by the iterator.
+#[derive(Drop)]
+pub struct SliceIterMut<'a, T> { rest: Option<&'a mut [T]> }
+
+impl<'a, T> iter::IntoIterator for MutSlice<'a, T> {
+    type Item = &'a mut T;
+    type IntoIter = SliceIterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter { self.iter_mut() }
+}
+
+impl<'a, T> iter::Iterator for SliceIterMut<'a, T> {
+    type Item = &'a mut T;
+    fn next(&mut self) -> Option<&'a mut T> {
+        let slice = self.rest.take()?;
+        if slice.len() == 0 { return None; }
+        let (head, rest) = slice.split_at_mut(1);
+        self.rest = Some(rest);
+        Some(&mut head[0])
+    }
+}
+
+impl<T, E> Result<T, E> {
+    pub fn is_ok(&self) -> bool { !self.is_err() }
+
+    pub fn is_err(&self) -> bool {
+        match self { Err(_) => true, Ok(_) => false }
+    }
+
+    pub fn and_then<U, F: FnOnce(T) -> Result<U, E> + Drop>(self, f: F) -> Result<U, E> {
+        match self { Ok(value) => f(value), Err(error) => Err(error) }
+    }
+}
+
+impl<T> Option<T> {
+    pub fn as_slice(&self) -> &[T] {
+        match self {
+            // The one element lives inside the borrowed option.
+            Some(value) => unsafe { slice(&raw const *value, 1) },
+            // Borrow the option's aligned storage. An empty slice never reads it.
+            None => unsafe { slice(&raw const *self as *const T, 0) },
+        }
+    }
+
+    pub fn iter(&self) -> SliceIter<'_, T> { self.as_slice().iter() }
+}
+
+impl<T: Clone> Option<&T> {
+    pub fn cloned(self) -> Option<T> {
+        match self { Some(it) => Some(it.clone()), None => None }
+    }
+}
+
+impl<T: Drop> Option<T> {
+    pub fn or(self, other: Option<T>) -> Option<T> {
+        match self { Some(it) => Some(it), None => other }
+    }
+
+    pub fn is_some_and<F: FnOnce(T) -> bool + Drop>(self, check: F) -> bool {
+        match self { Some(it) => check(it), None => false }
+    }
+
+    pub fn is_none_or<F: FnOnce(T) -> bool + Drop>(self, check: F) -> bool {
+        match self { Some(it) => check(it), None => true }
+    }
+}
+
+// Macro formatting walks fixed arrays of optional field names.
+#[derive(Drop)]
+pub struct Present<T: Copy, const N: usize> { iter: iter::ArrayIter<Option<T>, N> }
+
+impl<T: Copy, const N: usize> iter::ArrayIter<Option<T>, N> {
+    pub fn flatten(self) -> Present<T, N> { Present { iter: self } }
+}
+
+impl<T: Copy, const N: usize> iter::Iterator for Present<T, N> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        while let Some(it) = self.iter.next() {
+            if let Some(value) = it { return Some(value); }
+        }
+        None
+    }
+}
+
+impl<T> Option<T> {
+    pub fn is_none(&self) -> bool { !self.is_some() }
+
+    pub fn map<U, F: FnOnce(T) -> U + Drop>(self, f: F) -> Option<U> {
+        match self { Some(it) => Some(f(it)), None => None }
+    }
+
+    pub fn unwrap(self) -> T {
+        match self { Some(value) => value, None => abort() }
+    }
+
+    pub fn or_else<F: FnOnce() -> Option<T> + Drop>(self, other: F) -> Option<T> {
+        match self { Some(it) => Some(it), None => other() }
+    }
+
+    pub fn ok_or_else<E, F: FnOnce() -> E + Drop>(self, error: F) -> Result<T, E> {
+        match self { Some(value) => Ok(value), None => Err(error()) }
+    }
+
+    pub fn replace(&mut self, value: T) -> Option<T> {
+        mem::replace(self, Some(value))
+    }
+
+    pub fn take(&mut self) -> Option<T> { mem::replace(self, None) }
+}
+
+impl<T: Drop, E: Drop> Result<T, E> {
+    pub fn unwrap_or(self, fallback: T) -> T {
+        match self { Ok(value) => value, Err(_) => fallback }
+    }
+}
+
+impl convert::From<u8> for u32 { fn from(value: u8) -> u32 { value as u32 } }
+impl<T> Option<Option<T>> {
+    pub fn flatten(self) -> Option<T> {
+        match self { Some(it) => it, None => None }
+    }
+}
+
+impl convert::From<bool> for u64 { fn from(value: bool) -> u64 { value as u64 } }
+impl convert::From<bool> for u32 { fn from(value: bool) -> u32 { if value { 1 } else { 0 } } }
+impl convert::From<bool> for usize { fn from(value: bool) -> usize { if value { 1 } else { 0 } } }
+impl convert::From<u8> for u64 { fn from(value: u8) -> u64 { value as u64 } }
+impl convert::From<u32> for u64 { fn from(value: u32) -> u64 { value as u64 } }
+
+impl convert::TryFrom<u32> for u8 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u32) -> Result<u8, Self::Error> {
+        if value > u8::MAX as u32 { Err(num::TryFromIntError) } else { Ok(value as u8) }
+    }
+}
+
+impl convert::TryFrom<u64> for u32 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u64) -> Result<u32, Self::Error> {
+        if value > u32::MAX as u64 { Err(num::TryFromIntError) } else { Ok(value as u32) }
+    }
+}
+
+impl convert::TryFrom<u128> for u32 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u128) -> Result<u32, Self::Error> {
+        if value > u32::MAX as u128 { Err(num::TryFromIntError) } else { Ok(value as u32) }
+    }
+}
+
+impl convert::TryFrom<u128> for u64 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u128) -> Result<u64, Self::Error> {
+        if value > u64::MAX as u128 { Err(num::TryFromIntError) } else { Ok(value as u64) }
+    }
+}
+
+impl convert::TryFrom<i128> for u64 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: i128) -> Result<u64, Self::Error> {
+        if value < 0 || value > u64::MAX as i128 { Err(num::TryFromIntError) } else { Ok(value as u64) }
+    }
+}
+
+impl convert::TryFrom<u64> for i64 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u64) -> Result<i64, Self::Error> {
+        if value > i64::MAX as u64 { Err(num::TryFromIntError) } else { Ok(value as i64) }
+    }
+}
+
+impl<'a, T> RefSlice<'a, T> {
+    pub fn last(self) -> Option<&'a T> {
+        self.get(self.len().checked_sub(1)?)
+    }
+
+    pub fn split_last(self) -> Option<(&'a T, &'a [T])> {
+        let (front, last) = self.split_at(self.len().checked_sub(1)?);
+        Some((&last[0], front))
+    }
+}
+
+impl<T: cmp::Ord> RefSlice<'_, T> {
+    pub fn binary_search(self, value: &T) -> Result<usize, usize> {
+        let i = self.partition_point(|it| *it < *value);
+        if i < self.len() && self[i] == *value { Ok(i) } else { Err(i) }
+    }
+}
+
+impl<'a, T: Copy> SliceIter<'a, T> {
+    pub fn copied(self) -> Copied<'a, T> { Copied { iter: self } }
+}
+
+#[derive(Drop)]
+pub struct Copied<'a, T> { iter: SliceIter<'a, T> }
+
+impl<'a, T: Copy> iter::Iterator for Copied<'a, T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { self.iter.next().copied() }
+}
+
+impl<T: PartialEq> RefSlice<'_, T> {
+    pub fn ends_with(self, suffix: &[T]) -> bool {
+        let Some(n) = self.len().checked_sub(suffix.len()) else { return false; };
+        self.split_at(n).1 == suffix
+    }
+
+    pub fn contains(self, value: &T) -> bool {
+        for item in self {
+            if *item == *value { return true; }
+        }
+        false
+    }
+}
+
+impl RefSlice<'_, u8> {
+    pub fn starts_with(self, prefix: &[u8]) -> bool { self.strip_prefix(prefix).is_some() }
+}
+
+impl u32 {
+    pub fn rotate_left(self, amount: u32) -> u32 {
+        let n = amount % 32;
+        if n == 0 { self } else { (self << n) | (self >> (32 - n)) }
+    }
+}
+
+impl<A: hash::Hash, B: hash::Hash, C: hash::Hash> hash::Hash for (A, B, C) {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+        self.1.hash(state);
+        self.2.hash(state);
+    }
+}
+
+impl<T: hash::Hash> hash::Hash for Option<T> {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        match self {
+            Some(value) => {
+                state.write(&[1u8]);
+                value.hash(state);
+            }
+            None => state.write(&[0u8]),
+        }
+    }
+}
+
+impl<A: PartialEq, B: PartialEq, C: PartialEq, D: PartialEq> PartialEq for (A, B, C, D) {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1 && self.2 == other.2 && self.3 == other.3
+    }
+}
+impl<A: Eq, B: Eq, C: Eq, D: Eq> Eq for (A, B, C, D) {}
+impl<A: hash::Hash, B: hash::Hash, C: hash::Hash, D: hash::Hash> hash::Hash for (A, B, C, D) {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+        self.1.hash(state);
+        self.2.hash(state);
+        self.3.hash(state);
+    }
+}
+
+impl hash::Hash for u8 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) { state.write(&[*self]); }
+}
+
+impl hash::Hash for u16 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        let bytes = (*self as u32).to_le_bytes();
+        state.write(&bytes[..2]);
+    }
+}
+
+impl hash::Hash for u128 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        let low = (*self & u64::MAX as u128) as u64;
+        let high = (*self >> 64u32) as u64;
+        state.write(&low.to_le_bytes());
+        state.write(&high.to_le_bytes());
+    }
+}
+
+impl hash::Hash for i128 {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        hash::Hash::hash(&self.cast_unsigned(), state);
+    }
+}
+
+impl hash::Hash for bool {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) { state.write(&[*self as u8]); }
+}
+
+impl<A: hash::Hash, B: hash::Hash> hash::Hash for (A, B) {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+        self.1.hash(state);
+    }
+}
+
+impl<T> RefSlice<'_, T> {
+    pub fn partition_point<F: FnMut(&T) -> bool + Drop>(self, mut before: F) -> usize {
+        let mut start = 0usize;
+        let mut end = self.len();
+        while start < end {
+            let mid = start + (end - start) / 2;
+            if before(&self[mid]) { start = mid + 1; } else { end = mid; }
+        }
+        start
+    }
+}
+
+#[derive(Drop)]
+pub struct OptionIter<T> { next: Option<T> }
+
+impl<T> iter::IntoIterator for Option<T> {
+    type Item = T;
+    type IntoIter = OptionIter<T>;
+    fn into_iter(self) -> Self::IntoIter { OptionIter { next: self } }
+}
+
+impl<T> iter::Iterator for OptionIter<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { self.next.take() }
+}
+
+use crate::convert::TryFrom;
+use crate::cmp::Ord;
+
+// The resolver evaluates a narrow constant in i128 before checking its
+// declared width. Reject each overflowing intermediate before computing it.
+impl u128 {
+    pub fn wrapping_neg(self) -> u128 { wrap_sub(0u128, self) }
+    pub fn checked_shl(self, shift: u32) -> Option<u128> {
+        if shift >= 128 { None } else { Some(self << shift) }
+    }
+}
+
+impl convert::TryFrom<u128> for i128 {
+    type Error = num::TryFromIntError;
+    fn try_from(value: u128) -> Result<i128, Self::Error> {
+        if value > i128::MAX as u128 { Err(num::TryFromIntError) } else { Ok(value as i128) }
+    }
+}
+
+impl i128 {
+    // Preserve all 128 bits, including the sign bit of negative values.
+    pub fn cast_unsigned(self) -> u128 { bit_cast(self) }
+
+    pub fn unsigned_abs(self) -> u128 {
+        if self < 0 { (-(self + 1)) as u128 + 1 } else { self as u128 }
+    }
+
+    pub fn checked_neg(self) -> Option<i128> {
+        if self == i128::MIN { None } else { Some(-self) }
+    }
+
+    pub fn checked_sub(self, right: i128) -> Option<i128> {
+        if (right < 0 && self > i128::MAX + right) || (right > 0 && self < i128::MIN + right) {
+            None
+        } else {
+            Some(self - right)
+        }
+    }
+
+    pub fn checked_sub_unsigned(self, right: u128) -> Option<i128> {
+        if right <= i128::MAX as u128 { return self.checked_sub(right as i128); }
+        // Split off 2^127. The residual magnitude fits a signed word.
+        if self < 0 { return None; }
+        (self + i128::MIN).checked_sub((right - (1u128 << 127)) as i128)
+    }
+
+    pub fn checked_mul(self, right: i128) -> Option<i128> {
+        let magnitude = self.unsigned_abs().checked_mul(right.unsigned_abs())?;
+        if (self < 0) != (right < 0) {
+            0i128.checked_sub_unsigned(magnitude)
+        } else {
+            i128::try_from(magnitude).ok()
+        }
+    }
+
+    pub fn checked_div(self, right: i128) -> Option<i128> {
+        if right == 0 || (self == i128::MIN && right == -1) { None } else { Some(self / right) }
+    }
+
+    pub fn checked_rem(self, right: i128) -> Option<i128> {
+        if right == 0 || (self == i128::MIN && right == -1) { None } else { Some(self % right) }
+    }
+
+    pub fn checked_div_euclid(self, right: i128) -> Option<i128> {
+        let quotient = self.checked_div(right)?;
+        if self % right >= 0 { Some(quotient) }
+        else if right > 0 { Some(quotient - 1) }
+        else { Some(quotient + 1) }
+    }
+}
+
+impl<T: Drop> Option<T> {
+    pub fn and<U: Drop>(self, other: Option<U>) -> Option<U> {
+        match self { Some(_) => other, None => None }
+    }
+}
+
+impl<T: Drop, E> Result<T, E> {
+    pub fn and<U: Drop>(self, other: Result<U, E>) -> Result<U, E>
+    where
+        E: Drop,
+    {
+        match self { Ok(_) => other, Err(error) => Err(error) }
+    }
+}
+
+impl RefStr<'_> {
+    pub fn is_ascii(self) -> bool {
+        for &byte in self.as_bytes() { if byte >= 128 { return false; } }
+        true
+    }
+}
+
+impl<T> RefSlice<'_, T> {
+    pub fn binary_search_by_key<K: cmp::Ord + Drop, F: FnMut(&T) -> K + Drop>(
+        self, value: &K, mut key: F
+    ) -> Result<usize, usize> {
+        let (mut lo, mut hi) = (0usize, self.len());
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if key(&self[mid]) < *value { lo = mid + 1; } else { hi = mid; }
+        }
+        if lo < self.len() && key(&self[lo]) == *value { Ok(lo) } else { Err(lo) }
+    }
+}
+
+impl<T: cmp::Ord> RefSlice<'_, T> {
+    pub fn cmp(self, other: &[T]) -> cmp::Ordering {
+        for i in 0..self.len().min(other.len()) {
+            let order = self[i].cmp(&other[i]);
+            if order != cmp::Ordering::Equal { return order; }
+        }
+        self.len().cmp(&other.len())
+    }
+}
+
+impl<A: PartialEq, B: PartialEq, C: PartialEq> PartialEq for (A, B, C) {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1 && self.2 == other.2
+    }
+}
+impl<A: Eq, B: Eq, C: Eq> Eq for (A, B, C) {}
+
+impl<A: cmp::Ord, B: cmp::Ord, C: cmp::Ord> cmp::PartialOrd for (A, B, C) {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<A: cmp::Ord, B: cmp::Ord, C: cmp::Ord> cmp::Ord for (A, B, C) {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        let first = self.0.cmp(&other.0);
+        if first != cmp::Ordering::Equal { return first; }
+        let second = self.1.cmp(&other.1);
+        if second != cmp::Ordering::Equal { return second; }
+        self.2.cmp(&other.2)
+    }
+}

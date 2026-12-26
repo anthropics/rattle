@@ -1,0 +1,30 @@
+//! What Windows knows about the file at a path.
+
+use os::windows::file::{self, OPEN_EXISTING, READ_ATTRIBUTES};
+use crate::fs::{AsPath, File, Metadata};
+use crate::io;
+use crate::os::windows::{error_of, wide};
+
+/// Of what a link leads to, if it is one.
+#[partial]
+#[unconfined]
+pub fn metadata<P: AsPath + Drop>(path: P) -> io::Result<Metadata> {
+    status_at(path.as_ref().bytes(), 0)
+}
+
+/// `OPEN_LINK` among the flags gives a link's own.
+#[partial]
+#[unconfined]
+pub(super) fn status_at(path: &[u8], flags: u32) -> io::Result<Metadata> {
+    let name = wide::of_path(path)?;
+    let opened = file::open(name.as_slice(), READ_ATTRIBUTES, OPEN_EXISTING, flags).map_err(error_of)?;
+    File::adopt(opened).metadata()
+}
+
+impl File {
+    #[partial]
+    #[unconfined]
+    pub fn metadata_of<P: AsPath + Drop>(path: P) -> io::Result<Metadata> {
+        metadata(path)
+    }
+}

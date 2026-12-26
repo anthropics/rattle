@@ -1,0 +1,68 @@
+//! What kind of file there is, and whether it may be written to.
+
+use os::windows::file::{self, OPEN_EXISTING, READ_ATTRIBUTES, WRITE_ATTRIBUTES};
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::status::{DIRECTORY, REGULAR, SYMBOLIC_LINK};
+use crate::fs::{AsPath, File};
+use crate::io;
+use crate::os::windows::{error_of, wide};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileType(pub(super) u32);
+
+impl FileType {
+    pub fn is_dir(&self) -> bool {
+        self.0 == DIRECTORY
+    }
+
+    pub fn is_file(&self) -> bool {
+        self.0 == REGULAR
+    }
+
+    /// Also for a junction.
+    pub fn is_symlink(&self) -> bool {
+        self.0 == SYMBOLIC_LINK
+    }
+}
+
+impl Debug for FileType {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileType")
+            .field("is_file", &self.is_file())
+            .field("is_dir", &self.is_dir())
+            .field("is_symlink", &self.is_symlink())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Windows's attribute for a file that isn't to be changed. Who may do what is another matter, which isn't here.
+#[derive(Clone, Debug, Drop, PartialEq, Eq)]
+pub struct Permissions {
+    pub(super) is_read_only: bool,
+}
+
+impl Permissions {
+    pub fn readonly(&self) -> bool {
+        self.is_read_only
+    }
+
+    pub fn set_readonly(&mut self, readonly: bool) {
+        self.is_read_only = readonly;
+    }
+}
+
+#[partial]
+#[unconfined]
+pub fn set_permissions<P: AsPath + Drop>(path: P, permissions: Permissions) -> io::Result<()> {
+    set_read_only(path.as_ref().bytes(), 0, permissions.is_read_only)
+}
+
+/// `OPEN_LINK` among the flags changes a link itself.
+#[partial]
+#[unconfined]
+pub(super) fn set_read_only(path: &[u8], flags: u32, is_read_only: bool) -> io::Result<()> {
+    let name = wide::of_path(path)?;
+    let access = READ_ATTRIBUTES | WRITE_ATTRIBUTES;
+    let opened = File::adopt(file::open(name.as_slice(), access, OPEN_EXISTING, flags).map_err(error_of)?);
+    file::set_read_only(opened.descriptor(), is_read_only).map_err(error_of)
+}

@@ -1,0 +1,329 @@
+pub mod collections;
+
+impl ToString for char {
+    fn to_string(self) -> string::String {
+        let (bytes, len) = self.utf8_bytes();
+        // The entire initialized prefix encodes this one scalar.
+        string::String::from(unsafe { core::RefStr::from_utf8_unchecked(&bytes[..len]) })
+    }
+}
+
+impl string::String {
+    pub fn push(&mut self, value: char) {
+        let (bytes, len) = value.utf8_bytes();
+        self.push_str(unsafe { core::RefStr::from_utf8_unchecked(&bytes[..len]) });
+    }
+}
+
+impl<T: fmt::Debug, const N: usize> fmt::Debug for [T; N] {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("[")?;
+        for i in 0..N {
+            if i != 0 { f.write_str(", ")?; }
+            fmt::Debug::fmt(&self[i], f)?;
+        }
+        f.write_str("]")
+    }
+}
+
+impl fmt::Display for bool {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if *self { "true" } else { "false" })
+    }
+}
+
+impl fmt::Display for char {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.to_string().as_str())
+    }
+}
+
+impl fmt::Debug for char {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("'")?;
+        match *self {
+            '\'' => f.write_str("\\'")?,
+            '\\' => f.write_str("\\\\")?,
+            '\n' => f.write_str("\\n")?,
+            '\r' => f.write_str("\\r")?,
+            '\t' => f.write_str("\\t")?,
+            '\0' => f.write_str("\\0")?,
+            c => {
+                let code = c as u32;
+                if code < 32 || code == 127 {
+                    let hex: &[u8] = b"0123456789abcdef";
+                    let digits = [hex[(code >> 4) as usize], hex[(code & 15) as usize]];
+                    let first = if code < 16 { 1usize } else { 0usize };
+                    f.write_str("\\u{")?;
+                    f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[first..]) })?;
+                    f.write_str("}")?;
+                } else {
+                    f.write_str(c.to_string().as_str())?;
+                }
+            }
+        }
+        f.write_str("'")
+    }
+}
+
+// Use four base-2^32 limbs so freestanding code needs only native u64
+// division. The remainder is always below ten when another limb enters.
+impl ToString for &str {
+    fn to_string(self) -> string::String { string::String::from(self) }
+}
+
+macro_rules! decimal_string {
+    ($ty:ty) => {
+        impl ToString for $ty {
+            fn to_string(self) -> string::String { crate::format!("{}", self) }
+        }
+    };
+}
+
+decimal_string!(bool);
+decimal_string!(u64);
+decimal_string!(usize);
+decimal_string!(u128);
+
+impl fmt::Display for u128 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mask = 0xffff_ffffu128;
+        let mut limbs = [(*self >> 96) as u32, ((*self >> 64) & mask) as u32,
+            ((*self >> 32) & mask) as u32, (*self & mask) as u32];
+        let mut digits = [0u8; 39];
+        let mut start = 39usize;
+        loop {
+            let mut remainder = 0u64;
+            let mut more = false;
+            for i in 0..4usize {
+                let n = (remainder << 32) | (limbs[i] as u64);
+                limbs[i] = (n / 10) as u32;
+                more = more || limbs[i] != 0;
+                remainder = n % 10;
+            }
+            start -= 1;
+            digits[start] = 48 + remainder as u8;
+            if !more { break; }
+        }
+        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) })
+    }
+}
+
+impl Vec<string::String> {
+    pub fn join(&self, separator: &str) -> string::String {
+        let mut result = string::String::new();
+        for i in 0..self.len() {
+            if i != 0 { result.push_str(separator); }
+            result.push_str(self[i].as_str());
+        }
+        result
+    }
+}
+
+impl Vec<&str> {
+    pub fn join(&self, separator: &str) -> string::String {
+        let mut result = string::String::new();
+        for i in 0..self.len() {
+            if i != 0 { result.push_str(separator); }
+            result.push_str(self[i]);
+        }
+        result
+    }
+}
+
+impl ReplaceText for &str {
+    fn replace(self, from: &str, to: &str) -> string::String {
+        let mut result = string::String::with_capacity(self.len());
+        let mut first = true;
+        for piece in self.split(from) {
+            if !first { result.push_str(to); }
+            result.push_str(piece);
+            first = false;
+        }
+        result
+    }
+}
+
+// The parser examines 32 bytes at once. Keep its lane order with a
+// scalar implementation until the bootstrap backend supports vectors.
+pub mod simd {
+    pub mod prelude {
+        #[derive(Clone, Copy)]
+        pub struct u8x32 { bytes: [u8; 32] }
+
+        impl u8x32 {
+            pub fn from_slice(text: &[u8]) -> Self {
+                let mut bytes = [0u8; 32];
+                for i in 0..32usize { bytes[i] = text[i]; }
+                u8x32 { bytes }
+            }
+            pub fn splat(value: u8) -> Self { u8x32 { bytes: [value; 32] } }
+
+            pub fn simd_eq(self, other: Self) -> u32 {
+                let mut mask = 0u32;
+                for i in 0..32usize {
+                    if self.bytes[i] == other.bytes[i] { mask |= 1u32 << i; }
+                }
+                mask
+            }
+
+            pub fn simd_ne(self, other: Self) -> u32 { !self.simd_eq(other) }
+
+            pub fn simd_lt(self, other: Self) -> u32 {
+                let mut mask = 0u32;
+                for i in 0..32usize {
+                    if self.bytes[i] < other.bytes[i] { mask |= 1u32 << i; }
+                }
+                mask
+            }
+        }
+
+        pub trait Mask {
+            fn first_set(self) -> Option<usize>;
+        }
+
+        impl Mask for u32 {
+            fn first_set(self) -> Option<usize> {
+                if self == 0 { None } else { Some(self.trailing_zeros() as usize) }
+            }
+        }
+    }
+}
+
+pub mod ops {
+    pub use core::Range;
+}
+
+pub mod slice {
+    pub fn from_ref<T>(value: &T) -> &[T] {
+        // This slice borrows exactly the initialized element for the same lifetime.
+        unsafe { core::slice(&raw const *value, 1) }
+    }
+}
+
+pub mod cell {
+    pub use core::sync::Cell;
+
+    // Share SetOnce's single-writer storage. A losing value is dropped.
+    #[derive(Drop)]
+    pub struct OnceCell<T> { slot: core::sync::SetOnce<T> }
+
+    impl<T> OnceCell<T> {
+        pub const fn new() -> Self { OnceCell { slot: core::sync::SetOnce::new() } }
+        pub fn get(&self) -> Option<&T> { self.slot.get() }
+        pub fn get_or_insert(&self, value: T) -> &T
+        where
+            T: core::Drop,
+        {
+            let _ = self.slot.set(value);
+            match self.get() { Some(it) => it, None => core::abort() }
+        }
+    }
+}
+pub use core::mem;
+
+impl<T> core::Deref for boxed::Box<T> {
+    type Target = T;
+    fn deref(&self) -> &T { self.as_ref() }
+}
+
+impl<T> core::DerefMut for boxed::Box<T> {
+    fn deref_mut(&mut self) -> &mut T { self.as_mut() }
+}
+
+impl fmt::Debug for bool {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if *self { "true" } else { "false" })
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Option<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            None => f.write_str("None"),
+            Some(value) => {
+                f.write_str("Some(")?;
+                fmt::Debug::fmt(value, f)?;
+                f.write_str(")")
+            }
+        }
+    }
+}
+
+impl fmt::Debug for u128 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut value = *self;
+        let mut digits = [0u8; 39];
+        let mut start = 39usize;
+        loop {
+            start -= 1;
+            digits[start] = 48 + (value % 10) as u8;
+            value /= 10;
+            if value == 0 { break; }
+        }
+        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) })
+    }
+}
+
+// Shim names use a fixed-width u64 suffix and two digits for each
+// escaped byte. Return plain Arguments after a field so flags never leak.
+pub trait HexValue {
+    fn bits(&self) -> u64;
+}
+impl HexValue for u8 { fn bits(&self) -> u64 { *self as u64 } }
+impl HexValue for u64 { fn bits(&self) -> u64 { *self } }
+
+#[derive(Drop)]
+pub struct HexOptions {
+    args: fmt::eager::Arguments,
+    plus: bool,
+    alternate: bool,
+    zero: bool,
+    width: usize,
+}
+
+impl fmt::eager::Arguments {
+    pub fn flags(self, plus: bool, alternate: bool, zero: bool) -> HexOptions {
+        HexOptions { args: self, plus, alternate, zero, width: 0 }
+    }
+
+    pub fn width(self, width: usize) -> HexOptions {
+        self.flags(false, false, false).width(width)
+    }
+
+    pub fn lower_hex<T: HexValue>(self, value: &T, after: &str) -> Self {
+        self.flags(false, false, false).lower_hex(value, after)
+    }
+}
+
+impl HexOptions {
+    pub fn width(mut self, width: usize) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn lower_hex<T: HexValue>(self, value: &T, after: &str) -> fmt::eager::Arguments {
+        let alphabet: &[u8] = b"0123456789abcdef";
+        let mut digits = [0u8; 16];
+        let mut start = 16usize;
+        let mut bits = value.bits();
+        loop {
+            start -= 1;
+            digits[start] = alphabet[(bits & 15) as usize];
+            bits >>= 4;
+            if bits == 0 { break; }
+        }
+        let count = 16 - start + self.plus as usize + (self.alternate as usize) * 2;
+        let mut field = string::String::new();
+        if !self.zero {
+            for _ in count..self.width { field.push_str(" "); }
+        }
+        if self.plus { field.push_str("+"); }
+        if self.alternate { field.push_str("0x"); }
+        if self.zero {
+            for _ in count..self.width { field.push_str("0"); }
+        }
+        field.push_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[start..]) });
+        self.args.display(&field, after)
+    }
+}

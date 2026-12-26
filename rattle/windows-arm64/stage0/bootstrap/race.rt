@@ -1,0 +1,62 @@
+#![targets("aarch64-windows")]
+
+use std::sync::atomic::{AtomicU64, AtomicUsize};
+use std::sync::atomic::Ordering::{Acquire, Relaxed};
+use std::sync::{Arc, KeyedOnce, Suits};
+
+#[derive(Drop)]
+struct Pair { low: u32, high: u64, bytes: Vec<u8> }
+
+#[derive(Drop)]
+struct Entry { data: Arc<Pair> }
+
+impl Suits<u32> for Entry {
+    ghost suits = { λ _ _. ⊤ };
+}
+
+static MASK: AtomicU64 = AtomicU64::new(0);
+static COUNT: AtomicUsize = AtomicUsize::new(0);
+static KEY: u32 = 7;
+static CELL: KeyedOnce<u32, Entry> = KeyedOnce::new(&KEY);
+
+// The race harness supplies a different number to each thread and starts
+// them together. Bit 6 marks the winner. All must report the same low bits.
+fn main() -> u8 {
+    let id = std::env::decimal_arg(1);
+    // Each thread contributes a unique bit. The last increment must see them all.
+    let bit = 1u64 << (id - 1);
+    if MASK.fetch_or(bit, Relaxed) & bit != 0 { return 0; }
+    let previous = COUNT.fetch_add(1, Relaxed);
+    if previous >= 16 || (previous == 15 && MASK.load(Acquire) != 0xffff) { return 0; }
+    let candidate = Pair {
+        low: id,
+        high: 0xabcdef0123456700 + id as u64,
+        bytes: vec![id as u8; 32],
+    };
+    let flag = match CELL.set(Entry { data: Arc::new(candidate) }) {
+        Ok(first) => {
+            if first.data.low != id { return 0; }
+            64u8
+        }
+        Err(spare) => {
+            if spare.data.low != id { return 0; }
+            0u8
+        }
+    };
+    loop {
+        if let Some(entry) = CELL.get() {
+            let pair = Arc::clone(&entry.data);
+            let mut i = 0usize;
+            while i < 128 {
+                let other = pair.clone();
+                if !Arc::ptr_eq(&pair, &other) || Arc::strong_count(&other) < 3 { return 0; }
+                i += 1;
+            }
+            if pair.low == 0 || pair.low > 16 { return 0; }
+            if (pair.low == id) != (flag == 64) { return 0; }
+            if pair.high != 0xabcdef0123456700 + pair.low as u64 { return 0; }
+            if pair.bytes[31] != pair.low as u8 { return 0; }
+            return flag + pair.low as u8;
+        }
+    }
+}

@@ -1,0 +1,87 @@
+#![targets("aarch64-windows")]
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
+use std::process::ExitCode;
+
+// BootstrapSources.ps1 appends the compiler's Opened, read_head, append_from,
+// create and is_file definitions. The caller supplies a private test directory.
+fn main() -> ExitCode {
+    let Ok(args) = std::env::try_args() else { return ExitCode::FAILURE; };
+    let words: Vec<String> = args.skip(1).collect();
+    if words.len() != 3 { return ExitCode::FAILURE; }
+    ExitCode::from(run(words[0].as_str(), words[1].as_str(), words[2].as_str()))
+}
+
+fn run(partial: &str, output: &str, dir: &str) -> u8 {
+    let Ok(folder) = fs::metadata(dir) else { return 2; };
+    if !folder.is_dir() || is_file(dir) { return 3; }
+    // Never replace an output that we did not create.
+    let Ok(mut old) = File::create_new(output) else { return 4; };
+    if let Err(_) = old.write_all(b"old") { return 5; }
+    if let Err(_) = old.close() { return 6; }
+    let Err(taken) = File::create_new(output) else { return 7; };
+    if taken.kind() != ErrorKind::AlreadyExists { return 8; }
+    let Err(invalid) = OpenOptions::new().read(true).truncate(true).open(output) else { return 47; };
+    if invalid.kind() != ErrorKind::InvalidInput { return 48; }
+    let Ok((short, n)) = read_head(output) else { return 9; };
+    if short.len() != 0 || n != 0 { return 10; }
+
+    let Ok(mut file) = OpenOptions::new().write(true).create_new(true).open(partial) else { return 11; };
+    let mut one = [0u8; 1];
+    let Err(denied) = file.read_exact_at(&mut one, 0) else { return 12; };
+    if denied.kind() != ErrorKind::PermissionDenied { return 13; }
+    if let Err(_) = file.close() { return 14; }
+
+    // Same arrangement as write_each_and_tail. Cross two 64 KiB boundaries.
+    let head = vec![37u8; 131073];
+    let tail: &[u8] = b"tail";
+    {
+        let Ok(mut writer) = create(partial) else { return 15; };
+        if let Err(_) = writer.write_all(head.as_slice()) { return 16; }
+        if let Err(_) = writer.write_all(tail) { return 17; }
+        if let Err(_) = writer.write_all(&(tail.len() as u64).to_le_bytes()) { return 18; }
+    }
+    if let Ok(()) = fs::rename(partial, dir) { return 19; }
+    if !is_file(partial) { return 20; }
+    if let Err(_) = fs::rename(partial, output) { return 21; }
+    if is_file(partial) || !is_file(output) { return 22; }
+
+    let Ok((read, length)) = read_head(output) else { return 23; };
+    if read.as_slice() != head.as_slice() || length != 4 { return 24; }
+    let mut rest = Vec::new();
+    let Ok(count) = append_from(output, read.len() as u64, &mut rest) else { return 25; };
+    if count != 12 || rest.as_slice().split_at(4).0 != tail { return 26; }
+
+    let status = check_offsets(output);
+    if status != 42 { return status; }
+    if let Err(_) = fs::remove_file(output) { return 44; }
+    let Err(gone) = fs::remove_file(output) else { return 45; };
+    if gone.kind() != ErrorKind::NotFound { return 46; }
+    42
+}
+
+fn check_offsets(path: &str) -> u8 {
+    let Ok(mut file) = OpenOptions::new().read(true).write(true).open(path) else { return 27; };
+    let Ok(info) = file.metadata() else { return 28; };
+    if info.len() != 131085 { return 29; }
+    let Ok(4294967301) = file.seek(SeekFrom::Start(4294967301)) else { return 30; };
+    let Ok(131081) = file.seek(SeekFrom::End(-4)) else { return 31; };
+    let Ok(131073) = file.seek(SeekFrom::Current(-8)) else { return 32; };
+    let mut bytes = [0u8; 8];
+    if let Err(_) = file.read_exact_at(&mut bytes, 131077) { return 33; }
+    if u64::from_le_bytes(bytes) != 4 { return 34; }
+    let Err(short) = file.read_exact_at(&mut bytes, 131081) else { return 35; };
+    if short.kind() != ErrorKind::UnexpectedEof { return 36; }
+    if let Ok(_) = file.read_exact_at(&mut bytes, u64::MAX) { return 37; }
+    let Ok(131073) = file.seek(SeekFrom::Current(0)) else { return 38; };
+    if let Ok(_) = file.seek(SeekFrom::Start(u64::MAX)) { return 39; }
+    if let Ok(_) = file.seek(SeekFrom::End(-131086)) { return 40; }
+    if let Err(_) = file.close() { return 51; }
+    let Ok(opened) = Opened::new(path) else { return 41; };
+    let Some(part) = opened.read_part(131073, 4) else { return 49; };
+    let expected: &[u8] = b"tail";
+    if part.as_slice() != expected { return 50; }
+    if let Some(_) = opened.read_part(131085, 1) { return 43; }
+    42
+}

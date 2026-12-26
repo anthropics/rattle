@@ -1,0 +1,58 @@
+#![targets("aarch64-windows")]
+mod span;
+mod source;
+pub use span::Span;
+use source::SourceFile;
+
+fn check_positions(file: &SourceFile) -> u8 {
+    // The second line starts at byte 2. Its four characters occupy ten bytes.
+    let at = Span::new(9, 1);
+    if file.line(2, at) != 2 || file.column(2, at) != 4 { return 1; }
+    if file.column(2, Span::new(10, 0)) != 5 { return 2; }
+    let blank = Span::new(13, 0);
+    if file.line(0, blank) != 3 || file.column(0, blank) != 1 { return 3; }
+    let past = Span::new(u32::MAX, 0);
+    if file.line(1, past) != 4 || file.column(1, past) != 2 { return 4; }
+    let Ok(empty) = SourceFile::new(String::new()) else { return 5; };
+    if empty.line(0, past) != 1 || empty.column(0, past) != 1 { return 6; }
+    42
+}
+
+fn check_iterators() -> u8 {
+    let bytes: &[u8] = &[1, 2, 0, 3];
+    let mut it = bytes.iter();
+    let Some(first) = it.next() else { return 1; };
+    if *first != 1 || it.rev().filter(|x| **x != 0).count() != 2 { return 2; }
+    let mut prefix = bytes.iter().take_while(|x| **x != 0);
+    let Some(_) = prefix.next() else { return 3; };
+    let Some(_) = prefix.next() else { return 4; };
+    if let Some(_) = prefix.next() { return 5; }
+    if let Some(_) = prefix.next() { return 6; }
+    let limit = 2usize;
+    if (0usize..5usize).rev().take_while(|n| *n > limit).count() != 2 { return 7; }
+    42
+}
+
+fn main() -> u8 {
+    // TestBase passes invalid endpoints separately because indexing aborts.
+    let end = std::decimal_arg(0) as usize;
+    if end != 0 { return (&"β"[..end]).len() as u8; }
+    let Ok(file) = SourceFile::new(String::from("A\nβ中🙂!\n\nZ")) else { return 1; };
+    let span = Span::new(2, 7);
+    let Some(part) = file.find_snippet(2, span) else { return 2; };
+    if part != "中🙂" || file.snippet_at(2, span) != part { return 3; }
+    let text = file.as_str();
+    if &text[..4] != "A\nβ" || &text[14..] != "Z" { return 4; }
+    let Some(end) = file.find_snippet(15, Span::new(0, 0)) else { return 5; };
+    if !end.is_empty() { return 6; }
+    if let Some(_) = file.find_snippet(2, Span::new(1, 1)) { return 7; }
+    if let Some(_) = file.find_snippet(2, Span::new(2, 2)) { return 8; }
+    if let Some(_) = file.find_snippet(7, Span::new(1, 0)) { return 9; }
+    if let Some(_) = file.find_snippet(u32::MAX, Span::new(1, 1)) { return 10; }
+    if let Some(_) = text.get(4..2) { return 11; }
+    if let Some(_) = text.get(..usize::MAX) { return 12; }
+    if let Some(_) = text.get(8..) { return 13; }
+    if check_positions(&file) != 42 { return 14; }
+    if check_iterators() != 42 { return 15; }
+    42
+}

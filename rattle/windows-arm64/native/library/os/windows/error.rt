@@ -1,0 +1,12 @@
+//! Windows's numbers for errors.
+
+use super::calls;
+
+/// Such as 2, for a file that isn't there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Code(pub u32);
+
+/// Why the last call of this thread failed. It means something only right after one that did.
+pub fn last() -> Code {
+    Code(calls::get_last_error())
+}

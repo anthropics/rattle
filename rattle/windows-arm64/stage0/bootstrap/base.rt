@@ -1,0 +1,157 @@
+#![targets("aarch64-windows")]
+use std::cmp::Ordering;
+use std::hash::Hasher;
+use std::marker::Model;
+
+mod id;
+mod checked;
+use id::{Id, IdVec, table_is_full};
+
+struct Table;
+struct Bytes { word: u64 }
+
+impl Hasher for Bytes {
+    fn finish(&self) -> u64 { self.word }
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.word = self.word * 256 + byte as u64;
+        }
+    }
+}
+
+fn check_id() -> u8 {
+    let a = Id::<Table>::new(42);
+    let b = Id::<Table>::new(0x12345678);
+    if core::ptr::size_of::<Id<Table>>() != 4 { return 1; }
+    if a.clone() != a || a >= b || b <= a || !(a < b) || !(b > a) { return 2; }
+    if a.cmp(&b) != Ordering::Less || a.cmp(&a) != Ordering::Equal { return 3; }
+    if format!("{:?}", a).as_str() != "Id { index: 42 }" { return 4; }
+    let mut bytes = Bytes { word: 0 };
+    b.hash(&mut bytes);
+    if bytes.finish() != 0x78563412 { return 5; }
+    let text = unsafe { std::str::from_utf8_unchecked(b"abc") };
+    if text.cmp(&"ab") != Ordering::Greater || text >= "abd" { return 6; }
+    let mut total = 0usize;
+    for i in 1usize..4usize { total += i; }
+    for _ in 4usize..1usize { return 7; }
+    for _ in (usize::MAX - 1)..usize::MAX { total += 1; }
+    if total != 7 { return 8; }
+    a.index() as u8
+}
+
+fn check_table() -> u8 {
+    if checked::to_u32(0) != 0 || checked::to_u32(u32::MAX as usize) != u32::MAX { return 12; }
+    let mut values = IdVec::<Table, String>::with_capacity(1);
+    if !values.is_empty() { return 1; }
+    let first = values.push(String::from("a"));
+    let second = values.push(String::from("b"));
+    let third = values.push(String::from("c"));
+    if first.index() != 0 || second.index() != 1 || third.index() != 2 { return 2; }
+    if let Some(_) = values.get(Id::new(3)) { return 3; }
+    let Some(found) = values.get(second) else { return 4; };
+    if found.as_str() != "b" { return 5; }
+    let mut copy = values.clone();
+    if copy != values { return 6; }
+    copy.at_mut(first).push_str("!");
+    if copy == values || values.at(first).as_str() != "a" { return 7; }
+    copy.truncate(4);
+    if copy.len() != 3 { return 8; }
+    copy.truncate(1);
+    if copy.push(String::from("new")) != second { return 9; }
+    let mut moved = IdVec::<Table, String>::from_vec(copy.into_vec());
+    if moved.as_slice()[0].as_str() != "a!" || moved.at(second).as_str() != "new" { return 10; }
+    moved.clear();
+    if !moved.is_empty() || moved.push(String::from("again")) != first { return 11; }
+    42
+}
+
+mod small_vec;
+use small_vec::SmallVec;
+
+fn check_small() -> u8 {
+    let mut list = SmallVec::<u8>::new();
+    if !list.as_slice().is_empty() || !list.as_slice().is_empty() { return 8; }
+    if let Some(_) = list.pop() { return 1; }
+    let prefix: &[u8] = &[1, 2, 3];
+    list.extend_from_slice(prefix);
+    let Some(last) = list.pop() else { return 2; };
+    if last != 3 { return 3; }
+    let mut inline = SmallVec::from_slice(prefix);
+    inline.push(4);
+    if inline.len() != limits::SMALL_VEC_ITEMS { return 4; }
+    inline.push(5);
+    inline.push(6);
+    let mut heap = SmallVec::from_slice(inline.as_slice());
+    let Some(last) = heap.pop() else { return 5; };
+    let expected: &[u8] = &[1, 2, 3, 4, 5];
+    if last != 6 || heap.as_slice() != expected { return 6; }
+    heap.truncate(0);
+    if !heap.is_empty() || inline.len() != 6 { return 7; }
+    42
+}
+
+mod boxed;
+use boxed::Boxed;
+fn check_boxed() -> u8 {
+    let a = Boxed::new(40u8);
+    let mut b = a.clone();
+    if a != b { return 1; }
+    *b.get_mut() += 2;
+    if a == b || *a.get() != 40 { return 2; }
+    *b.get()
+}
+
+mod snapshot;
+fn check_snapshot() -> u8 {
+    let n = 42u8;
+    let _saved = snapshot::Snapshot::of(&n);
+    if core::ptr::size_of::<snapshot::Snapshot<u8>>() != 0 { return 1; }
+    n
+}
+
+mod name;
+use name::Name;
+fn check_name() -> u8 {
+    let a = Name::new("abcdefghijklmno");
+    let b = Name::new("abcdefghijklmnop");
+    if a >= b || a.clone() != a || b.clone() != b { return 1; }
+    if Name::from_string(String::from(a.as_str())) != a { return 2; }
+    let quoted = Name::new("β\"a\n");
+    if format!("{:?}", quoted).as_str() != "Name { text: \"β\\\"a\\n\" }" { return 3; }
+    42
+}
+
+mod buckets;
+use buckets::Buckets;
+
+fn check_buckets() -> u8 {
+    let a = ItemId::from_bits(0);
+    let b = ItemId::from_bits(1);
+    let c = ItemId::from_bits(u64::MAX);
+    let ids: &[ItemId] = &[a, b, c];
+    let all = Buckets::of(ids);
+    let mut added = Buckets::new(ids.len());
+    for i in 0..ids.len() { added.add(i, ids[i]); }
+    let empty = ItemId::from_bits(0x8000000000000000);
+    let (lo, hi) = all.range(a);
+    if lo != 0 || hi != 2 { return 1; }
+    let (lo, hi) = all.range(empty);
+    if lo != 2 || hi != 2 { return 2; }
+    let (lo, hi) = added.range(c);
+    if lo != 2 || hi != 3 { return 3; }
+    if let Some(_) = ids.get(usize::MAX) { return 4; }
+    let Some(found) = ids.get(1usize) else { return 5; };
+    if *found != b { return 6; }
+    42
+}
+
+fn main() -> u8 {
+    if check_id() != 42 { return 1; }
+    if check_boxed() != 42 { return 2; }
+    if check_snapshot() != 42 { return 3; }
+    if check_name() != 42 { return 4; }
+    if check_buckets() != 42 { return 5; }
+    if check_table() != 42 { return 6; }
+    if check_small() != 42 { return 7; }
+    42
+}

@@ -1,0 +1,45 @@
+#![targets("aarch64-windows")]
+use types::{FloatTy, Head, Inference, IntTy, Interner, Level, Scalar, Ty, UnknownKind};
+
+fn main() -> u8 {
+    // Overflow the interner's fixed 128-entry lookup table, then verify
+    // both the fixed and hash-backed portions still return stable ids.
+    let mut intern = Interner::new(2);
+    for i in 0..512u32 {
+        if intern.add(Head::Number(i as u64), &[], &[]).index() != i + 2 { return 1; }
+    }
+    for i in 0..512u32 {
+        if intern.add(Head::Number(i as u64), &[], &[]).index() != i + 2 { return 2; }
+    }
+    let left = Ty::from_index(0);
+    let right = Ty::from_index(1);
+    let pair = intern.add(Head::Tuple, &[], &[left, right]);
+    if intern.add(Head::Tuple, &[], &[right, left]) == pair { return 3; }
+    let missing = Ty::from_index(intern.table().len());
+    if intern.try_add(Head::Tuple, &[], &[missing]).is_some() { return 4; }
+    let leveled = intern.add_with_levels(Head::Tuple, &[], &[Some(Level::LOGIC)], &[left, right]);
+    if leveled == pair || intern.table().levels(leveled) != &[Some(Level::LOGIC)] { return 5; }
+    if intern.table().children_at(pair) != &[left, right] { return 6; }
+    intern.restart(1);
+    if intern.table().len() != 1 || intern.add(Head::Number(511), &[], &[]).index() != 1 { return 7; }
+
+    let mut infer = Inference::new();
+    let first = infer.leaf(Head::Scalar(Scalar::Int(IntTy::U8)));
+    let count = infer.count();
+    let checkpoint = infer.checkpoint();
+    let integer = infer.fresh(UnknownKind::Integer);
+    let float = infer.fresh(UnknownKind::Float);
+    if infer.is_settled() { return 8; }
+    infer.default_numbers();
+    if !infer.is_settled() { return 9; }
+    if infer.proved().head(integer) != Head::Scalar(Scalar::Int(IntTy::I32)) { return 10; }
+    if infer.proved().head(float) != Head::Scalar(Scalar::Float(FloatTy::Binary64)) { return 11; }
+    infer.rewind(checkpoint);
+    if infer.count() != count || infer.leaf(Head::Scalar(Scalar::Int(IntTy::U8))) != first { return 12; }
+    let _ = infer.fresh(UnknownKind::Any);
+    infer.default_numbers();
+    if infer.is_settled() { return 13; }
+    infer.clear();
+    if !infer.is_settled() || infer.count() != 0 { return 14; }
+    42
+}

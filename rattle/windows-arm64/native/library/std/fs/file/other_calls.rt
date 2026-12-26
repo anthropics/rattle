@@ -1,0 +1,14 @@
+//! The call of `seek_once`.
+
+use os::windows::file;
+use crate::fs::File;
+use crate::io;
+use crate::os::windows::error_of;
+
+pub(super) use file::{FROM_CURRENT as SEEK_CUR, FROM_END as SEEK_END, FROM_START as SEEK_SET};
+
+impl File {
+    pub(super) fn call_seek(&mut self, offset: usize, origin: u32) -> io::Result<u64> {
+        file::seek(self.descriptor, offset.cast_signed() as i64, origin).map_err(error_of)
+    }
+}

@@ -1,0 +1,75 @@
+impl<'a, T> RefSlice<'a, T> {
+    pub fn as_chunks<const N: usize>(self) -> (&'a [[T; N]], &'a [T]) {
+        if N == 0 { abort(); }
+        let count = self.len / N;
+        let (prefix, rest) = self.split_at(count * N);
+        // Array elements have the same alignment and cover exactly the prefix.
+        (unsafe { slice(prefix.start as *const [T; N], count) }, rest)
+    }
+
+    pub fn split_first(self) -> Option<(&'a T, &'a [T])> {
+        let (head, rest) = self.split_at_checked(1)?;
+        Some((&head[0], rest))
+    }
+
+    pub fn split_first_chunk<const N: usize>(self) -> Option<(&'a [T; N], &'a [T])> {
+        let (head, rest) = self.split_at_checked(N)?;
+        // The checked prefix has exactly N elements and the array has T's alignment.
+        Some((unsafe { &*(head.start as *const [T; N]) }, rest))
+    }
+
+    pub fn first(self) -> Option<&'a T> { self.get(0usize) }
+
+    pub fn get<U, I: SliceGet<'a, T, U>>(self, index: I) -> Option<U> {
+        index.lookup(self)
+    }
+}
+
+pub trait SliceGet<'a, T, U> {
+    fn lookup(self, slice: &'a [T]) -> Option<U>;
+}
+
+impl<'a, T> SliceGet<'a, T, &'a T> for usize {
+    fn lookup(self, slice: &'a [T]) -> Option<&'a T> {
+        if self >= slice.len() { None } else { Some(&slice[self]) }
+    }
+}
+
+impl<'a, T, R: SliceRange> SliceGet<'a, T, &'a [T]> for R {
+    fn lookup(self, slice: &'a [T]) -> Option<&'a [T]> {
+        let (start, end) = self.bounds(slice.len());
+        if start > end || end > slice.len() { return None; }
+        Some(slice.split_at(end).0.split_at(start).1)
+    }
+}
+
+impl<'a> RefStr<'a> {
+    pub fn is_char_boundary(self, index: usize) -> bool {
+        if index >= self.len() { return index == self.len(); }
+        self.bytes[index] & 0xc0 != 0x80
+    }
+
+    pub fn get<R: SliceRange>(self, range: R) -> Option<&'a str> {
+        let (start, end) = range.bounds(self.len());
+        if start > end || !self.is_char_boundary(start) || !self.is_char_boundary(end) {
+            return None;
+        }
+        // Both endpoints are in bounds and neither splits a UTF-8 character.
+        Some(unsafe { RefStr::from_utf8_unchecked(&self.bytes[start..end]) })
+    }
+}
+
+impl<'a, R: SliceRange> SliceIndex<&'a str> for R {
+    fn index(self, text: &'a str) -> &'a str {
+        match text.get(self) {
+            Some(part) => part,
+            None => abort(),
+        }
+    }
+}
+
+impl<'a, T> MutSlice<'a, T> {
+    pub fn split_at_mut_checked(self, middle: usize) -> Option<(&'a mut [T], &'a mut [T])> {
+        if middle > self.len { None } else { Some(self.split_at_mut(middle)) }
+    }
+}

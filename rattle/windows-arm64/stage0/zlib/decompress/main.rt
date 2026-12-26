@@ -1,0 +1,27 @@
+// Read through EOF, including one extra byte to detect oversized input.
+fn main() -> u8 {
+    let mut input = vec![0u8; zip::compress_bound(4194304) + 1];
+    let mut count: usize = 0;
+    while count < input.len() {
+        let n = unsafe { std::io::read(&raw mut input[count], (input.len() - count) as u32) };
+        if n == 0 { break; }
+        count += n as usize;
+    }
+    if count == input.len() { return 3; }
+    let data = &input[..count];
+    let mut capacity: usize = 65536;
+    loop {
+        let mut output = vec![0u8; capacity];
+        match zip::decompress(data, output.as_mut_slice()) {
+            Ok(len) => {
+                unsafe { let _ = std::io::write(&raw const output[0], len as u32); }
+                return 0;
+            }
+            Err(zip::Error::Invalid) => return 1,
+            Err(zip::Error::TooSmall) => {
+                if capacity == 16777216 { return 2; }
+                capacity *= 2;
+            }
+        }
+    }
+}

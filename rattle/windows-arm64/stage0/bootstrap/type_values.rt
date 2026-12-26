@@ -1,0 +1,59 @@
+#![targets("aarch64-windows")]
+mod full_name;
+mod head;
+mod level;
+
+use full_name::FullName;
+use head::{Head, IntTy};
+use head::wide::WideBits;
+use level::Level;
+
+type List<T> = base::IdVec<(), T>;
+
+fn main() -> u8 {
+    // All byte values round-trip through both signed and unsigned tags.
+    for i in 0..256usize {
+        let signed = IntTy::I8.value_of(i as u64);
+        if signed != (if i < 128 { i as i128 } else { i as i128 - 256 }) { return 1; }
+        if IntTy::I8.bits_of(signed) != Some(i as u64) { return 2; }
+        if IntTy::U8.bits_of(i as i128) != Some(i as u64) { return 3; }
+    }
+    if IntTy::I8.bits_of(128).is_some() || IntTy::I8.bits_of(-129).is_some() { return 4; }
+    if IntTy::I64.bits_of(-1) != Some(u64::MAX) || IntTy::U64.bits_of(-1).is_some() { return 5; }
+    if IntTy::U128.mask() != u128::MAX || IntTy::U16.mask() != 65535 { return 6; }
+    let bits = WideBits::new((1u128 << 127) + 42);
+    let Ok(decoded) = encoding::from_bytes::<WideBits>(&encoding::to_bytes(&bits)) else { return 7; };
+    if decoded.get() != bits.get() { return 8; }
+
+    let root = FullName::root("app");
+    let parent = root.child("東京").counted(2);
+    let child = parent.child("closure-3");
+    if child.first() != "app" || child.last() != "closure-3" { return 9; }
+    if child.parent_id() != Some(parent.id()) || !child.is_of_closure() { return 10; }
+    if child.uncounted().as_str() != "app::東京::closure-3" { return 11; }
+    if root.child("closure-result").is_of_closure() || !root.child("extern-1").is_of_linked() { return 12; }
+    let Ok(name) = encoding::from_bytes::<FullName>(&encoding::to_bytes(&child)) else { return 13; };
+    if name != child { return 14; }
+    let ty = Head::Named(child.id());
+    let Ok(named) = encoding::from_bytes::<Head>(&encoding::to_bytes(&ty)) else { return 15; };
+    if named != ty { return 16; }
+
+    // Exercise every packed byte, including the high byte of the word.
+    for i in 0..limits::MAX_LEVELS {
+        let base = Level::declared(i).unwrap();
+        let raised = base.plus(3).unwrap();
+        if raised.as_raised() != Some((i, 3u32)) || raised.minus(3) != Some(base) { return 17; }
+        let mixed = raised.max(Level::LOGIC.plus(1).unwrap());
+        if mixed.above_logic() != Some(1u32) || mixed.above_declared(i) != Some(3u32) { return 18; }
+        let Ok(value) = encoding::from_bytes::<Level>(&encoding::to_bytes(&mixed)) else { return 19; };
+        if value != mixed { return 20; }
+    }
+    if Level::declared(limits::MAX_LEVELS).is_some() || Level::number(u32::MAX).is_some() { return 21; }
+    let unknown = Level::inferred(u32::MAX);
+    if unknown.as_inferred() != Some(u32::MAX) || unknown.plus(1).is_some() { return 22; }
+    let mut keys = std::collections::HashMap::new();
+    keys.insert((Head::Pointer { is_mutable: false }, Level::ZERO), 1usize);
+    keys.insert((Head::Pointer { is_mutable: true }, Level::ZERO), 42);
+    if keys.get(&(Head::Pointer { is_mutable: true }, Level::ZERO)) != Some(&42usize) { return 23; }
+    42
+}

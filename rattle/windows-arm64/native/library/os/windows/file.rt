@@ -1,0 +1,431 @@
+//! Open files, pipes and the console.
+//!
+//! A file is its handle, in the 32 bits that Windows promises to need for one. 0, 1 and 2 stand for the standard
+//! handles. No handle has those values, since its low two bits are always 0.
+
+use core::cell::UnsafeCell;
+use core::sync::atomic::AtomicUsize;
+use super::calls;
+use super::error::{self, Code};
+use super::text;
+
+pub const GENERIC_READ: u32 = 0x8000_0000;
+pub const GENERIC_WRITE: u32 = 0x4000_0000;
+/// All of writing but changing bytes that are there, which makes Windows itself write at the end.
+pub const APPENDING: u32 = 0x12_0114;
+/// Enough for `status`, and allowed even if another program has the file for itself alone.
+pub const READ_ATTRIBUTES: u32 = 0x80;
+/// For `set_read_only` and `set_times`.
+pub const WRITE_ATTRIBUTES: u32 = 0x100;
+
+pub const CREATE_NEW: u32 = 1;
+pub const OPEN_EXISTING: u32 = 3;
+pub const OPEN_ALWAYS: u32 = 4;
+
+/// Opens a link itself, not what it leads to.
+pub const OPEN_LINK: u32 = 0x20_0000;
+/// Without it, Windows doesn't open folders. With it, it opens one even for writing.
+const OPEN_FOLDERS: u32 = 0x200_0000;
+
+/// Reading, writing and deleting.
+const SHARED: u32 = 7;
+
+/// Writing, and writing at the end.
+const WRITING: u32 = GENERIC_WRITE | 4;
+
+pub const FROM_START: u32 = 0;
+pub const FROM_CURRENT: u32 = 1;
+pub const FROM_END: u32 = 2;
+
+const ON_DISK: u32 = 1;
+const ACCESS_DENIED: Code = Code(5);
+const LOCK_VIOLATION: Code = Code(33);
+const END_OF_FILE: Code = Code(38);
+const INVALID_PARAMETER: Code = Code(87);
+const BROKEN_PIPE: Code = Code(109);
+const CANNOT_SEEK: Code = Code(132);
+const NOT_LOCKED: Code = Code(158);
+const PENDING: Code = Code(997);
+
+/// The most bytes for one call. Its size has 32 bits.
+const MOST: usize = 1 << 30;
+
+pub const FOLDER: u32 = 0x10;
+pub const READ_ONLY: u32 = 1;
+/// No attributes, since 0 means no change.
+const NORMAL: u32 = 0x80;
+const REPARSE_POINT: u32 = 0x400;
+const LINK_TAG: u32 = 0xa000_000c;
+const JUNCTION_TAG: u32 = 0xa000_0003;
+
+/// Its times count units of 100 ns since 1601. They are 0 if there are none.
+#[derive(Clone, Copy)]
+pub struct Status {
+    pub attributes: u32,
+    /// The kind of a reparse point, or 0.
+    pub tag: u32,
+    pub is_disk: bool,
+    pub size: u64,
+    pub volume: u32,
+    pub index: u64,
+    pub links: u32,
+    pub created: u64,
+    pub accessed: u64,
+    pub written: u64,
+}
+
+impl Status {
+    pub fn is_link(&self) -> bool {
+        self.attributes & REPARSE_POINT != 0 && (self.tag == LINK_TAG || self.tag == JUNCTION_TAG)
+    }
+}
+
+pub(super) fn handle_of(file: u32) -> usize {
+    if file <= 2 { calls::get_std_handle(file) } else { file.cast_signed() as isize as usize }
+}
+
+fn done(is_done: bool) -> Result<(), Code> {
+    if is_done { Ok(()) } else { Err(error::last()) }
+}
+
+/// The path ends in a zero. Others may read, write and delete the file meanwhile. A folder can't be written to.
+pub fn open(path: &[u16], access: u32, creation: u32, flags: u32) -> Result<u32, Code> {
+    if path.len() == 0 || path[path.len() - 1] != 0 { return Err(INVALID_PARAMETER); }
+    let flags = if access & WRITING == 0 { flags | OPEN_FOLDERS } else { flags };
+    let handle = unsafe { calls::create_file(path.as_ptr(), access, SHARED, creation, flags) };
+    if handle == usize::MAX { Err(error::last()) } else { Ok((handle & 0xffff_ffff) as u32) }
+}
+
+pub fn close(file: u32) -> Result<(), Code> {
+    let handle = handle_of(file);
+    // Otherwise the number would stand for whatever gets this handle next.
+    if file <= 2 { calls::set_std_handle(file, 0); }
+    done(unsafe { calls::close_handle(handle) })
+}
+
+/// Another handle for the same file and position.
+pub fn duplicate(file: u32) -> Result<u32, Code> {
+    match calls::duplicate_handle(handle_of(file)) {
+        Some(handle) => Ok((handle & 0xffff_ffff) as u32),
+        None => Err(error::last()),
+    }
+}
+
+pub fn read(file: u32, buffer: &mut [u8]) -> Result<usize, Code> {
+    let size = buffer.len();
+    unsafe { read_to(file, buffer.as_mut_ptr(), size) }
+}
+
+/// The result is 0 at the end of a file, and when nobody writes to a pipe anymore.
+pub unsafe fn read_to(file: u32, start: *mut u8, size: usize) -> Result<usize, Code> {
+    let handle = handle_of(file);
+    let size = if size > MOST { MOST } else { size };
+    if size == 0 { return Ok(0); }
+    if is_console(file) { return unsafe { read_typed(handle, start, size) }; }
+    let mut count = 0u32;
+    if unsafe { calls::read_file(handle, start, size as u32, &mut count) } { return Ok(count as usize); }
+    let code = error::last();
+    if code == END_OF_FILE || code == BROKEN_PIPE { Ok(0) } else { Err(code) }
+}
+
+/// Fewer bytes may be written than there are.
+pub fn write(file: u32, bytes: &[u8]) -> Result<usize, Code> {
+    let size = if bytes.len() > MOST { MOST } else { bytes.len() };
+    let mut count = 0u32;
+    done(unsafe { calls::write_file(handle_of(file), bytes.as_ptr(), size as u32, &mut count) })?;
+    Ok(count as usize)
+}
+
+/// The new position. Only a file on a disk has one.
+pub fn seek(file: u32, distance: i64, origin: u32) -> Result<u64, Code> {
+    let handle = handle_of(file);
+    if calls::get_file_type(handle) != ON_DISK { return Err(CANNOT_SEEK); }
+    let mut position = 0u64;
+    done(calls::set_file_pointer(handle, distance, &mut position, origin))?;
+    Ok(position)
+}
+
+/// For `keeping_position`. Handles can share a position without knowing of each other, so there is one lock for all.
+static POSITIONING: AtomicUsize = AtomicUsize::new(0);
+
+/// Runs `call`, which gets the file's handle, and then puts the position back. A thread that reads, writes or seeks
+/// without an offset meanwhile may find another position, or have its own change undone.
+fn keeping_position<F: FnOnce(usize) -> Result<usize, Code> + Drop>(file: u32, call: F) -> Result<usize, Code> {
+    let lock = &POSITIONING as *const AtomicUsize as *const usize;
+    unsafe { calls::acquire_lock(lock) };
+    let outcome = match seek(file, 0, FROM_CURRENT) {
+        Ok(position) => {
+            let outcome = call(handle_of(file));
+            match seek(file, position.cast_signed(), FROM_START) {
+                Ok(_) => outcome,
+                Err(code) => Err(code),
+            }
+        }
+        Err(code) => Err(code),
+    };
+    unsafe { calls::release_lock(lock) };
+    outcome
+}
+
+/// Only for a file on a disk. See `keeping_position` for other threads.
+pub fn read_at(file: u32, buffer: &mut [u8], offset: u64) -> Result<usize, Code> {
+    let size = if buffer.len() > MOST { MOST } else { buffer.len() };
+    let start = buffer.as_mut_ptr();
+    keeping_position(file, |handle| {
+        let mut count = 0u32;
+        if unsafe { calls::read_file_at(handle, start, size as u32, offset, &mut count) } { return Ok(count as usize); }
+        let code = error::last();
+        if code == END_OF_FILE { Ok(0) } else { Err(code) }
+    })
+}
+
+/// As `read_at`. A file that is open for appending gets the bytes at its end all the same.
+pub fn write_at(file: u32, bytes: &[u8], offset: u64) -> Result<usize, Code> {
+    // Windows takes this offset for the end.
+    if offset == u64::MAX { return Err(INVALID_PARAMETER); }
+    let size = if bytes.len() > MOST { MOST } else { bytes.len() };
+    keeping_position(file, |handle| {
+        let mut count = 0u32;
+        done(unsafe { calls::write_file_at(handle, bytes.as_ptr(), size as u32, offset, &mut count) })?;
+        Ok(count as usize)
+    })
+}
+
+/// What is written goes to the disk, by whichever handle it was. An error if the file can't be written to.
+pub fn flush(file: u32) -> Result<(), Code> {
+    let handle = handle_of(file);
+    match done(calls::flush_file_buffers(handle)) {
+        // This handle is only for reading.
+        Err(code) if code == ACCESS_DENIED => {
+            let writer = open_writer(handle)?;
+            let outcome = done(calls::flush_file_buffers(writer));
+            unsafe { calls::close_handle(writer) };
+            outcome
+        }
+        outcome => outcome,
+    }
+}
+
+/// The most units that a path can have, and more.
+const LONGEST: usize = 0x8000;
+
+/// Another handle for the same file or folder, which can write to it.
+fn open_writer(handle: usize) -> Result<usize, Code> {
+    let writer = unsafe { calls::reopen_file(handle, GENERIC_WRITE, SHARED, 0) };
+    if writer != usize::MAX { return Ok(writer); }
+    let code = error::last();
+    let is_folder = match calls::get_file_information(handle) {
+        Some(it) => it.attributes & FOLDER != 0,
+        None => false,
+    };
+    // Windows opens no folder again but by its path.
+    if !is_folder { return Err(code); }
+    unsafe {
+        let path = calls::heap_alloc(LONGEST * 2) as *mut u16;
+        if path.is_null() { return Err(code); }
+        let size = calls::get_final_path_name(handle, path, LONGEST as u32) as usize;
+        let outcome = if size == 0 || size >= LONGEST {
+            Err(code)
+        } else {
+            let writer = calls::create_file(path as *const u16, GENERIC_WRITE, SHARED, OPEN_EXISTING, OPEN_FOLDERS | OPEN_LINK);
+            if writer == usize::MAX { Err(error::last()) } else { Ok(writer) }
+        };
+        calls::heap_free(path as *mut u8);
+        outcome
+    }
+}
+
+/// Windows doesn't let others use what is locked, so this is a byte where no file has any.
+const LOCKED_BYTE: u64 = 0x7fff_ffff_ffff_fffe;
+
+/// False if it is held by another handle and this doesn't wait.
+pub fn lock(file: u32, is_exclusive: bool, waits: bool) -> Result<bool, Code> {
+    let flags = if is_exclusive { 2 } else { 0 } | if waits { 0 } else { 1 };
+    if calls::lock_byte(handle_of(file), flags, LOCKED_BYTE) { return Ok(true); }
+    let code = error::last();
+    if !waits && (code == LOCK_VIOLATION || code == PENDING) { Ok(false) } else { Err(code) }
+}
+
+/// Also succeeds if there is no lock.
+pub fn unlock(file: u32) -> Result<(), Code> {
+    match done(calls::unlock_byte(handle_of(file), LOCKED_BYTE)) {
+        Err(code) if code == NOT_LOCKED => Ok(()),
+        outcome => outcome,
+    }
+}
+
+/// Changes the attribute that keeps programs from writing.
+pub fn set_read_only(file: u32, is_read_only: bool) -> Result<(), Code> {
+    let old = status(file)?.attributes & !READ_ONLY;
+    let new = if is_read_only { old | READ_ONLY } else if old == 0 { NORMAL } else { old };
+    change(file, [0, 0, 0, 0, new as u64])
+}
+
+/// In units of 100 ns since 1601, and not 0. `None` leaves a time as it is.
+pub fn set_times(file: u32, accessed: Option<u64>, written: Option<u64>) -> Result<(), Code> {
+    change(file, [0, accessed.unwrap_or(0), written.unwrap_or(0), 0, 0])
+}
+
+/// The times of creation, access, writing and change, and the attributes. A zero leaves each as it is.
+fn change(file: u32, information: [u64; 5]) -> Result<(), Code> {
+    done(unsafe { calls::set_file_information(handle_of(file), 0, information.as_ptr() as *const u8, 40) })
+}
+
+pub fn is_on_disk(file: u32) -> bool {
+    calls::get_file_type(handle_of(file)) == ON_DISK
+}
+
+pub fn set_size(file: u32, size: u64) -> Result<(), Code> {
+    // This information is only the size.
+    let start = &size as *const u64 as *const u8;
+    done(unsafe { calls::set_file_information(handle_of(file), 6, start, 8) })
+}
+
+pub(super) fn joined(low: u32, high: u32) -> u64 {
+    (high as u64) << 32 | low as u64
+}
+
+pub fn status(file: u32) -> Result<Status, Code> {
+    let handle = handle_of(file);
+    let kind = calls::get_file_type(handle);
+    if kind == 0 { return Err(error::last()); }
+    if kind != ON_DISK {
+        return Ok(Status {
+            attributes: 0,
+            tag: 0,
+            is_disk: false,
+            size: 0,
+            volume: 0,
+            index: 0,
+            links: 0,
+            created: 0,
+            accessed: 0,
+            written: 0,
+        });
+    }
+    let Some(it) = calls::get_file_information(handle) else { return Err(error::last()) };
+    // The attributes again, and the tag.
+    let mut tag = [0u32; 2];
+    if it.attributes & REPARSE_POINT != 0 {
+        let start = tag.as_mut_ptr() as *mut u8;
+        done(unsafe { calls::get_file_information_ex(handle, 9, start, 8) })?;
+    }
+    Ok(Status {
+        attributes: it.attributes,
+        tag: tag[1],
+        is_disk: true,
+        size: joined(it.size[1], it.size[0]),
+        volume: it.volume,
+        index: joined(it.index[1], it.index[0]),
+        links: it.links,
+        created: joined(it.created[0], it.created[1]),
+        accessed: joined(it.accessed[0], it.accessed[1]),
+        written: joined(it.written[0], it.written[1]),
+    })
+}
+
+pub fn is_console(file: u32) -> bool {
+    calls::get_console_mode(handle_of(file)).is_some()
+}
+
+// ---- What is typed at the console
+
+const CTRL_Z: u16 = 26;
+const LINE_FEED: u16 = 10;
+const RETURN: u16 = 13;
+const MOST_UNITS: usize = 1024;
+
+/// What was read from the console and not yet given to the program.
+struct Typed {
+    /// One more for the unit that was held back.
+    units: [u16; 1025],
+    /// A unit that means something only with the one after it: half of a surrogate pair, or a return.
+    held: Option<u16>,
+    /// A unit takes three bytes at most.
+    bytes: [u8; 3075],
+    start: usize,
+    end: usize,
+    is_inside_line: bool,
+}
+
+struct Shared(UnsafeCell<Typed>);
+
+/// Only the thread that has `READING` uses it.
+unsafe impl Sync for Shared {}
+
+static TYPED: Shared = Shared(UnsafeCell::new(Typed {
+    units: [0; 1025],
+    held: None,
+    bytes: [0; 3075],
+    start: 0,
+    end: 0,
+    is_inside_line: false,
+}));
+static READING: AtomicUsize = AtomicUsize::new(0);
+
+/// As UTF-8, with lines that end as in a file that a program wrote. Ctrl+Z at the start of a line is the end.
+unsafe fn read_typed(console: usize, start: *mut u8, size: usize) -> Result<usize, Code> {
+    let lock = &READING as *const AtomicUsize as *const usize;
+    unsafe {
+        calls::acquire_lock(lock);
+        let typed = &mut *TYPED.0.get();
+        let outcome = if typed.start < typed.end { Ok(()) } else { typed.read(console) };
+        let mut count = 0usize;
+        while count < size && typed.start < typed.end {
+            *start.add(count) = typed.bytes[typed.start];
+            typed.start += 1;
+            count += 1;
+        }
+        calls::release_lock(lock);
+        outcome?;
+        Ok(count)
+    }
+}
+
+impl Typed {
+    /// Leaves no bytes at the end.
+    fn read(&mut self, console: usize) -> Result<(), Code> {
+        self.start = 0;
+        self.end = 0;
+        while self.end == 0 {
+            let mut size = 0usize;
+            if let Some(unit) = self.held {
+                self.units[0] = unit;
+                self.held = None;
+                size = 1;
+            }
+            let mut count = 0u32;
+            let place = unsafe { self.units.as_mut_ptr().add(size) };
+            done(unsafe { calls::read_console(console, place, MOST_UNITS as u32, &mut count) })?;
+            // Ctrl+C gives nothing, and ends the program meanwhile.
+            if count == 0 && size == 0 { return Ok(()); }
+            if !self.is_inside_line && size == 0 && self.units[0] == CTRL_Z { return Ok(()); }
+            size += count as usize;
+            let last = self.units[size - 1];
+            if count > 0 && (last == RETURN || (last >= 0xd800 && last < 0xdc00)) {
+                self.held = Some(last);
+                size -= 1;
+            }
+            size = self.drop_returns(size);
+            if size == 0 { continue; }
+            self.is_inside_line = self.units[size - 1] != LINE_FEED;
+            self.end = text::to_narrow(self.units.as_slice().split_at(size).0, self.bytes.as_mut_slice())?;
+        }
+        Ok(())
+    }
+
+    /// Those before a line feed. The result is the new size.
+    fn drop_returns(&mut self, size: usize) -> usize {
+        let mut from = 0usize;
+        let mut to = 0usize;
+        while from < size {
+            let is_dropped = self.units[from] == RETURN && from + 1 < size && self.units[from + 1] == LINE_FEED;
+            if !is_dropped {
+                self.units[to] = self.units[from];
+                to += 1;
+            }
+            from += 1;
+        }
+        to
+    }
+}

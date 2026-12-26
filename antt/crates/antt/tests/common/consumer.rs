@@ -7,6 +7,10 @@
 #![allow(dead_code)] // (each test crate uses some of these)
 
 use super::{num_before, unique};
+#[cfg(unix)]
+use std::os::unix::fs::symlink as symlink_dir;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_dir;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -86,7 +90,7 @@ impl Consumer<'_> {
         let texts = scratch.join("a/b/c/texts");
         copy_texts(&folder, &texts);
         for link in ["antt", "a/b/c/antt"] {
-            std::os::unix::fs::symlink(&antt, scratch.join(link)).expect("a link to this tree");
+            symlink_dir(&antt, scratch.join(link)).expect("a link to this tree");
         }
         let out = Command::new(super::antt_program())
             .env("ANTT_CACHE_DIR", scratch.join("cache"))

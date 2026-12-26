@@ -1,0 +1,129 @@
+//! Paths and texts as Windows takes them.
+
+use os::windows::calls;
+use os::windows::error;
+use os::windows::text;
+use crate::io::{self, Errno, Error, message};
+use crate::os::windows::error_of;
+use crate::string::String;
+use crate::vec::{self, Vec};
+
+const PATH_NOT_FOUND: u16 = 3;
+const NAME_TOO_LONG: u16 = 206;
+
+/// With `C:\` or the like in front, a longer path needs `\\?\`. A folder's limit is 12 less than a file's.
+const MOST_WITHOUT_PREFIX: usize = 247;
+const USUAL_ROOM: usize = 260;
+
+const BACKSLASH: u16 = 92;
+const QUESTION: u16 = 63;
+const DOT: u16 = 46;
+
+/// The absolute path, with a zero at its end.
+pub(crate) fn of_path(path: &[u8]) -> io::Result<Vec<u16>> {
+    let units = of_name(path)?;
+    // Windows takes such a path as it is.
+    if starts_with(units.as_slice(), QUESTION) { return Ok(units); }
+    let full = full_path(units.as_slice())?;
+    let size = full.len() - 1;
+    if size <= MOST_WITHOUT_PREFIX || starts_with(full.as_slice(), DOT) || starts_with(full.as_slice(), QUESTION) {
+        return Ok(full);
+    }
+    Ok(with_prefix(full.as_slice()))
+}
+
+/// An absolute path that Windows takes as it is, however long. In others it changes names such as `nul` and `a.`,
+/// so this is for what is below a folder that Windows listed.
+pub(crate) fn verbatim(path: &[u8]) -> io::Result<String> {
+    let mut units = of_name(path)?;
+    if !starts_with(units.as_slice(), QUESTION) {
+        units = full_path(units.as_slice())?;
+        if !starts_with(units.as_slice(), DOT) && !starts_with(units.as_slice(), QUESTION) {
+            units = with_prefix(units.as_slice());
+        }
+    }
+    text_of(units.as_slice().split_at(units.len() - 1).0)
+}
+
+/// The path is absolute.
+fn with_prefix(full: &[u16]) -> Vec<u16> {
+    let is_share = full[0] == BACKSLASH && full[1] == BACKSLASH;
+    let (prefix, start): (&[u8], usize) = if is_share { (b"\\\\?\\UNC", 1) } else { (b"\\\\?\\", 0) };
+    let mut long = Vec::with_capacity(prefix.len() + full.len());
+    for byte in prefix { long.push(*byte as u16); }
+    for unit in full.split_at(start).1 { long.push(*unit); }
+    long
+}
+
+/// As `of_path`, but as text and however long.
+pub(crate) fn absolute(path: &[u8]) -> io::Result<String> {
+    let mut units = of_name(path)?;
+    if !starts_with(units.as_slice(), QUESTION) { units = full_path(units.as_slice())?; }
+    text_of(units.as_slice().split_at(units.len() - 1).0)
+}
+
+/// The path as it is, with a zero at its end.
+pub(crate) fn of_name(path: &[u8]) -> io::Result<Vec<u16>> {
+    if path.len() == 0 { return Err(Error::from_errno(Errno(PATH_NOT_FOUND))); }
+    let mut index = 0usize;
+    while index < path.len() {
+        if path[index] == 0 {
+            return Err(Error::with_message(message!(InvalidInput, "file name contained an unexpected NUL byte")));
+        }
+        index += 1;
+    }
+    of_text(path)
+}
+
+/// With a zero at its end.
+fn of_text(bytes: &[u8]) -> io::Result<Vec<u16>> {
+    let size = text::to_wide(bytes, &mut []).map_err(error_of)?;
+    let mut units = vec::from_zero(0u16, size + 1);
+    text::to_wide(bytes, units.as_mut_slice().split_at_mut(size).0).map_err(error_of)?;
+    Ok(units)
+}
+
+/// Whether it starts with `\\?\` or `\\.\`.
+fn starts_with(path: &[u16], third: u16) -> bool {
+    path.len() > 4 && path[0] == BACKSLASH && path[1] == BACKSLASH && path[2] == third && path[3] == BACKSLASH
+}
+
+fn full_path(path: &[u16]) -> io::Result<Vec<u16>> {
+    let mut room = USUAL_ROOM;
+    // Another thread may change the folder between two calls.
+    loop {
+        let mut out = vec::from_zero(0u16, room);
+        let size = unsafe { calls::get_full_path_name(path.as_ptr(), room as u32, out.as_mut_ptr()) } as usize;
+        if size == 0 { return Err(error_of(error::last())); }
+        if size < room {
+            out.truncate(size + 1);
+            return Ok(out);
+        }
+        if size > 0x8000 { return Err(Error::from_errno(Errno(NAME_TOO_LONG))); }
+        room = size + 1;
+    }
+}
+
+/// Without the `\\?\` or `\??\` at its start, if a drive or a share follows. `of_path` puts it back for a long path.
+pub(crate) fn plain_text_of(path: &[u16]) -> io::Result<String> {
+    let has_prefix = starts_with(path, QUESTION)
+        || path.len() > 4 && path[0] == BACKSLASH && path[1] == QUESTION && path[2] == QUESTION && path[3] == BACKSLASH;
+    if !has_prefix { return text_of(path); }
+    let rest = path.split_at(4).1;
+    if rest.len() > 1 && rest[1] == 58 { return text_of(rest); }
+    let is_share = rest.len() > 4 && rest[0] == 85 && rest[1] == 78 && rest[2] == 67 && rest[3] == BACKSLASH;
+    let mut text = String::from(if is_share { "\\\\" } else { "\\\\?\\" });
+    text.push_str(text_of(rest.split_at(if is_share { 4 } else { 0 }).1)?.as_str());
+    Ok(text)
+}
+
+/// An error if the units aren't valid UTF-16.
+pub(crate) fn text_of(units: &[u16]) -> io::Result<String> {
+    let size = text::to_narrow(units, &mut []).map_err(error_of)?;
+    let mut bytes = Vec::zeroed(size);
+    text::to_narrow(units, bytes.as_mut_slice()).map_err(error_of)?;
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(text),
+        Err(_) => Err(Error::with_message(message!(InvalidData, "stream did not contain valid UTF-8"))),
+    }
+}

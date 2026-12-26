@@ -1,0 +1,12 @@
+#![dialect(Rust)]
+
+fn main() {
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    let all: Vec<String> = line.bytes().map(|it| it.to_string()).collect();
+    println!("{}", all.join(" "));
+    // What is typed next, and then the end.
+    let mut rest = String::new();
+    while std::io::stdin().read_line(&mut rest).unwrap() > 0 {}
+    println!("{rest:?}");
+}

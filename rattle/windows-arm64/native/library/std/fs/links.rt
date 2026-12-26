@@ -1,0 +1,75 @@
+//! Links, and the paths that they lead to.
+
+use os::windows::file::{self, OPEN_EXISTING, OPEN_LINK, READ_ATTRIBUTES};
+use os::windows::folder;
+use crate::fs::metadata::status_at;
+use crate::fs::{AsPath, File, Metadata, metadata};
+use crate::io::{self, ErrorKind};
+use crate::os::windows::{error_of, wide};
+use crate::path::PathBuf;
+use crate::vec;
+
+const USUAL_ROOM: usize = 260;
+/// Windows allows no longer one.
+const LINK_ROOM: usize = 8192;
+
+/// A second name for a file, on the same volume.
+#[partial]
+#[unconfined]
+pub fn hard_link<P: AsPath + Drop, Q: AsPath + Drop>(original: P, link: Q) -> io::Result<()> {
+    let original = wide::of_path(original.as_ref().bytes())?;
+    let link = wide::of_path(link.as_ref().bytes())?;
+    folder::link(original.as_slice(), link.as_slice()).map_err(error_of)
+}
+
+/// What a symbolic link or a junction leads to.
+#[partial]
+#[unconfined]
+pub fn read_link<P: AsPath + Drop>(path: P) -> io::Result<PathBuf> {
+    let opened = open(path.as_ref().bytes(), OPEN_LINK)?;
+    let mut room = vec::from_zero(0u16, LINK_ROOM);
+    let (start, end) = folder::link_target(opened.descriptor(), room.as_mut_slice()).map_err(error_of)?;
+    Ok(PathBuf::from(wide::plain_text_of(room.as_slice().split_at(end).0.split_at(start).1)?))
+}
+
+/// Of a link itself.
+#[partial]
+#[unconfined]
+pub fn symlink_metadata<P: AsPath + Drop>(path: P) -> io::Result<Metadata> {
+    status_at(path.as_ref().bytes(), OPEN_LINK)
+}
+
+/// An error if that can't be known.
+#[partial]
+#[unconfined]
+pub fn exists<P: AsPath + Drop>(path: P) -> io::Result<bool> {
+    match metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// The absolute path without links, in the letters that the names were made with. The file has to exist.
+#[partial]
+#[unconfined]
+pub fn canonicalize<P: AsPath + Drop>(path: P) -> io::Result<PathBuf> {
+    let opened = open(path.as_ref().bytes(), 0)?;
+    let mut size = USUAL_ROOM;
+    // It may be moved between two calls.
+    loop {
+        let mut room = vec::from_zero(0u16, size);
+        size = folder::final_path(opened.descriptor(), room.as_mut_slice()).map_err(error_of)?;
+        if size < room.len() {
+            return Ok(PathBuf::from(wide::plain_text_of(room.as_slice().split_at(size).0)?));
+        }
+        size += 1;
+    }
+}
+
+#[partial]
+#[unconfined]
+fn open(path: &[u8], flags: u32) -> io::Result<File> {
+    let name = wide::of_path(path)?;
+    Ok(File::adopt(file::open(name.as_slice(), READ_ATTRIBUTES, OPEN_EXISTING, flags).map_err(error_of)?))
+}

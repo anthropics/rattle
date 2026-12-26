@@ -1,0 +1,145 @@
+#![dialect(Rust)]
+
+use std::env;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read};
+use std::path::{Path, PathBuf};
+
+fn makes() {
+    fs::create_dir("d").unwrap();
+    let error = fs::create_dir("d").err().unwrap();
+    assert!(error.raw_os_error() == Some(183));
+    assert!(error.kind() == ErrorKind::AlreadyExists);
+    fs::create_dir_all("p/q/r").unwrap();
+    fs::create_dir_all("p/q/r").unwrap();
+    fs::create_dir_all("C:\\").unwrap();
+    assert!(Path::new("p\\q\\r").is_dir());
+    fs::write("file", "x").unwrap();
+    assert!(fs::create_dir_all("file").is_err());
+    assert!(fs::create_dir_all("file/q").is_err());
+    assert!(fs::create_dir("none/q").err().unwrap().kind() == ErrorKind::NotFound);
+}
+
+fn lists() {
+    for index in 0..700 { fs::write(format!("d/\u{f6} file {index}"), format!("{index}")).unwrap(); }
+    let mut seen = [false; 700];
+    for entry in fs::read_dir("d").unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        let name = name.to_str().unwrap();
+        let index: usize = name.strip_prefix("\u{f6} file ").unwrap().parse().unwrap();
+        assert!(!seen[index]);
+        seen[index] = true;
+        assert!(entry.path().as_path().to_str().unwrap() == format!("d\\{name}"));
+        assert!(entry.file_type().unwrap().is_file());
+        assert!(entry.metadata().unwrap().len() == format!("{index}").len() as u64);
+    }
+    for it in seen { assert!(it); }
+    assert!(fs::read_dir("p/q/r").unwrap().next().is_none());
+    assert!(fs::read_dir("p").unwrap().next().unwrap().unwrap().file_type().unwrap().is_dir());
+    assert!(fs::read_dir("none").err().unwrap().kind() == ErrorKind::NotFound);
+    assert!(fs::read_dir("").is_err());
+    assert!(fs::read_dir("file").is_err());
+    assert!(fs::read_dir("C:\\").unwrap().next().unwrap().unwrap().path().as_path().parent() == Some(Path::new("C:\\")));
+}
+
+/// Its name isn't text, so that it can't be given, but it hides no other.
+fn lists_broken_names() {
+    let (mut good, mut bad) = (0, 0);
+    for entry in fs::read_dir("broken").unwrap() {
+        match entry {
+            Ok(_) => good += 1,
+            Err(_) => bad += 1,
+        }
+    }
+    assert!(good == 2);
+    assert!(bad == 1);
+}
+
+fn removes() {
+    let error = fs::remove_dir("d").err().unwrap();
+    assert!(error.raw_os_error() == Some(145));
+    assert!(error.kind() == ErrorKind::DirectoryNotEmpty);
+    assert!(fs::remove_file("d").is_err());
+    assert!(fs::remove_dir("file").is_err());
+    assert!(fs::remove_file("none").err().unwrap().kind() == ErrorKind::NotFound);
+    fs::remove_file("file").unwrap();
+    assert!(!fs::exists("file").unwrap());
+    fs::remove_dir("p/q/r").unwrap();
+    assert!(!fs::exists("p/q/r").unwrap());
+    fs::remove_dir_all("d").unwrap();
+    assert!(!fs::exists("d").unwrap());
+    assert!(fs::remove_dir_all("d").err().unwrap().kind() == ErrorKind::NotFound);
+}
+
+fn renames() {
+    fs::write("a", "new").unwrap();
+    fs::write("b", "old").unwrap();
+    let mut reader = File::open("b").unwrap();
+    fs::rename("a", "b").unwrap();
+    assert!(!fs::exists("a").unwrap());
+    assert!(fs::read_to_string("b").unwrap() == "new");
+    let mut text = String::new();
+    reader.read_to_string(&mut text).unwrap();
+    assert!(text == "old");
+    fs::rename("p", "s").unwrap();
+    assert!(Path::new("s/q").is_dir());
+    assert!(fs::rename("none", "b").err().unwrap().kind() == ErrorKind::NotFound);
+}
+
+/// `tree` has a file and a folder that are read-only, and a junction to `target`.
+fn removes_trees() {
+    assert!(fs::symlink_metadata("tree/junction").unwrap().is_symlink());
+    assert!(fs::metadata("tree/junction").unwrap().is_dir());
+    assert!(fs::read_link("tree/junction").unwrap() == fs::canonicalize("target").unwrap());
+    assert!(fs::read_link("target").is_err());
+    fs::remove_dir_all("tree").unwrap();
+    assert!(!fs::exists("tree").unwrap());
+    assert!(fs::read_to_string("target/kept.txt").unwrap() == "kept");
+    // Of a junction, only the junction itself.
+    fs::remove_dir_all("junction").unwrap();
+    assert!(fs::symlink_metadata("junction").is_err());
+    assert!(fs::read_to_string("target/kept.txt").unwrap() == "kept");
+    assert!(fs::remove_dir_all("b").is_err());
+    assert!(fs::exists("b").unwrap());
+}
+
+fn goes_deep() {
+    let name = "0123456789".repeat(10);
+    let mut path = PathBuf::from("deep");
+    for _ in 0..4 { path.push(&name); }
+    fs::create_dir_all(&path).unwrap();
+    fs::write(path.as_path().join("file"), "x").unwrap();
+    assert!(fs::read_dir(&path).unwrap().next().unwrap().unwrap().file_name().to_str() == Some("file"));
+    fs::remove_dir_all("deep").unwrap();
+    assert!(!fs::exists("deep").unwrap());
+}
+
+/// Windows changes each of these in a usual path: to a device, to another name, or to the folder above.
+fn removes_unusual_names() {
+    let top = format!("\\\\?\\{}\\unusual", env::current_dir().unwrap().display());
+    for name in ["nul", "a.", "a ", "con.txt"] {
+        fs::create_dir(&top).unwrap();
+        fs::write(format!("{top}\\{name}"), "x").unwrap();
+        fs::remove_dir_all("unusual").unwrap();
+        assert!(!fs::exists("unusual").unwrap());
+    }
+    for name in ["nul", "a.", "a ", "..."] {
+        fs::create_dir_all(format!("{top}\\{name}\\{name}")).unwrap();
+        fs::write(format!("{top}\\{name}\\{name}\\inside"), "x").unwrap();
+        fs::remove_dir_all("unusual").unwrap();
+        assert!(!fs::exists("unusual").unwrap());
+    }
+}
+
+fn main() {
+    removes_unusual_names();
+    makes();
+    lists();
+    lists_broken_names();
+    removes();
+    renames();
+    removes_trees();
+    goes_deep();
+    println!("ok");
+}

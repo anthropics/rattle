@@ -1,0 +1,240 @@
+#[lang = "deref_mut"]
+pub trait DerefMut: Deref {
+    fn deref_mut(&mut self) -> &mut Self::Target;
+}
+
+// Shared by core::sync::SetOnce and the compiler's keyed memo cells.
+pub mod sync {
+    #[intrinsic = "atomic_load"]
+    unsafe fn atomic_load<T>(source: *const T) -> T;
+    #[intrinsic = "atomic_store"]
+    unsafe fn atomic_store<T>(target: *mut T, value: T);
+    #[intrinsic = "compare_exchange"]
+    unsafe fn compare_exchange<T>(target: *mut T, expected: T, value: T) -> T;
+    #[intrinsic = "store"]
+    unsafe fn store<T>(target: *mut T, value: T);
+
+    #[lang = "unsafe_cell"]
+    #[derive(Drop)]
+    struct UnsafeCell<T>(T);
+
+    // Only copies cross the shared reference. Unlike SetOnce and Mutex,
+    // a Cell has no Sync implementation and stays on the owning thread.
+    #[derive(Drop)]
+    pub struct Cell<T> { slot: UnsafeCell<T> }
+
+    impl<T: crate::Copy> Cell<T> {
+        pub const fn new(value: T) -> Self { Cell { slot: UnsafeCell(value) } }
+
+        pub fn get(&self) -> T {
+            unsafe { *(&raw const self.slot.0) }
+        }
+
+        pub fn set(&self, value: T) {
+            unsafe { store(&raw const self.slot.0 as *mut T, value); }
+        }
+
+        pub fn replace(&self, value: T) -> T {
+            let previous = self.get();
+            self.set(value);
+            previous
+        }
+    }
+
+    const EMPTY: u32 = 0;
+    const FILLING: u32 = 1;
+    const FULL: u32 = 2;
+
+    #[derive(Drop)]
+    pub struct SetOnce<T> {
+        state: UnsafeCell<u32>,
+        slot: UnsafeCell<Option<T>>,
+    }
+
+    // A winner transfers ownership of T and all readers share references to it.
+    unsafe impl<T: crate::Send> crate::Send for SetOnce<T> {}
+    unsafe impl<T: crate::Send + crate::Sync> crate::Sync for SetOnce<T> {}
+
+    impl<T> SetOnce<T> {
+        pub const fn new() -> Self {
+            SetOnce { state: UnsafeCell(EMPTY), slot: UnsafeCell(None) }
+        }
+
+        pub fn get(&self) -> Option<&T> {
+            // Acquire pairs with the winner's release. Never read a partial value.
+            let state = &raw const self.state.0;
+            if unsafe { atomic_load(state) } != FULL { return None; }
+            match unsafe { &*(&raw const self.slot.0) } {
+                Some(value) => Some(value),
+                None => None,
+            }
+        }
+
+        pub fn set(&self, value: T) -> Result<(), T> {
+            let state = &raw const self.state.0 as *mut u32;
+            let slot = &raw const self.slot.0 as *mut Option<T>;
+            unsafe {
+                if compare_exchange(state, EMPTY, FILLING) != EMPTY {
+                    return Err(value);
+                }
+                // Only the winner writes. The initial None owns no resources.
+                store(slot, Some(value));
+                atomic_store(state, FULL);
+                Ok(())
+            }
+        }
+    }
+
+    // Short critical sections in the compiler's agenda. A successful CAS
+    // acquires the previous guard's release. Jobs run outside the guard.
+    #[derive(Drop)]
+    pub struct Mutex<T> {
+        held: UnsafeCell<u32>,
+        value: UnsafeCell<T>,
+    }
+
+    unsafe impl<T: crate::Send> crate::Sync for Mutex<T> {}
+    unsafe impl<T: crate::Send> crate::Send for Mutex<T> {}
+
+    pub struct MutexGuard<'a, T> { mutex: &'a Mutex<T> }
+
+    impl<T> Mutex<T> {
+        pub const fn new(value: T) -> Self {
+            Mutex { held: UnsafeCell(0), value: UnsafeCell(value) }
+        }
+
+        pub fn lock(&self) -> MutexGuard<'_, T> {
+            let state = &raw const self.held.0 as *mut u32;
+            while unsafe { compare_exchange(state, 0, 1) } != 0 {}
+            MutexGuard { mutex: self }
+        }
+
+        pub fn into_inner(self) -> T {
+            let Mutex { held: _, value: UnsafeCell(value) } = self;
+            value
+        }
+    }
+
+    impl<T> crate::Deref for MutexGuard<'_, T> {
+        type Target = T;
+        fn deref(&self) -> &T { unsafe { &*(&raw const self.mutex.value.0) } }
+    }
+
+    impl<T> crate::DerefMut for MutexGuard<'_, T> {
+        fn deref_mut(&mut self) -> &mut T {
+            unsafe { &mut *(&raw const self.mutex.value.0 as *mut T) }
+        }
+    }
+
+    impl<T> crate::Drop for MutexGuard<'_, T> {
+        fn drop(&mut self) {
+            unsafe { atomic_store(&raw const self.mutex.held.0 as *mut u32, 0); }
+        }
+    }
+
+    pub mod atomic {
+        use super::{UnsafeCell, atomic_load, atomic_store, compare_exchange};
+
+        // Like upstream, reads acquire and writes release even for Relaxed.
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        pub enum Ordering { Relaxed, Release, Acquire, AcqRel, SeqCst }
+
+        #[intrinsic = "fetch_add"]
+        unsafe fn fetch_add<T>(target: *mut T, amount: T) -> T;
+        #[intrinsic = "atomic_load_seq_cst"]
+        unsafe fn load_sc<T>(source: *const T) -> T;
+        #[intrinsic = "atomic_store_seq_cst"]
+        unsafe fn store_sc<T>(target: *mut T, value: T);
+        #[intrinsic = "fetch_add_seq_cst"]
+        unsafe fn add_sc<T>(target: *mut T, amount: T) -> T;
+        #[intrinsic = "compare_exchange_seq_cst"]
+        unsafe fn compare_sc<T>(target: *mut T, expected: T, new: T) -> T;
+
+        macro_rules! word {
+            ($name:ident, $ty:ty) => {
+                #[derive(Drop)]
+                pub struct $name(UnsafeCell<$ty>);
+                unsafe impl crate::Send for $name {}
+                unsafe impl crate::Sync for $name {}
+
+                impl $name {
+                    pub const fn new(value: $ty) -> Self { $name(UnsafeCell(value)) }
+
+                    pub fn load(&self, order: Ordering) -> $ty {
+                        let p = &raw const self.0.0;
+                        unsafe {
+                            match order {
+                                Ordering::SeqCst => load_sc(p),
+                                _ => atomic_load(p),
+                            }
+                        }
+                    }
+
+                    pub fn store(&self, value: $ty, order: Ordering) {
+                        let p = &raw const self.0.0 as *mut $ty;
+                        unsafe {
+                            match order {
+                                Ordering::SeqCst => store_sc(p, value),
+                                _ => atomic_store(p, value),
+                            }
+                        }
+                    }
+
+                    pub fn fetch_add(&self, amount: $ty, order: Ordering) -> $ty {
+                        let p = &raw const self.0.0 as *mut $ty;
+                        unsafe {
+                            match order {
+                                Ordering::SeqCst => add_sc(p, amount),
+                                _ => fetch_add(p, amount),
+                            }
+                        }
+                    }
+
+                    pub fn fetch_or(&self, bits: $ty, order: Ordering) -> $ty {
+                        let p = &raw const self.0.0 as *mut $ty;
+                        let mut old = self.load(order);
+                        loop {
+                            let seen = unsafe {
+                                match order {
+                                    Ordering::SeqCst => compare_sc(p, old, old | bits),
+                                    _ => compare_exchange(p, old, old | bits),
+                                }
+                            };
+                            if seen == old { return old; }
+                            old = seen;
+                        }
+                    }
+                }
+            };
+        }
+
+        word!(AtomicU64, u64);
+        word!(AtomicUsize, usize);
+
+        // Keep a 0/1 word so the same acquire/release operations as AtomicUsize apply.
+        #[derive(Drop)]
+        pub struct AtomicBool(AtomicUsize);
+        unsafe impl crate::Send for AtomicBool {}
+        unsafe impl crate::Sync for AtomicBool {}
+
+        impl AtomicBool {
+            pub const fn new(value: bool) -> Self { AtomicBool(AtomicUsize::new(value as usize)) }
+            pub fn load(&self, order: Ordering) -> bool { self.0.load(order) != 0 }
+            pub fn store(&self, value: bool, order: Ordering) { self.0.store(value as usize, order); }
+            pub fn swap(&self, value: bool, order: Ordering) -> bool {
+                let p = &raw const self.0.0.0 as *mut usize;
+                let mut old = self.0.load(order);
+                loop {
+                    let seen = unsafe {
+                        match order {
+                            Ordering::SeqCst => compare_sc(p, old, value as usize),
+                            _ => compare_exchange(p, old, value as usize),
+                        }
+                    };
+                    if seen == old { return old != 0; }
+                    old = seen;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,27 @@
+//! What only Windows has.
+
+pub(crate) mod wide;
+
+pub mod fs {
+    pub use crate::fs::file::offsets::FileExt;
+}
+
+use os::windows::calls;
+use os::windows::error::Code;
+use crate::io::{Errno, Error};
+
+/// Windows's "a device attached to the system is not functioning", its number for what has no other.
+const FAILED: u16 = 31;
+
+pub fn process_id() -> u32 {
+    calls::get_current_process_id()
+}
+
+/// Every number that a call of Windows leaves behind fits.
+pub(crate) fn errno_of(code: Code) -> Errno {
+    Errno(if code.0 > 0xffff { FAILED } else { code.0 as u16 })
+}
+
+pub(crate) fn error_of(code: Code) -> Error {
+    Error::from_errno(errno_of(code))
+}

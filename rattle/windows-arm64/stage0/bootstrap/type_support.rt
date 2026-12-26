@@ -1,0 +1,171 @@
+#![targets("aarch64-windows")]
+use std::cell::Cell;
+use std::simd::prelude::*;
+use std::collections::BTreeSet;
+
+fn most_needed(needs: &[u64], indexes: &[u32]) -> u64 {
+    let mut most = 0;
+    for it in indexes { most = most.max(needs[*it as usize]); }
+    most
+}
+
+fn main() -> u8 {
+    // Inference retains the first failed limit until the caller resets it.
+    let reached = Cell::new(None);
+    let read = &reached;
+    for limit in 42..45usize { reached.set(read.get().or(Some(limit))); }
+    if read.replace(None) != Some(42usize) || reached.get().is_some() { return 1; }
+
+    let mut seen = BTreeSet::new();
+    for i in 0..257usize {
+        let id = (i * 43) % 257;
+        if !seen.insert(id) || seen.insert(id) { return 2; }
+    }
+    for i in 0..257usize { if !seen.contains(&i) { return 3; } }
+    if seen.contains(&257) { return 4; }
+
+    let mut pairs = (0..5usize).zip(40..43usize);
+    if pairs.find(|it| it.0 == 1) != Some((1usize, 41usize)) { return 5; }
+    if !pairs.next().is_some_and(|it| it.1 == 42) || pairs.next().is_some() { return 6; }
+    let names = [String::from("a"), String::from("ω")];
+    let last = names.as_slice().last().cloned();
+    if last.is_none_or(|value| value.as_str() != "ω") { return 7; }
+    let mut list = Vec::new();
+    list.extend(Some(11usize));
+    let absent: Option<usize> = None;
+    list.extend(absent);
+    list.extend(15..19usize);
+    if list.len() != 5 || list.as_slice().partition_point(|v| *v < 17) != 3 { return 8; }
+    if std::slice::from_ref(&list[2])[0] != 16 { return 9; }
+    let mut ids = Vec::new();
+    ids.insert(0, 40usize);
+    ids.insert(1, 42);
+    ids.insert(1, 41);
+    if ids.binary_search(&41).ok() != Some(1usize) || ids.binary_search(&43).is_ok() { return 10; }
+    if ids.iter().copied().max() != Some(42usize) { return 11; }
+    if ids.iter().skip(1).nth(1).map(|id| *id) != Some(42usize) { return 12; }
+    if ids.iter().skip(4).next().is_some() { return 13; }
+    if i128::MAX.checked_add(1).is_some() || i128::MIN.checked_add(-1).is_some() { return 14; }
+    if i128::MAX.checked_add(i128::MIN) != Some(-1i128) { return 15; }
+    if i128::MAX.wrapping_add(1) != i128::MIN || i128::MIN.wrapping_sub(1) != i128::MAX { return 16; }
+    if u64::try_from(-1i128).is_ok() || u64::try_from(u64::MAX as i128).ok() != Some(u64::MAX) { return 17; }
+    if u32::MAX.saturating_add(1) != u32::MAX || u32::MAX.checked_add(1).is_some() { return 18; }
+    if u8::try_from(256u32).is_ok() || u32::try_from(u64::MAX).is_ok() { return 19; }
+    if u64::from(1u8).checked_shl(64).is_some() || u64::MAX.checked_shr(63) != Some(1u64) { return 20; }
+    if u32::from(true) != 1 || usize::from(false) != 0 || !b'7'.is_ascii_digit() { return 21; }
+    let mut text = String::with_capacity(2);
+    if !text.is_empty() { return 22; }
+    text.push_str("ω");
+    if text.len() != 2 { return 23; }
+    let mut address = std::sync::Arc::new(String::from("a"));
+    let old = address.clone();
+    std::sync::Arc::make_mut(&mut address).push_str("b");
+    let inner = std::sync::Arc::make_mut(&mut address);
+    if inner.as_str() != "ab" || old.as_str() != "a" { return 24; }
+    if std::sync::Arc::strong_count(&address) != 1 { return 25; }
+
+    let path = "a::ω::🌍::";
+    if !path.starts_with("a:") || !path.ends_with("🌍::") || path.contains('b') { return 26; }
+    if path.split_once(':') != Some(("a", ":ω::🌍::")) { return 27; }
+    if path.rsplit_once("::") != Some(("a::ω::🌍", "")) { return 28; }
+    if path.split_once('🌍') != Some(("a::ω::", "::")) { return 29; }
+    if path.strip_prefix("a::") != Some("ω::🌍::") { return 30; }
+    let mut parts = path.split("::");
+    if parts.next() != Some("a") || parts.next() != Some("ω") || parts.next() != Some("🌍") { return 31; }
+    if parts.next() != Some("") || parts.next().is_some() { return 32; }
+    let mut empty = "ω".split("");
+    if empty.next() != Some("") || empty.next() != Some("ω") || empty.next() != Some("") || empty.next().is_some() { return 33; }
+    let mut map = std::collections::HashMap::new();
+    map.insert(1u32, String::from("first"));
+    map.clear();
+    if map.get(&1).is_some() || !map.is_empty() { return 34; }
+    map.insert(1, String::from("second"));
+    if map.get(&1).unwrap().as_str() != "second" { return 35; }
+    if names.as_slice().to_vec().as_slice() != names.as_slice() { return 36; }
+    if !ids.ends_with(&[41usize, 42]) || ids.get(0) != Some(&40usize) { return 37; }
+    if u64::MAX.saturating_mul(2) != u64::MAX || 0u64.trailing_zeros() != 64 { return 38; }
+    if (0..3u8).count() != 3 || 255u8.wrapping_add(1) != 0 { return 39; }
+    if true.then(|| 1usize) != Some(1usize) { return 40; }
+    let pair = (String::from("a"), String::from("b"));
+    let copied = pair.clone();
+    if copied != pair || (u64::MAX - 2..u64::MAX).count() != 2 { return 41; }
+    if address == old || old != std::sync::Arc::new(String::from("a")) { return 43; }
+    let mut owned = names.as_slice().to_vec();
+    owned.extend_from_slice(&names);
+    owned[2].push_str("b");
+    if owned[0].as_str() != "a" || owned[2].as_str() != "ab" || names[0].as_str() != "a" { return 44; }
+    if 0u64.saturating_sub(1) != 0 || 43u64.saturating_sub(1) != 42 { return 45; }
+    if most_needed(&[42, 17, 15], &[1, 0, 2]) != 42 { return 46; }
+    let fallback = Some(String::from("a")).unwrap_or(String::from("b"));
+    if fallback.as_str() != "a" { return 47; }
+    for i in 0..32usize {
+        let mut text = [32u8; 32];
+        text[i] = 127;
+        let values = u8x32::from_slice(&text);
+        let blank = u8x32::splat(32);
+        if values.simd_ne(blank).first_set() != Some(i) { return 48; }
+        if blank.simd_lt(values).first_set() != Some(i) || values.simd_lt(blank).first_set().is_some() { return 49; }
+    }
+    let mut chars = "aω東🌍".chars();
+    for code in [97u32, 969, 0x6771, 0x1f30d].as_slice() {
+        let c = chars.next().unwrap();
+        if c as u32 != *code || c.to_string().as_str().chars().next().unwrap() as u32 != *code { return 50; }
+    }
+    if chars.next().is_some() || char::from_u32(0xd800).is_some() || char::from_u32(0x110000).is_some() { return 51; }
+    if "　ω \n".trim_start().trim_end() != "ω" || 'f'.to_digit(16) != Some(15u32) { return 52; }
+    if "a🌍b".replace("🌍", "ω").as_str() != "aωb" { return 53; }
+    if String::from_utf8(vec![255u8]).is_ok() { return 54; }
+    if u128::MAX.checked_mul(10).is_some() || u128::MAX.checked_add(1).is_some() { return 55; }
+    let mut word = String::new();
+    word.push('ω');
+    if word.as_str() != "ω" || "   x　".trim() != "x" { return 56; }
+    if !b'A'.is_ascii_alphabetic() || !b'9'.is_ascii_alphanumeric() || b'_'.is_ascii_alphanumeric() { return 57; }
+    if Some(42u8).or_else(|| Some(0)) != Some(42) || None.or_else(|| Some(1u8)) != Some(1) { return 58; }
+    if format!("{} {} {}", true, 0u128, u128::MAX).as_str() != "true 0 340282366920938463463374607431768211455" { return 59; }
+    if format!("{:?} {:?} {:?}", '\'', '\n', '東').as_str() != "'\\'' '\\n' '東'" { return 60; }
+    let mut keys = std::collections::HashSet::new();
+    if !keys.insert(String::from("é")) || !keys.contains("é") || keys.len() != 1 { return 61; }
+    let old = keys.clone();
+    if !keys.insert(String::from("b")) || old.contains("b") || old.len() != 1 { return 62; }
+    let mut records = std::collections::HashMap::new();
+    records.insert(String::from("first"), vec![1u32, 2]);
+    let copy = records.clone();
+    if records.remove("first").is_none() || copy.get("first").unwrap().len() != 2 { return 63; }
+    let mut keys = std::collections::HashSet::new();
+    if !keys.is_empty() { return 64; }
+    for key in [Some("a"), None, Some("b")].into_iter().flatten() {
+        keys.insert(key);
+    }
+    if keys.len() != 2 || !keys.contains(&"b") { return 65; }
+    let parts: Vec<&str> = "a🌍b🌍".split('🌍').collect();
+    if parts.join(":").as_str() != "a:b:" || '🌍'.len_utf8() != 4 { return 66; }
+    if format!("{}", 'ℏ').as_str() != "ℏ" || !b'~'.is_ascii_punctuation() || b' '.is_ascii_punctuation() { return 67; }
+    if "123a".bytes().take_while(|it| it.is_ascii_digit()).count() != 3 { return 68; }
+    let parsed: Result<u16, ()> = "65535".parse();
+    if !matches!(parsed, Ok(65535)) || "65536".parse::<u16>().is_ok() { return 69; }
+    if 0u8.wrapping_sub(1) != 255 { return 70; }
+    let before = [1u32, 2];
+    let after = [3u32, 4];
+    let mut both = before.as_slice().iter().chain(after.as_slice());
+    for i in 1..5u32 {
+        if both.next().copied() != Some(i) { return 71; }
+    }
+    if both.next().is_some() || both.next().is_some() { return 72; }
+    if 0u32.is_power_of_two() || 3u32.is_power_of_two() || !(1u32 << 31).is_power_of_two() { return 73; }
+    if 1u64.rotate_right(65) != 1u64 << 63 || 42u64.rotate_right(64) != 42 { return 74; }
+    if (-i64::MAX - 1).unsigned_abs() != 1u64 << 63 || 42i64.unsigned_abs() != 42 { return 75; }
+    let value: Result<u32, u8> = Ok(7);
+    let read = *&value;
+    if !matches!(value, Ok(7)) || !matches!(read, Ok(7)) { return 76; }
+    if (u32::MAX - 1..=u32::MAX).count() != 2 || (1u32..=0u32).count() != 0 { return 77; }
+    let mut last = 255u8..=255u8;
+    if last.next() != Some(255) || last.next().is_some() || last.next().is_some() { return 78; }
+    if u128::MAX.min(42) != 42 || u64::MAX.cast_signed() != -1 { return 79; }
+    if (1u64 << 63).cast_signed() != i64::MAX.wrapping_add(1) { return 80; }
+    let contents = Box::into_inner(Box::new((String::from("moved"), vec![42u8])));
+    if contents.0.as_str() != "moved" || contents.1[0] != 42 { return 81; }
+    let mut total = 0;
+    for round in 0..3 { total += round; }
+    if total != 3 || (-1i32..=1i32).count() != 3 { return 82; }
+    42
+}

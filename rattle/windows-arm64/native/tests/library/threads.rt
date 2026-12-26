@@ -1,0 +1,71 @@
+#![dialect(Rust)]
+
+use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+thread_local! { static OWN: Cell<u32> = Cell::new(5); }
+
+fn counts() {
+    let (sum, plain) = (Arc::new(Mutex::new(0u64)), Arc::new(AtomicU64::new(0)));
+    let mut all = Vec::new();
+    for _ in 0..8 {
+        let (sum, plain) = (sum.clone(), plain.clone());
+        all.push(thread::spawn(move || {
+            for _ in 0..100_000 {
+                *sum.lock().unwrap() += 1;
+                plain.fetch_add(1, Ordering::Relaxed);
+            }
+        }));
+    }
+    for it in all { it.join().unwrap(); }
+    assert!(*sum.lock().unwrap() == 800_000);
+    assert!(plain.load(Ordering::SeqCst) == 800_000);
+}
+
+fn takes_turns() {
+    let pair = Arc::new((Mutex::new(0u32), Condvar::new()));
+    let other = pair.clone();
+    let it = thread::spawn(move || {
+        for i in 0..1000u32 {
+            let mut turn = other.0.lock().unwrap();
+            while *turn != 2 * i + 1 { turn = other.1.wait(turn).unwrap(); }
+            *turn += 1;
+            other.1.notify_all();
+        }
+    });
+    for i in 0..1000u32 {
+        let mut turn = pair.0.lock().unwrap();
+        *turn += 1;
+        pair.1.notify_all();
+        while *turn != 2 * i + 2 { turn = pair.1.wait(turn).unwrap(); }
+    }
+    it.join().unwrap();
+    assert!(*pair.0.lock().unwrap() == 2000);
+}
+
+fn has_own_values() {
+    OWN.with(|it| it.set(6));
+    let there = thread::spawn(|| OWN.with(|it| { it.set(it.get() + 10); it.get() })).join().unwrap();
+    assert!(there == 15);
+    assert!(OWN.with(|it| it.get()) == 6);
+}
+
+fn times_out() {
+    let (lock, signal) = (Mutex::new(()), Condvar::new());
+    let start = Instant::now();
+    let (_guard, answer) = signal.wait_timeout(lock.lock().unwrap(), Duration::from_millis(30)).unwrap();
+    let passed = start.elapsed();
+    assert!(answer.timed_out());
+    assert!(passed >= Duration::from_millis(25) && passed < Duration::from_secs(2));
+}
+
+fn main() {
+    counts();
+    takes_turns();
+    has_own_values();
+    times_out();
+    println!("ok");
+}

@@ -1,0 +1,51 @@
+#![targets("aarch64-windows")]
+// Windows bootstrap profile. Only the calling thread runs jobs. The build
+// supplies the upstream agenda module and chunk::map_in_order.
+mod agenda;
+mod chunk;
+
+pub use agenda::Agenda;
+use agenda::Shared;
+
+#[derive(Drop)]
+pub struct Started {}
+
+impl Started {
+    pub fn new() -> Self { Started {} }
+}
+
+#[derive(Drop)]
+pub struct Pool {}
+
+impl Pool {
+    pub fn new(_threads: usize) -> Self { Pool {} }
+    pub fn noting(threads: usize, _started: &Started) -> Self { Pool::new(threads) }
+    pub fn threads(&self) -> usize { 1 }
+    pub fn alone(&self) -> Pool { Pool::new(1) }
+
+    // No workers to start, dismiss or join. Upstream frees_sooner is
+    // always false with one thread, independently of the brief flag.
+    pub fn grow(&self, _threads: usize, _started: &Started) {}
+    pub fn set_brief(&self, _brief: bool) {}
+    pub fn frees_sooner(&self) -> bool { false }
+    pub fn dismiss_workers(&self) {}
+    pub fn end(self, _started: Started) {}
+
+    pub fn map<T: Send + Sync, U: Send + Drop, F: Drop + Fn<0>(&T) -> U + Send + Sync>(
+        &self, inputs: &[T], f: F,
+    ) -> Vec<U> {
+        chunk::map_in_order(inputs, &f)
+    }
+
+    pub fn map_aside<T: Send + Sync, U: Send + Drop, F: Drop + Fn<0>(&T) -> U + Send + Sync>(
+        &self, inputs: &[T], f: F,
+    ) -> Vec<U> {
+        chunk::map_in_order(inputs, &f)
+    }
+
+    pub fn work_off<A: Agenda>(&self, agenda: A, _jobs: usize) -> A {
+        let shared = Shared::new(agenda);
+        shared.run_ready(self, &|_| {});
+        shared.into_agenda()
+    }
+}

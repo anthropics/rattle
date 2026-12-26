@@ -1,0 +1,56 @@
+//! Putting one Windows path after another.
+
+use crate::path::prefix::is_separator;
+use crate::path::{Component, RefPath};
+use crate::vec::Vec;
+
+pub(super) fn push(path: &mut Vec<u8>, added: RefPath<'_>) {
+    let (mut prefix_len, mut is_verbatim, mut is_drive) = (0usize, false, false);
+    if let Some(prefix) = RefPath::of(path.as_slice()).components().prefix() {
+        prefix_len = prefix.0.as_bytes().len();
+        is_verbatim = prefix.1.is_verbatim();
+        is_drive = prefix.1.is_drive();
+    }
+    let len = path.len();
+    if added.components().prefix().is_some() {
+        path.clear();
+    } else if is_verbatim && !added.bytes().is_empty() {
+        let whole = joined(RefPath::of(path.as_slice()), added);
+        *path = whole;
+        return;
+    } else if added.has_root() {
+        path.truncate(prefix_len);
+    } else if len != 0 && !is_separator(path.as_slice()[len - 1]) && !(is_drive && len == prefix_len) {
+        // `C:a` is in the current folder of that drive, and `C:\a` isn't.
+        path.push(b'\\');
+    }
+    Vec::extend_from_bytes(path, added.bytes());
+}
+
+/// Windows doesn't look for `.` and `..` in a verbatim path.
+fn joined(path: RefPath<'_>, added: RefPath<'_>) -> Vec<u8> {
+    let mut parts: Vec<Component<'_>> = Vec::new();
+    for part in path.components() { parts.push(part); }
+    for part in added.components() {
+        match part {
+            Component::RootDir => {
+                parts.truncate(1);
+                parts.push(part);
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if let Some(Component::Normal(_)) = parts.last() { parts.pop(); }
+            }
+            _ => parts.push(part),
+        }
+    }
+    let mut whole = Vec::new();
+    let mut needs_separator = false;
+    for part in parts {
+        let is_root = matches!(part, Component::RootDir);
+        if needs_separator && !is_root { whole.push(b'\\'); }
+        Vec::extend_from_bytes(&mut whole, part.as_os_str().as_bytes());
+        needs_separator = !is_root;
+    }
+    whole
+}

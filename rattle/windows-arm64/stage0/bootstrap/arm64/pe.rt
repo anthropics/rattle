@@ -1,0 +1,102 @@
+// ARM64 PE32+ console image. Code is entirely PC-relative. There are no
+// imports, absolute addresses, writable sections or host linker inputs.
+
+fn put(bytes: &mut [u8], offset: usize, value: u32) {
+    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn section(header: &mut [u8], at: usize, name: &[u8], size: u32,
+           address: u32, file: u32, flags: u32) {
+    for i in 0..name.len() { header[at + i] = name[i]; }
+    put(header, at + 8, size);
+    put(header, at + 12, address);
+    put(header, at + 16, align(size, 512));
+    put(header, at + 20, file);
+    put(header, at + 36, flags);
+}
+
+fn align(value: u32, alignment: u32) -> u32 {
+    (value + alignment - 1) / alignment * alignment
+}
+
+fn word(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+// A Direct object contains one entry jump and a contiguous sequence of
+// functions. Only accept packed unwind records for the exact frame shape
+// this emitter generates. The executable model separately checks execution.
+fn valid_table(code: &[u8], table: &[u8]) -> bool {
+    let entry = word(code, 0);
+    if entry >> 26 != 5 { return false; }
+    let target = ((entry & 0x03ffffff) as usize) * 4;
+    let mut found = false;
+    let mut start = 4usize;
+    for i in 0..(table.len() / 8) {
+        let address = word(table, 8 * i);
+        let packed = word(table, 8 * i + 4);
+        let units = packed >> 23;
+        let size = (((packed >> 2) & 2047) as usize) * 4;
+        if address as usize != 4096 + start || (packed & 0x007fe003) != 0x00600001
+            || units == 0 || units > 31 || size < 20 || start + size > code.len() {
+            return false;
+        }
+        if target == start { found = true; }
+        if word(code, start) != (0xa9807bfd | ((128 - 2 * units) << 15))
+            || word(code, start + 4) != 0x910003fd
+            || word(code, start + size - 8) != (0xa8c07bfd | (units << 16))
+            || word(code, start + size - 4) != 0xd65f03c0 { return false; }
+        start += size;
+    }
+    found && start == code.len()
+}
+
+pub fn image(code: &[u8], unwind: &[u8]) -> Option<Vec<u8>> {
+    if code.is_empty() || unwind.is_empty()
+        || code.len() % 4 != 0 || unwind.len() % 8 != 0
+        || code.len() > 0x08000000 || unwind.len() > 0x08000000 {
+        return None;
+    }
+    if !valid_table(code, unwind) { return None; }
+    let text = code.len() as u32;
+    let table = unwind.len() as u32;
+    let pdata = 4096 + align(text, 4096);
+    let offset = 512 + align(text, 512);
+    let mut out = Vec::new();
+    out.resize(512, 0u8);
+    let header = out.as_mut_slice();
+    put(header, 0, 0x5a4d);
+    put(header, 60, 128);
+    put(header, 128, 0x4550);
+    put(header, 132, 0x0002aa64); // two sections
+    put(header, 148, 0x002200f0);
+    let opt = 152usize;
+    put(header, opt, 0x000e020b);
+    put(header, opt + 4, align(text, 512));
+    put(header, opt + 8, align(table, 512));
+    put(header, opt + 16, 4096);
+    put(header, opt + 20, 4096);
+    put(header, opt + 24, 0x40000000);
+    put(header, opt + 28, 1);
+    put(header, opt + 32, 4096);
+    put(header, opt + 36, 512);
+    put(header, opt + 40, 6);
+    put(header, opt + 48, 6);
+    put(header, opt + 56, pdata + align(table, 4096));
+    put(header, opt + 60, 512);
+    put(header, opt + 68, 0x81600003);
+    put(header, opt + 72, 0x100000);
+    put(header, opt + 80, 4096);
+    put(header, opt + 88, 0x100000);
+    put(header, opt + 96, 4096);
+    put(header, opt + 108, 16);
+    put(header, opt + 136, pdata); // exception directory
+    put(header, opt + 140, table);
+    section(header, 392, b".text", text, 4096, 512, 0x60000020);
+    section(header, 432, b".pdata", table, pdata, offset, 0x40000040);
+    out.extend_from_slice(code);
+    out.resize(offset as usize, 0);
+    out.extend_from_slice(unwind);
+    out.resize((offset + align(table, 512)) as usize, 0);
+    Some(out)
+}

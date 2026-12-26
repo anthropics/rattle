@@ -1,0 +1,25 @@
+// Read exactly one bounded raw DEFLATE stream. Keep one extra byte to
+// distinguish an input exactly at the limit from an oversized one.
+use common::Error;
+
+fn main() -> u8 {
+    let mut input = vec![0u8; 8193];
+    let mut output = vec![0u8; 32768];
+    let mut count: usize = 0;
+    while count < input.len() {
+        let n = unsafe { std::io::read(&raw mut input[count], (input.len() - count) as u32) };
+        if n == 0 { break; }
+        count += n as usize;
+    }
+    if count == input.len() { return 3; }
+    let slice = input.as_slice();
+    match inflate::inflate(slice.split_at(count).0, output.as_mut_slice()) {
+        Ok((n, taken)) => {
+            if taken != count { return 1; }
+            unsafe { let _ = std::io::write(&raw const output[0], n as u32); }
+            0
+        }
+        Err(Error::Invalid) => 1,
+        Err(Error::TooSmall) => 2,
+    }
+}

@@ -4,13 +4,18 @@
 //! Tables of numbers in a `.rs` file. Erasing reads few of their rows, which changes no result.
 
 use base::Span;
-use expansion::{Conditions, Configuration, Error, Tests, erase_in_file, rs_tokens};
+use expansion::{Conditions, Configuration, Error, Platform, Tests, erase_in_file, rs_tokens};
 use syntax::Input;
 
 const GONE: &str = "#[cfg(off)] fn gone() {}";
 
 fn erase(text: &str) -> Result<String, Vec<(Span, Error)>> {
-    let configuration = Configuration::without_features(Tests::Erased);
+    erase_for(Platform::X64Linux, text)
+}
+
+fn erase_for(platform: Platform, text: &str) -> Result<String, Vec<(Span, Error)>> {
+    let mut configuration = Configuration::without_features(Tests::Erased);
+    configuration.platform = platform;
     let conditions = Conditions {
         configuration: &configuration,
         allows_any: true,
@@ -28,6 +33,21 @@ fn erase(text: &str) -> Result<String, Vec<(Span, Error)>> {
 fn words(text: &str) -> String {
     let all: Vec<&str> = text.split_whitespace().collect();
     all.join(" ")
+}
+
+#[test]
+fn target_conditions() {
+    let input = "
+        #[cfg(all(windows, target_family = \"windows\", target_os = \"windows\",
+            target_arch = \"aarch64\", target_env = \"gnu\", target_abi = \"llvm\",
+            target_vendor = \"pc\", target_pointer_width = \"64\", target_endian = \"little\"))]
+        fn on_windows() {}
+        #[cfg(all(unix, target_os = \"linux\", target_family = \"unix\", target_arch = \"x86_64\"))]
+        fn on_linux() {}
+    ";
+    let windows = erase_for(Platform::Arm64Windows, input).unwrap();
+    assert_eq!(words(&windows), "fn on_windows() {}");
+    assert_eq!(words(&erase(input).unwrap()), "fn on_linux() {}");
 }
 
 /// The words that are left, or `None` if it is refused. A tab ends a run of rows, so the text with tabs

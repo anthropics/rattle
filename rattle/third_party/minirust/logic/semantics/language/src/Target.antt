@@ -42,6 +42,15 @@ pub record Target : Type 0 where
   pub has_threads : Bool
   pub has_thread_locals : Bool
 
+-- The platform is retained even when two targets have identical scalar
+-- layouts. In particular a layout does not select a loader or a system ABI.
+pub data Platform : Type 0 where
+  x64_linux arm64_windows : Platform
+
+abbrev pub platform_name : Platform → String
+platform_name x64_linux = "x86_64-linux"
+platform_name arm64_windows = "aarch64-windows"
+
 abbrev pub x86_64 : Target
 x86_64 = record {
   pointer_size = bits64;
@@ -57,6 +66,28 @@ x86_64 = record {
   has_threads = true;
   has_thread_locals = true;
 }
+
+-- The freestanding Windows ARM64 environment. Do not promise runtime
+-- services to MIR until the corresponding Windows implementations exist.
+abbrev pub aarch64_windows : Target
+aarch64_windows = record {
+  pointer_size = bits64;
+  pointer_align = 8;
+  int_max_align = 16;
+  are_powers = (3, 4, refl, refl);
+  endianness = little_endian;
+  max_atomic_size = 8;
+  has_fetch = λ _ _. false;
+  page_size = 4096;
+  has_system_calls = false;
+  has_mapping = false;
+  has_threads = false;
+  has_thread_locals = false;
+}
+
+abbrev pub target_of : Platform → Target
+target_of x64_linux = x86_64
+target_of arm64_windows = aarch64_windows
 
 mod _ (target : Target) where
   abbrev pub word_bytes : ℕ

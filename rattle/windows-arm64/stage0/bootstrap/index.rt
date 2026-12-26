@@ -1,0 +1,105 @@
+#![targets("aarch64-windows")]
+use std::marker::Model;
+use std::sync::Arc;
+mod item_index;
+mod occurrences;
+use item_index::{ItemIndex, FixedIndex, EMPTY, REMOVED};
+use occurrences::Occurrences;
+
+fn narrow<T: TryFrom<usize>>(number: usize) -> Result<T, T::Error> {
+    T::try_from(number)
+}
+
+fn check_sizes() -> u8 {
+    if usize::MAX.saturating_mul(0) != 0 || 0usize.saturating_mul(usize::MAX) != 0 { return 1; }
+    let top = 1usize << 63;
+    if top.saturating_mul(2) != usize::MAX || (top - 1).saturating_mul(2) != usize::MAX - 1 { return 2; }
+    if 0usize.checked_next_power_of_two().unwrap_or(0) != 1 { return 3; }
+    if 1usize.checked_next_power_of_two().unwrap_or(0) != 1 { return 4; }
+    if 33usize.checked_next_power_of_two().unwrap_or(0) != 64 { return 5; }
+    if top.checked_next_power_of_two().unwrap_or(0) != top { return 6; }
+    if let Some(_) = (top + 1).checked_next_power_of_two() { return 7; }
+    if let Some(_) = usize::MAX.checked_next_power_of_two() { return 8; }
+    let max = u32::MAX as usize;
+    if u32::try_from(max).ok().unwrap_or(0) != u32::MAX { return 9; }
+    if let Ok(_) = narrow::<u32>(max + 1) { return 10; }
+    if let Some(_) = u32::try_from(max).ok().filter(|x| *x != EMPTY) { return 11; }
+    let Ok(value) = narrow::<u32>(42) else { return 12; };
+    value as u8
+}
+
+fn check_filter() -> u8 {
+    // Filtering must drop a rejected owner and transfer an accepted one.
+    let owner = Arc::new(42u8);
+    if let Some(_) = Some(owner.clone()).filter(|value| **value != 42) { return 1; }
+    if Arc::strong_count(&owner) != 1 { return 2; }
+    {
+        let Some(copy) = Some(owner.clone()).filter(|value| **value == 42) else { return 3; };
+        if !Arc::ptr_eq(&copy, &owner) || Arc::strong_count(&owner) != 2 { return 4; }
+    }
+    if Arc::strong_count(&owner) != 1 { return 5; }
+    42
+}
+
+fn check_index(a: ItemId, b: ItemId) -> u8 {
+    let mut index = ItemIndex::new();
+    if !index.is_blank() || index.slot_of(a) != EMPTY { return 1; }
+    index.insert(a, 7);
+    index.insert(b, 8);
+    if index.get_or_insert(a, 99).unwrap_or(0) != 7 { return 2; }
+    if index.remove(a).unwrap_or(0) != 7 || index.slot_of(a) != REMOVED { return 3; }
+    if let Some(_) = index.get(a) { return 4; }
+    if index.get(b).unwrap_or(0) != 8 { return 5; }
+    // Force multiple resizes while a removed slot precedes a live one.
+    for i in 1usize..100usize { index.insert(ItemId::from_bits(i as u64), i); }
+    if index.slot_of(a) != REMOVED || index.get(b).unwrap_or(0) != 8 { return 6; }
+    if let Some(_) = index.get_or_insert(a, 42) { return 7; }
+    let mut copy = index.copy_with_room(300);
+    copy.hide(b);
+    if copy.slot_of(b) != REMOVED || index.slot_of(b) != 8 { return 8; }
+    index.reserve(400);
+    for i in 1usize..100usize {
+        if index.get(ItemId::from_bits(i as u64)).unwrap_or(0) != i { return 9; }
+    }
+    copy.get(a).unwrap_or(0) as u8
+}
+
+fn check_fixed(a: ItemId, b: ItemId) -> u8 {
+    let mut fixed = FixedIndex::with_room(1);
+    if !fixed.add(a).unwrap_or(false) || fixed.add(a).unwrap_or(true) { return 1; }
+    if !fixed.add(b).unwrap_or(false) { return 2; }
+    if let Some(_) = fixed.add(ItemId::from_bits(3)) { return 3; }
+    if fixed.get(a).unwrap_or(9) != 0 || fixed.get(b).unwrap_or(9) != 1 { return 4; }
+    if let Some(_) = fixed.get(ItemId::from_bits(3)) { return 5; }
+    42
+}
+
+fn check_links(a: ItemId, b: ItemId) -> u8 {
+    let c = ItemId::from_bits(u64::MAX);
+    let ids: &[ItemId] = &[a, b, a, c, b, a];
+    let links = Occurrences::new(ids.to_vec());
+    if links.first(a).unwrap_or(9) != 0 || links.after(0).unwrap_or(9) != 2 { return 1; }
+    if links.after(2).unwrap_or(9) != 5 || links.after(1).unwrap_or(9) != 4 { return 2; }
+    if links.first(c).unwrap_or(9) != 3 { return 3; }
+    if let Some(_) = links.after(5) { return 4; }
+    if let Some(_) = links.first(ItemId::from_bits(3)) { return 5; }
+    if let Some(_) = Occurrences::new(Vec::new()).first(a) { return 6; }
+    42
+}
+
+fn main() -> u8 {
+    // These keys have the same initial probe in all tables up to 256 slots.
+    let a = ItemId::from_bits(0);
+    let b = ItemId::from_bits(1u64 << 40);
+    if item_index::probe(64, a, 0) != item_index::probe(64, b, 0) { return 1; }
+    // TestBase runs the two fatal paths in separate processes.
+    let mode = std::decimal_arg(0);
+    if mode == 1 { ItemIndex::new().reserve(usize::MAX); return 2; }
+    if mode == 2 { ItemIndex::new().insert(a, REMOVED as usize); return 3; }
+    if check_sizes() != 42 { return 4; }
+    if check_index(a, b) != 42 { return 5; }
+    if check_fixed(a, b) != 42 { return 6; }
+    if check_links(a, b) != 42 { return 7; }
+    if check_filter() != 42 { return 8; }
+    42
+}

@@ -1,0 +1,118 @@
+#![targets("aarch64-windows")]
+use base::ItemPath;
+use encoding::{Compact, DecodeErrorKind, SharedBytes};
+use std::sync::Arc;
+
+fn codec() -> u8 {
+    // Two short names followed by the little-endian checksum 0xca25a793535d80a2.
+    let path = ItemPath::root("app").child("main");
+    let mut bytes = encoding::to_bytes(&path);
+    let known: &[u8] = &[2, 3, 97, 112, 112, 4, 109, 97, 105, 110, 162, 128, 93, 83, 147, 167, 37, 202];
+    if bytes.as_slice() != known { return 1; }
+    let Ok(decoded) = encoding::from_bytes::<ItemPath>(&bytes) else { return 2; };
+    if decoded != path || decoded.id() != path.id() { return 3; }
+    bytes[2] ^= 1;
+    let Err(error) = encoding::from_bytes::<ItemPath>(&bytes) else { return 4; };
+    if error.kind() != DecodeErrorKind::BadChecksum || error.offset() != 10 { return 5; }
+    if format!("{}", error).as_str() != "bad checksum at offset 10" { return 6; }
+
+    let Err(short) = encoding::from_payload::<u32>(&[0, 0]) else { return 7; };
+    if short.kind() != DecodeErrorKind::UnexpectedEnd { return 8; }
+    let Err(extra) = encoding::from_payload::<bool>(&[1, 0]) else { return 9; };
+    if extra.kind() != DecodeErrorKind::TrailingBytes || extra.offset() != 1 { return 10; }
+    let Err(text) = encoding::from_payload::<ItemPath>(&[1, 2, 0xc0, 0x80]) else { return 11; };
+    if text.kind() != DecodeErrorKind::InvalidUtf8 { return 12; }
+    let Err(bad) = encoding::from_payload::<Compact>(&[255, 254, 0, 0, 0]) else { return 13; };
+    if bad.kind() != DecodeErrorKind::InvalidValue { return 14; }
+    let long = encoding::to_payload(&Compact { number: 255 });
+    if long.as_slice() != [255u8, 255, 0, 0, 0] { return 15; }
+    42
+}
+
+fn shared() -> u8 {
+    let source = SharedBytes::from_vec(vec![42u8; 100]);
+    let mut prefixed = vec![1u8, 2, 3];
+    prefixed.extend_from_slice(&encoding::to_bytes(&source));
+    let file = Arc::new(prefixed);
+    {
+        let Ok(value) = encoding::from_shared_bytes::<SharedBytes>(&file, 3) else { return 16; };
+        if value.as_slice() != source.as_slice() || Arc::strong_count(&file) != 2 { return 17; }
+    }
+    if Arc::strong_count(&file) != 1 { return 18; }
+    42
+}
+
+fn pages() -> u8 {
+    // Write out of key order, then load the directory and request the same page twice.
+    let mut writer = encoding::paged::Writer::new();
+    let Some(a) = writer.add(&[9u64, 13]) else { return 19; };
+    let Some(b) = writer.add(&[5u64]) else { return 20; };
+    writer.name(88, a, 11, 33);
+    writer.name(42, b, 22, 44);
+    let (page, stored) = writer.finish(true);
+    let Some(finder) = encoding::paged::Finder::new(stored) else { return 21; };
+    if finder.key(0) != 42 || finder.place(0) != b || finder.extra(1) != Some(33u64) { return 22; }
+    let mut catalog = encoding::catalog::Catalog::new(&[&finder]);
+    let Some(entry) = catalog.take_first(88) else { return 23; };
+    if catalog.take_first(88).is_some() { return 24; }
+    let runs = catalog.runs(vec![entry, entry]);
+    if runs.len() != 1 { return 25; }
+    let run = runs[0];
+    let Some((at, room)) = catalog.room(run, page.len() as u64) else { return 26; };
+    if at != 0 { return 27; }
+    room.copy_from_slice(&page);
+    if !catalog.add(run).is_some() { return 28; }
+    let encoding::paged::Lookup::Found(words) = catalog.record(entry) else { return 29; };
+    if words.len() != 2 || u64::from_le_bytes(words[1]) != 13 { return 30; }
+    42
+}
+
+fn phrases() -> u8 {
+    let source: &[u8] = b"Rattle::encoding::ItemPath";
+    let inputs = vec![source.to_vec(), source.to_vec(), source.to_vec(), source.to_vec()];
+    let mut out = encoding::Splicer::for_texts(&inputs);
+    let start = out.len();
+    out.add(source);
+    let bytes = out.into_bytes();
+    let Some(text) = encoding::unsplice(Vec::new(), &bytes, start, bytes.len()) else { return 31; };
+    if text.as_slice() != source { return 32; }
+    42
+}
+
+fn collections() -> u8 {
+    // All keys start in the same bucket of the initial eight-slot table.
+    let mut groups: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+    for i in 0..50usize { groups.entry(8 * i).or_default().push(i); }
+    for i in 0..50usize {
+        let Some(group) = groups.get(&(8 * i)) else { return 33; };
+        if group.len() != 1 || group[0] != i { return 34; }
+    }
+
+    let mut v = vec![3usize, 2, 1, 4, 5];
+    v.sort_by_key(|x| *x % 2);
+    if v != vec![2usize, 4, 3, 1, 5] { return 35; }
+    let owner = Arc::new(1u8);
+    {
+        let items = vec![owner.clone(), owner.clone(), owner.clone()];
+        let kept: Vec<Arc<u8>> = items.into_iter().rev().take(1).collect();
+        if kept.len() != 1 || Arc::strong_count(&owner) != 2 { return 36; }
+    }
+    if Arc::strong_count(&owner) != 1 { return 37; }
+    let numbers = encoding::Numbers::new(encoding::Numbers::columns(&[0u32, 65536, 1]));
+    if numbers.get(1) != 65536 || numbers.never_fall() { return 38; }
+    42
+}
+
+fn main() -> u8 {
+    let result = codec();
+    if result != 42 { return result; }
+    let result = shared();
+    if result != 42 { return result; }
+    let result = pages();
+    if result != 42 { return result; }
+    let result = phrases();
+    if result != 42 { return result; }
+    let result = collections();
+    if result != 42 { return result; }
+    42
+}

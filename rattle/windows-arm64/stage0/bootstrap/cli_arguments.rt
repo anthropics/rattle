@@ -1,0 +1,32 @@
+#![targets("aarch64-windows")]
+mod arguments;
+mod cli_text;
+use arguments::{Arguments, Level, Step};
+use std::io::Write;
+use std::process::ExitCode;
+
+#[unconfined]
+fn main() -> ExitCode {
+    let Ok(args) = std::env::try_args() else { return ExitCode::FAILURE; };
+    let words: Vec<String> = args.skip(1).collect();
+    let options = match Arguments::parse(&words) {
+        Ok(it) => it,
+        Err(message) => return finish(Err(message)),
+    };
+    if matches!(options.step, Step::Object) {
+        if !matches!(options.level(), Level::Baseline)
+            || options.threads != Some(3) || options.crate_name != "codec"
+            || options.output != "test files/東京.rto"
+            || options.inputs.len() != 1 || options.inputs[0] != "codec.rtb"
+            || options.edition_of("codec") != Some(2024) {
+            return ExitCode::from(2);
+        }
+        let fields = options.variables_of("codec");
+        let features = options.features_of("codec");
+        if fields.len() != 1 || fields[0].0.as_str() != "PATH" || fields[0].1.as_str() != "a=β"
+            || features.len() != 1 || features[0].as_str() != "fast" { return ExitCode::from(3); }
+    } else if matches!(options.step, Step::Interpret) {
+        if options.seed != Some(u64::MAX) { return ExitCode::from(4); }
+    } else if !matches!(options.step, Step::Link) { return ExitCode::from(5); }
+    ExitCode::from(42)
+}

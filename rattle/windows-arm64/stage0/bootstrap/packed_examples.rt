@@ -1,0 +1,81 @@
+#![targets("aarch64-windows")]
+use base::ItemId;
+use mir::{
+    BinaryOp, BodyBuf, Entry, Function, FunctionRef, Generics, IntTy, List, Mode, Operand,
+    PackedFunction, Place, Rvalue, Statement, Ty,
+};
+use std::fs;
+
+fn pack(args: &[Ty], vars: &[Ty], body: &BodyBuf) -> PackedFunction {
+    PackedFunction::new(&Function {
+        generics: Generics { parameter_count: 0, terms: List::empty() },
+        parameters: List::new(args),
+        result: Ty::Int(IntTy::U8),
+        variables: List::new(vars),
+        entry: Entry::Start,
+        body: body.as_body(),
+    })
+}
+
+fn cell() -> Place<'static> {
+    Place { pointer: Operand::Copy(0), ty: Ty::Int(IntTy::U8), projections: List::empty() }
+}
+
+fn program(mode: usize) -> Vec<u8> {
+    let byte = Ty::Int(IntTy::U8);
+    // Identical low bits must not alias when selecting or fixing calls.
+    let entry = ItemId::from_bits(0x8000000000000001);
+    let add = ItemId::from_bits(0x9000000000000001);
+    let mut helper = BodyBuf::new();
+    let op = if mode == 2 { BinaryOp::Div(Mode::Strict) } else { BinaryOp::Add(Mode::Strict) };
+    helper.push(&Statement::Assign(2, Rvalue::Binary(op, byte, Operand::Copy(0), Operand::Copy(1))));
+    helper.push(&Statement::Return(Operand::Copy(2)));
+    let plus = pack(&[byte, byte], &[byte], &helper);
+
+    // Repeatedly call add(total, 7) until the byte in the stack slot is 42.
+    let mut again = BodyBuf::new();
+    let target = FunctionRef::Function(add, List::empty());
+    let args = [Operand::Copy(1), Operand::Constant(byte, 7)];
+    again.push(&Statement::Call(1, target, List::new(&args)));
+    again.push(&Statement::Store(cell(), Operand::Copy(1)));
+    again.push(&Statement::Exit(0));
+    let mut done = BodyBuf::new();
+    done.push(&Statement::Exit(1));
+    let mut step = BodyBuf::new();
+    step.push(&Statement::Assign(1, Rvalue::Load(cell())));
+    step.push(&Statement::Assign(2, Rvalue::Binary(
+        BinaryOp::Lt, byte, Operand::Copy(1), Operand::Constant(byte, 42),
+    )));
+    step.push_cond(Operand::Copy(2), &mut again, &mut done);
+    let mut block = BodyBuf::new();
+    block.push_loop(&mut step);
+    let mut inside = BodyBuf::new();
+    inside.push(&Statement::Store(cell(), Operand::Constant(byte, 0)));
+    inside.push_block(&mut block);
+    inside.push(&Statement::Assign(1, Rvalue::Load(cell())));
+    let mut body = BodyBuf::new();
+    body.push_storage(0, byte, &mut inside);
+    if mode == 3 { body.push(&Statement::Assign(1, Rvalue::Load(cell()))); }
+    if mode == 5 {
+        body.push(&Statement::Assign(3, Rvalue::Operand(Operand::Copy(1))));
+    }
+    body.push(&Statement::Return(Operand::Copy(if mode == 6 { 4 } else { 1 })));
+    // Like the real lowerer, reserve non-byte scratch slots. They must
+    // stay unused, and the selector must reject even a small value there.
+    let main = pack(&[], &[Ty::NonNull, byte, Ty::Bool, Ty::Usize, Ty::Int(IntTy::U32)], &body);
+    let mut functions = vec![(entry, main)];
+    if mode != 1 { functions.push((add, plus)); }
+    let version = if mode == 4 { 0u64 } else { 0x524d4901u64 };
+    let bodies: base::IdVec<(), (ItemId, PackedFunction)> = base::IdVec::from_vec(functions);
+    encoding::to_bytes(&(version, (entry, bodies)))
+}
+
+fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 1; };
+    let paths: Vec<String> = args.skip(1).collect();
+    if paths.len() != 7 { return 2; }
+    for i in 0..7usize {
+        if fs::write(paths[i].as_str(), &program(i)).is_err() { return 3; }
+    }
+    42
+}

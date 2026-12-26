@@ -5,6 +5,11 @@
 
 mod common;
 
+#[cfg(unix)]
+use std::os::unix::fs::symlink as symlink_file;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file;
+
 use serde_json::json;
 use std::path::Path;
 use std::process::Command;
@@ -168,7 +173,7 @@ fn no_field_is_read_for_a_library_whose_root_cannot_be_had() {
     stops();
     std::fs::remove_file(&root).expect("removed");
     stops();
-    std::os::unix::fs::symlink("nowhere", &root).expect("linked");
+    symlink_file("nowhere", &root).expect("linked");
     stops();
     std::fs::remove_dir_all(room.0.join("d/src")).expect("removed");
     stops();
@@ -606,10 +611,42 @@ fn no_file_is_written_through_a_link() {
     let room = Room::new("through");
     room.write("kept", "mine");
     for link in ["q.iantt", "q.iantt.record"] {
-        std::os::unix::fs::symlink("kept", room.0.join(link)).expect("a link");
+        symlink_file("kept", room.0.join(link)).expect("a link");
     }
     room.step("q", "q", &[], UNIT);
     assert_eq!(std::fs::read(room.0.join("kept")).expect("there"), b"mine");
+}
+
+/// On Windows the build stamp must identify the linked image even if the
+/// same checker is copied to another directory (as in the portable kit).
+#[cfg(windows)]
+#[test]
+fn the_windows_build_id_is_the_digest_of_the_executable() {
+    let room = Room::new("windows-image");
+    room.library("q", "q", &[], UNIT);
+    let checker = Path::new(common::antt_program());
+    let copy = room.0.join("checker copy.exe");
+    std::fs::copy(checker, &copy).expect("a copy");
+    let report = |program: &Path| {
+        let out = Command::new(program)
+            .args(["report", "q/src/Lib.antt"])
+            .current_dir(&room.0)
+            .env("ANTT_CACHE_DIR", room.0.join("cache"))
+            .output()
+            .expect("run antt");
+        assert!(out.status.success(), "{out:?}");
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report");
+        doc["antt"]["kernel_build"].as_str().unwrap().to_owned()
+    };
+    let build = report(checker);
+    let bytes = std::fs::read(checker).expect("the binary");
+    let mut hash = antt_text::hash::Sha256::new();
+    hash.update(&bytes);
+    assert_eq!(
+        build.rsplit_once(".bid-").unwrap().1,
+        hash.finish().to_hex()
+    );
+    assert_eq!(report(&copy), build);
 }
 
 #[test]

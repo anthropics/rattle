@@ -1,0 +1,47 @@
+#![targets("aarch64-windows")]
+use walk::{Distinct, OwnedPostorder, OwnedPreorder, Seen, Step};
+use std::sync::Arc;
+
+fn main() -> u8 {
+    // Exercise both linear membership and the hash table, including growth.
+    let mut distinct = Distinct::new(Vec::new());
+    let mut seen = Seen::new();
+    for n in 0..1024usize {
+        if !distinct.add(n) || distinct.add(n) { return 1; }
+        if !seen.is_new(n) { return 2; }
+    }
+    if seen.is_new(1023) || distinct.as_slice().len() != 1024 { return 3; }
+    let mut order = OwnedPreorder::over(distinct.into_vec());
+    for n in 0..1024usize {
+        if order.next() != Some(n) { return 4; }
+    }
+    if order.next().is_some() { return 5; }
+
+    // Each leaf gives its parent a reference to the same value. Move child
+    // results out of the walk before replacing them by a single result.
+    let owner = Arc::new(42u8);
+    let mut walk: OwnedPostorder<usize, Arc<u8>> = OwnedPostorder::new(10);
+    let mut leaves = 0usize;
+    loop {
+        match walk.step() {
+            Step::Enter(n) => {
+                if n == 0 {
+                    leaves += 1;
+                    walk.finish(owner.clone());
+                } else {
+                    walk.open(n, &[n - 1, n - 1]);
+                }
+            }
+            Step::Leave(_) => {
+                let mut values = walk.take_results();
+                if values.len() != 2 || *values[0] != 42 { return 6; }
+                walk.finish(values.pop().unwrap());
+            }
+            Step::Done => break,
+        }
+    }
+    if leaves != 1024 { return 7; }
+    let answer = walk.into_result();
+    if Arc::strong_count(&owner) != 2 { return 8; }
+    *answer
+}

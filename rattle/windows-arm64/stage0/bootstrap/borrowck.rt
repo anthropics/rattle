@@ -1,0 +1,54 @@
+#![targets("aarch64-windows")]
+use base::{ItemId, Span};
+use body::{Declaration, Function, Home, Operand, Rvalue, Site, Statement, Writer};
+use borrowck::{Error, Scratch, solve_item};
+use types::{Generics, Head, IntTy, Interner, Items, Scalar, Tested};
+
+fn example(assignments: u8) -> Function {
+    let mut table = Interner::new(0);
+    let byte = table.add(Head::Scalar(Scalar::Int(IntTy::U8)), &[], &[]);
+    let mut writer = Writer::new();
+    writer.begin_scope(Site::at(Span::new(0, 10)));
+    // A nameless scalar temporary is exempt from the compiler's
+    // assignment checks. This is a user-declared immutable local.
+    let site = writer.named(Span::new(1, 2), "x");
+    let result = writer.declare(Declaration {
+        site, ty: byte, is_mutable: false, is_pinned: false,
+        home: Home::InLocal,
+    });
+    let value = Rvalue::Operand(Operand::Constant(byte, 42));
+    if assignments > 0 {
+        writer.push(Site::at(Span::new(3, 4)), Statement::Assign(result, value));
+    }
+    if assignments > 1 {
+        writer.push(Site::at(Span::new(5, 6)), Statement::Assign(result, value));
+    }
+    writer.push(Site::at(Span::new(7, 8)), Statement::Return(Operand::Move(result)));
+    writer.end_scope(&[result]);
+    let generics = Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0);
+    writer.finish(table.finish(), generics, 0, byte)
+}
+
+fn main() -> u8 {
+    let mut items = Items::new();
+    if items.close().is_err() { return 1; }
+    let mut tested = Tested::new(&items);
+    let id = ItemId::root("main");
+    let good = example(1);
+    let Ok(solutions) = solve_item(&mut tested, &[], &[(id, &good)]) else { return 2; };
+    if solutions.len() != 1 || solutions[0].0 != 0 { return 3; }
+    let mut scratch = Scratch::new();
+    let variable = Span::new(1, 2);
+    let missing = example(0);
+    let errors = scratch.check(&mut tested, &[], &[(id, &missing)]);
+    if !errors.as_slice().contains(&(Span::new(7, 8), Error::UseOfUnassigned { variable })) {
+        return 4;
+    }
+    let twice = example(2);
+    let errors = scratch.check(&mut tested, &[], &[(id, &twice)]);
+    if !errors.as_slice().contains(&(Span::new(5, 6), Error::AssignedTwice { variable })) {
+        return 5;
+    }
+    if !scratch.check(&mut tested, &[], &[(id, &good)]).is_empty() { return 6; }
+    42
+}

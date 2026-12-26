@@ -1,0 +1,61 @@
+#![targets("aarch64-windows")]
+use base::{ItemId, Span};
+use body::{BinaryOp, Declaration, Home, Operand, Rvalue, Site, Statement, Writer};
+use known::{Body, Listing, Source, admit_unproved};
+use lower::{Context, Lowered, Scratch};
+use types::{Generics, Head, IntTy, Interner, Items, Scalar, Tested};
+
+// Start at the boundary between elaboration and lowering. The compiler
+// checks that the function is in range before it hands it to Context.
+fn main() -> u8 {
+    let entry = ItemId::root("main");
+    let site = Site::at(Span::new(0, 0));
+    let mut table = Interner::new(0);
+    let byte = table.add(Head::Scalar(Scalar::Int(IntTy::U8)), &[], &[]);
+    let mut writer = Writer::new();
+    writer.begin_scope(site);
+    let result = writer.declare(Declaration {
+        site, ty: byte, is_mutable: false, is_pinned: false, home: Home::InLocal,
+    });
+    let sum = Rvalue::Binary(BinaryOp::Add, Operand::Constant(byte, 20), Operand::Constant(byte, 22));
+    writer.push(site, Statement::Assign(result, sum));
+    writer.push(site, Statement::Return(Operand::Move(result)));
+    writer.end_scope(&[result]);
+    let generics = Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0);
+    let f = writer.finish(table.finish(), generics, 0, byte);
+    let mut items = Items::new();
+    if items.close().is_err() { return 1; }
+    let mut tested = Tested::new(&items);
+    let mut marks = tested.marks();
+    let mut listing = Listing::new();
+    let sources = [(entry, Source::Function(&f))];
+    let Some(accepted) = admit_unproved(&mut tested, &mut marks, &mut listing, &[], &sources)
+        else { return 2; };
+    if accepted.bodies.len() != 1 { return 3; }
+    let (id, Body::Function(known)) = accepted.bodies[0] else { return 4; };
+    let mut out = Lowered::new();
+    if Context::function(known, id, &mut Scratch::new(), &mut out).is_err() { return 5; }
+    let (functions, declarations) = out.into_parts();
+    if !declarations.is_empty() || functions.len() != 1 || functions[0].0 != entry { return 6; }
+    let mut statements = mir::AllStatements::new(functions[0].1.get().body);
+    let mut saw_add = false;
+    let mut saw_return = false;
+    while let Some(step) = statements.next() {
+        match step {
+            mir::Statement::Assign(_, mir::Rvalue::Binary(mir::BinaryOp::Add(mir::Mode::Strict),
+                mir::Ty::Int(mir::IntTy::U8), mir::Operand::Constant(_, 20),
+                mir::Operand::Constant(_, 22))) => saw_add = true,
+            mir::Statement::Return(_) => saw_return = true,
+            _ => {}
+        }
+    }
+    if !saw_add || !saw_return { return 7; }
+    let Ok(args) = std::env::try_args() else { return 8; };
+    let mut args = args.skip(1);
+    if let Some(path) = args.next() {
+        let bodies: base::IdVec<(), (ItemId, mir::PackedFunction)> = base::IdVec::from_vec(functions);
+        let bytes = encoding::to_bytes(&(0x524d4901u64, (entry, bodies)));
+        if std::fs::write(path.as_str(), &bytes).is_err() { return 9; }
+    }
+    42
+}

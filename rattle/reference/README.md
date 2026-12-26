@@ -4,6 +4,22 @@ This is a second front end, which translates source to MIR. It doesn't define th
 
 `RULES.md` gives some of its rules in prose.
 
+## Choosing a target
+
+The [small-program entry point](src/Program/Crates.antt) exposes
+`compile_for` for an explicit [platform](../logic/semantics/language/src/Target.antt).
+Use `x64_linux` for the original target or `arm64_windows` for the
+freestanding Windows ARM64 profile. The existing `compile` and
+`no_crates` entry points default to Linux. To add one crate at a time,
+start with `no_crates_for` and pass the result through `compile_crate`.
+The selected platform follows the items through constant evaluation,
+representation selection, layout checks and linking. Each explicit
+`#![targets(...)]` list must include that platform.
+
+The [Windows driver](../windows-arm64/README.md#target-selection) can
+dump MIR for either platform. The batched `stage0/stage0.sh` script
+and its bootstrap backend still produce x86-64 Linux executables.
+
 ## Reading it
 
 A function takes four forms: syntax, a typed tree, a typed body (statements with explicit drops, imported as `Code`), and MIR. The first and last steps are outside this folder, so it also rests on about 2,700 lines of `compiler/syntax/specs` and 1,500 of `compiler/body/specs`.

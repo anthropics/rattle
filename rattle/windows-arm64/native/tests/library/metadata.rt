@@ -1,0 +1,107 @@
+#![dialect(Rust)]
+
+use std::fs::{self, File, FileTimes, OpenOptions};
+use std::io::{ErrorKind, Write};
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+fn describes() {
+    fs::create_dir("d").unwrap();
+    fs::write("d/five", "12345").unwrap();
+    let file = fs::metadata("d/five").unwrap();
+    assert!(file.is_file() && !file.is_dir() && !file.is_symlink() && file.len() == 5);
+    let folder = fs::metadata("d").unwrap();
+    assert!(folder.is_dir() && !folder.is_file());
+    let age = SystemTime::now().duration_since(file.modified().unwrap());
+    if let Ok(age) = age { assert!(age < Duration::from_secs(5)); }
+    assert!(fs::metadata("none").err().unwrap().kind() == ErrorKind::NotFound);
+}
+
+fn sets_times() {
+    let file = OpenOptions::new().write(true).open("d/five").unwrap();
+    let time = SystemTime::UNIX_EPOCH + Duration::new(981_158_400, 123_456_700);
+    let accessed = file.metadata().unwrap().accessed().unwrap();
+    file.set_modified(time).unwrap();
+    assert!(file.metadata().unwrap().modified().unwrap() == time);
+    assert!(file.metadata().unwrap().accessed().unwrap() == accessed);
+    let early = SystemTime::UNIX_EPOCH - Duration::from_secs(1_000_000_000);
+    file.set_times(FileTimes::new().set_accessed(early)).unwrap();
+    assert!(file.metadata().unwrap().accessed().unwrap() == early);
+    assert!(file.metadata().unwrap().modified().unwrap() == time);
+    // Windows's first year is 1601.
+    assert!(file.set_modified(SystemTime::UNIX_EPOCH - Duration::from_secs(12_000_000_000)).is_err());
+    assert!(fs::metadata("d/five").unwrap().modified().unwrap() == time);
+}
+
+fn sets_permissions() {
+    let mut permissions = fs::metadata("d/five").unwrap().permissions();
+    assert!(!permissions.readonly());
+    permissions.set_readonly(true);
+    fs::set_permissions("d/five", permissions).unwrap();
+    assert!(fs::metadata("d/five").unwrap().permissions().readonly());
+    assert!(fs::write("d/five", "x").err().unwrap().kind() == ErrorKind::PermissionDenied);
+    // A copy is read-only too.
+    assert!(fs::copy("d/five", "d/copy").unwrap() == 5);
+    let mut permissions = fs::metadata("d/copy").unwrap().permissions();
+    assert!(permissions.readonly());
+    permissions.set_readonly(false);
+    fs::set_permissions("d/five", permissions.clone()).unwrap();
+    fs::set_permissions("d/copy", permissions).unwrap();
+    fs::write("d/five", "x").unwrap();
+}
+
+fn links() {
+    fs::hard_link("d/five", "d/other").unwrap();
+    fs::write("d/other", "both").unwrap();
+    assert!(fs::read_to_string("d/five").unwrap() == "both");
+    assert!(fs::hard_link("d/five", "d/other").err().unwrap().kind() == ErrorKind::AlreadyExists);
+    assert!(fs::hard_link("none", "d/more").err().unwrap().kind() == ErrorKind::NotFound);
+}
+
+fn finds() {
+    assert!(!fs::exists("none").unwrap());
+    assert!(!fs::exists("none/more").unwrap());
+    assert!(fs::exists("held.txt").unwrap());
+    assert!(Path::new("held.txt").is_file());
+    let whole = fs::canonicalize("d/../d").unwrap();
+    let text = whole.as_path().to_str().unwrap();
+    assert!(whole.as_path().is_absolute());
+    assert!(!text.starts_with("\\\\?\\"));
+    assert!(text.ends_with("\\d"));
+    assert!(fs::canonicalize("D/FIVE").unwrap() == whole.as_path().join("five"));
+    assert!(fs::canonicalize("none").is_err());
+}
+
+fn copies() {
+    let mut large = Vec::new();
+    for index in 0..3 << 20 { large.push((index * 7 >> 3) as u8); }
+    File::create("large").unwrap().write_all(large.as_slice()).unwrap();
+    fs::write("copy", "what was there before").unwrap();
+    assert!(fs::copy("large", "copy").unwrap() == 3 << 20);
+    assert!(fs::read("copy").unwrap() == large);
+    assert!(fs::copy("d", "copy").is_err());
+    assert!(fs::copy("none", "copy").is_err());
+    assert!(fs::read("copy").unwrap().len() == 3 << 20);
+
+    // Its own content would be gone before it was read.
+    fs::write("same", "kept").unwrap();
+    fs::hard_link("same", "also").unwrap();
+    for name in ["same", "SAME", ".\\same", "also"] {
+        assert!(fs::copy("same", name).err().unwrap().kind() == ErrorKind::InvalidInput);
+        assert!(fs::read_to_string("same").unwrap() == "kept");
+    }
+    // A shorter file leaves nothing of the old one.
+    fs::write("copy", "longer").unwrap();
+    assert!(fs::copy("same", "copy").unwrap() == 4);
+    assert!(fs::read_to_string("copy").unwrap() == "kept");
+}
+
+fn main() {
+    describes();
+    sets_times();
+    sets_permissions();
+    links();
+    finds();
+    copies();
+    println!("ok");
+}

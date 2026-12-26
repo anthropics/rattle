@@ -1,0 +1,39 @@
+#![targets("aarch64-windows")]
+mod decimal;
+mod head;
+mod level;
+
+use decimal::nearest_float;
+use head::{FloatTy, IntTy};
+
+type List<T> = base::IdVec<(), T>;
+
+fn main() -> u8 {
+    if integer_bits(IntTy::I8, true, 128) != Some(128) || integer_bits(IntTy::I8, true, 129).is_some() { return 1; }
+    if integer_bits(IntTy::U8, true, 0).is_some() || integer_bits(IntTy::U8, false, 256).is_some() { return 2; }
+    if exact_bits(IntTy::I128, i128::MIN) != Some(1u128 << 127) { return 3; }
+    if exact_bits(IntTy::I8, -1) != Some(255) || exact_bits(IntTy::U8, -1).is_some() { return 4; }
+    if all_ones(IntTy::U16) != Some(65535) || all_ones(IntTy::Usize).is_some() { return 5; }
+    if power_of_two(IntTy::I32, 31) != Some(1i128 << 31) || power_of_two(IntTy::I32, 32).is_some() { return 6; }
+    if power_of_two(IntTy::U128, 128).is_some() || power_of_two(IntTy::U64, u64::MAX).is_some() { return 7; }
+    let ty = IntTy::I8;
+    if combine(ty, ArithmeticOp::Div, -7, 2) != Some(-3) { return 8; }
+    if combine(ty, ArithmeticOp::Shr, -7, 2) != Some(-4) { return 9; }
+    if combine(ty, ArithmeticOp::Rem, -7, 2) != Some(-1) { return 10; }
+    if combine(ty, ArithmeticOp::Rem, -128, -1).is_some() { return 11; }
+    if combine(ty, ArithmeticOp::Div, 1, 0).is_some() { return 12; }
+    if combine(ty, ArithmeticOp::Mul, i128::MIN, -1).is_some() { return 13; }
+
+    let small = FloatTy::Binary32;
+    let wide = FloatTy::Binary64;
+    if nearest_float(small, true, b"0") != Some(0x80000000) { return 14; }
+    if nearest_float(wide, false, b"0.1") != Some(0x3fb999999999999a) { return 15; }
+    // Both binary32 halfway cases round to the significand with even low bit.
+    if nearest_float(small, false, b"16777217") != Some(0x4b800000) { return 16; }
+    if nearest_float(small, false, b"16777219") != Some(0x4b800002) { return 17; }
+    if nearest_float(small, false, b"1e-45") != Some(1) { return 18; }
+    if nearest_float(wide, false, b"5e-324") != Some(1) { return 19; }
+    if nearest_float(wide, true, b"1e-400") != Some(1u64 << 63) { return 20; }
+    if nearest_float(small, false, b"1e40").is_some() || nearest_float(wide, false, b"1e309").is_some() { return 21; }
+    42
+}

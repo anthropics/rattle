@@ -4,12 +4,13 @@
 -- An item's visibility and attributes.
 
 from Rattle.syntax.specs.Ast use Ast, Sort
+from RattleLanguage.Target use Platform, arm64_windows, platform_name, x64_linux
 from RattleReference.Macros.Hygiene use unmarked
 from RattleReference.Names.Items use Id, Item, Visibility
 from RattleReference.Names.Outlines use Segment, is_just, lone, unqualified
 from RattleReference.Prelude use
     Bool, List, Option, Result, String, Text, [], any, done, false, filter_map, invalid, is_empty,
-    length, list_of, map, maybe_of, none, pure, require, some, spells, take, text, try_flat_map,
+    length, list_of, map, maybe_of, none, pure, require, same_text, some, spells, take, text, try_flat_map,
     try_map, unwrap_or, without, without_last, if◌then◌else◌, ◌&&◌, ◌++◌, ◌<◌, ◌==◌, ◌>>=◌, ◌>>◌,
     ◌∷◌
 
@@ -72,6 +73,37 @@ attributes_of in_core (Ast.attribute_named _ written value arguments) = do
     word (Ast.named path) = unwrap_or (lone path) []
     word _ = []
 attributes_of _ Ast.malformed = pure []
+
+-- A target list restricts the caller's choice. It never switches targets
+-- while processing a dependency. Match string literals, not bare names.
+abbrev target_token : Platform → Text
+target_token p = [ 0x22 ] ++ text (platform_name p) ++ [ 0x22 ]
+
+abbrev read_target : Ast Sort.expr → Result Text
+read_target (Ast.literal token) = do
+  require (any (λ p. same_text token (target_token p)) [ x64_linux, arm64_windows ])
+      "unknown target"
+  pure token
+read_target _ = invalid "expected a target string"
+
+abbrev pub is_targets : Ast Sort.attribute → Bool
+is_targets (Ast.attribute_named _ name _ _) = spells "targets" (unmarked name)
+is_targets _ = false
+
+abbrev targets_of : Ast Sort.item → Option (Ast Sort.attribute)
+targets_of (Ast.declared _ _ _ (Ast.inner_attribute attr)) =
+    if is_targets attr then some attr else none
+targets_of _ = none
+
+abbrev pub check_targets : Platform → List (Ast Sort.item) → Result Unit
+check_targets platform contents = elim (filter_map targets_of contents) [
+  | [] ↦ done
+  | [ Ast.attribute_named _ _ Ast.none arguments ] ↦ do
+      names ← try_map (list_of arguments) read_target
+      require (any (same_text (target_token platform)) names) "crate excludes selected target"
+  | [ _ ] ↦ invalid "malformed targets attribute"
+  | _ ↦ invalid "repeated targets attribute"
+]
 
 -- Whether an impl marks one of its parameters `#[may_dangle]`.
 abbrev pub may_dangle : Item → Bool

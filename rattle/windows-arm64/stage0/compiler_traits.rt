@@ -1,0 +1,725 @@
+// The standard library exposes these modules under the same names.
+pub mod cmp {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub enum Ordering { Less = -1, Equal, Greater }
+
+    #[lang = "partial_ord"]
+    pub trait PartialOrd: PartialEq {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering>;
+
+        final fn lt(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(Ordering::Less) => true, _ => false }
+        }
+        final fn le(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(c) => c != Ordering::Greater, None => false }
+        }
+        final fn gt(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(Ordering::Greater) => true, _ => false }
+        }
+        final fn ge(&self, other: &Self) -> bool {
+            match self.partial_cmp(other) { Some(c) => c != Ordering::Less, None => false }
+        }
+    }
+
+    #[lang = "ord"]
+    pub trait Ord: Eq + PartialOrd {
+        fn cmp(&self, other: &Self) -> Ordering;
+
+        final fn min(self, other: Self) -> Self
+        where
+            Self: crate::Drop,
+        {
+            if self <= other { self } else { other }
+        }
+
+        final fn max(self, other: Self) -> Self
+        where
+            Self: crate::Drop,
+        {
+            if self > other { self } else { other }
+        }
+    }
+
+    macro_rules! integer_order {
+        ($ty:ty) => {
+            impl PartialOrd for $ty {
+                fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+            }
+
+            impl Ord for $ty {
+                fn cmp(&self, other: &Self) -> Ordering {
+                    if *self < *other { Ordering::Less }
+                    else if *self > *other { Ordering::Greater }
+                    else { Ordering::Equal }
+                }
+            }
+        };
+    }
+
+    integer_order!(u8);
+    integer_order!(u16);
+    integer_order!(u32);
+    integer_order!(u64);
+    integer_order!(u128);
+    integer_order!(usize);
+    integer_order!(i8);
+    integer_order!(i16);
+    integer_order!(i32);
+    integer_order!(i64);
+    integer_order!(i128);
+    integer_order!(isize);
+
+    #[derive(Drop, PartialEq, Eq)]
+    pub struct Reverse<T>(pub T);
+
+    impl<T: Ord> PartialOrd for Reverse<T> {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+    }
+    impl<T: Ord> Ord for Reverse<T> {
+        fn cmp(&self, other: &Self) -> Ordering { other.0.cmp(&self.0) }
+    }
+
+    impl<A: Ord, B: Ord> PartialOrd for (A, B) {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+    }
+    impl<A: Ord, B: Ord> Ord for (A, B) {
+        fn cmp(&self, other: &Self) -> Ordering {
+            match self.0.cmp(&other.0) {
+                Ordering::Equal => self.1.cmp(&other.1),
+                order => order,
+            }
+        }
+    }
+
+    impl Eq for crate::RefStr<'_> {}
+    impl PartialOrd for crate::RefStr<'_> {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+    }
+    impl Ord for crate::RefStr<'_> {
+        fn cmp(&self, other: &Self) -> Ordering {
+            let a = self.as_bytes();
+            let b = other.as_bytes();
+            let mut i = 0usize;
+            while i < a.len().min(b.len()) {
+                if a[i] < b[i] { return Ordering::Less; }
+                if a[i] > b[i] { return Ordering::Greater; }
+                i += 1;
+            }
+            a.len().cmp(&b.len())
+        }
+    }
+}
+
+pub mod hash {
+    pub trait Hasher {
+        fn finish(&self) -> u64;
+        fn write(&mut self, bytes: &[u8]);
+    }
+
+    #[lang = "hash"]
+    pub trait Hash: Eq {
+        fn hash<H: Hasher>(&self, state: &mut H);
+    }
+
+    // The reference derive hashes an enum discriminant as isize.
+    impl Hash for isize {
+        fn hash<H: Hasher>(&self, state: &mut H) { state.write(&(*self as u64).to_le_bytes()); }
+    }
+    impl Hash for usize {
+        fn hash<H: Hasher>(&self, state: &mut H) { state.write(&self.to_le_bytes()); }
+    }
+    impl Hash for u32 {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            let bytes = (*self as u64).to_le_bytes();
+            state.write(&bytes[..4]);
+        }
+    }
+    impl Hash for u64 {
+        fn hash<H: Hasher>(&self, state: &mut H) { state.write(&self.to_le_bytes()); }
+    }
+}
+
+pub mod iter {
+    use crate::{Drop, FnMut};
+
+    #[lang = "iterator"]
+    pub trait Iterator<level l> logic l {
+        type Item;
+        fn next(&mut self) -> Option<Self::Item>;
+
+        final fn fold<B, F: FnMut(B, Self::Item) -> B + Drop>(mut self, mut value: B, mut function: F) -> B
+        where
+            Self: Drop,
+        {
+            while let Some(item) = self.next() {
+                value = function(value, item);
+            }
+            value
+        }
+
+        final fn nth(&mut self, mut count: usize) -> Option<Self::Item>
+        where
+            Self::Item: Drop,
+        {
+            while count != 0 {
+                self.next()?;
+                count -= 1;
+            }
+            self.next()
+        }
+
+        final fn skip(self, count: usize) -> Skip<Self> {
+            Skip { iter: self, count }
+        }
+
+        final fn min(mut self) -> Option<Self::Item>
+        where
+            Self: Drop,
+            Self::Item: crate::cmp::Ord + Drop,
+        {
+            let mut smallest = self.next()?;
+            while let Some(it) = self.next() {
+                if it < smallest { smallest = it; }
+            }
+            Some(smallest)
+        }
+
+        final fn max(mut self) -> Option<Self::Item>
+        where
+            Self: Drop,
+            Self::Item: crate::cmp::Ord + Drop,
+        {
+            let mut largest = self.next()?;
+            while let Some(it) = self.next() {
+                if it >= largest { largest = it; }
+            }
+            Some(largest)
+        }
+
+        final fn take(self, remaining: usize) -> Take<Self> {
+            Take { iter: self, remaining }
+        }
+
+        final fn enumerate(self) -> Enumerate<Self> {
+            Enumerate { iter: self, next: 0 }
+        }
+
+        final fn map<B, F: FnMut(Self::Item) -> B>(self, function: F) -> Map<Self, F> {
+            Map { iter: self, function }
+        }
+
+        final fn filter_map<B, F: FnMut(Self::Item) -> Option<B>>(self, function: F) -> FilterMap<Self, F> {
+            FilterMap { iter: self, function }
+        }
+
+        final fn is_sorted(mut self) -> bool
+        where
+            Self: Drop,
+            Self::Item: crate::cmp::PartialOrd + Drop,
+        {
+            let Some(mut previous) = self.next() else { return true; };
+            while let Some(item) = self.next() {
+                if !(previous <= item) { return false; }
+                previous = item;
+            }
+            true
+        }
+
+        final fn chain<J: IntoIterator<Item = Self::Item>>(self, other: J) -> Chain<Self, J::IntoIter> {
+            Chain { left: self, right: other.into_iter(), past_left: false }
+        }
+
+        final fn zip<J: IntoIterator>(self, other: J) -> Zip<Self, J::IntoIter> {
+            Zip { left: self, right: other.into_iter() }
+        }
+
+        final fn eq<I: IntoIterator<Item = Self::Item>>(mut self, other: I) -> bool
+        where
+            Self: Drop,
+            Self::Item: crate::PartialEq + Drop,
+            I::IntoIter: Drop,
+        {
+            let mut right = other.into_iter();
+            while let Some(left) = self.next() {
+                let Some(next) = right.next() else { return false; };
+                if left != next { return false; }
+            }
+            !right.next().is_some()
+        }
+
+        final fn find_map<B, F: FnMut(Self::Item) -> Option<B> + Drop>(&mut self, mut f: F) -> Option<B> {
+            while let Some(item) = self.next() {
+                if let Some(result) = f(item) { return Some(result); }
+            }
+            None
+        }
+
+        final fn find<P: FnMut(&Self::Item) -> bool + Drop>(&mut self, mut test: P) -> Option<Self::Item>
+        where
+            Self::Item: Drop,
+        {
+            while let Some(item) = self.next() {
+                if test(&item) { return Some(item); }
+            }
+            None
+        }
+
+        final fn any<P: FnMut(Self::Item) -> bool + Drop>(&mut self, mut predicate: P) -> bool {
+            while let Some(item) = self.next() {
+                if predicate(item) { return true; }
+            }
+            false
+        }
+
+        final fn all<P: FnMut(Self::Item) -> bool + Drop>(&mut self, mut predicate: P) -> bool {
+            while let Some(item) = self.next() {
+                if !predicate(item) { return false; }
+            }
+            true
+        }
+
+        final fn collect<B: FromIterator<Self::Item>>(self) -> B
+        where
+            Self: Drop,
+        {
+            B::from_iter(self)
+        }
+
+        final fn filter<P: FnMut(&Self::Item) -> bool>(self, predicate: P) -> Filter<Self, P> {
+            Filter { iter: self, predicate }
+        }
+
+        final fn take_while<P: FnMut(&Self::Item) -> bool>(self, predicate: P) -> TakeWhile<Self, P> {
+            TakeWhile { iter: self, predicate, done: false }
+        }
+
+        final fn rev(self) -> Rev<Self>
+        where
+            Self: DoubleEndedIterator,
+        {
+            Rev { iter: self }
+        }
+
+        final fn count(mut self) -> usize
+        where
+            Self: Drop,
+            Self::Item: Drop,
+        {
+            let mut count = 0usize;
+            while let Some(_) = self.next() { count += 1; }
+            count
+        }
+    }
+
+    pub trait Extend<A: Drop> {
+        fn extend<I>(&mut self, items: I)
+        where
+            I: IntoIterator<Item = A> + Drop,
+            I::IntoIter: Drop;
+    }
+
+    pub trait FromIterator<A> {
+        fn from_iter<I>(items: I) -> Self
+        where
+            I: IntoIterator<Item = A> + Drop,
+            I::IntoIter: Drop;
+    }
+
+    #[derive(Drop)]
+    pub struct Chain<I, J> { left: I, right: J, past_left: bool }
+
+    impl<A, I: Iterator<Item = A>, J: Iterator<Item = A>> Iterator for Chain<I, J> {
+        type Item = A;
+        fn next(&mut self) -> Option<A> {
+            if !self.past_left {
+                if let Some(value) = self.left.next() { return Some(value); }
+                self.past_left = true;
+            }
+            self.right.next()
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct Zip<I, J> { left: I, right: J }
+
+    impl<A: Drop, B, I: Iterator<Item = A>, J: Iterator<Item = B>> Iterator for Zip<I, J> {
+        type Item = (A, B);
+        fn next(&mut self) -> Option<Self::Item> {
+            let left = self.left.next()?;
+            Some((left, self.right.next()?))
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct Map<I, F> { iter: I, function: F }
+
+    impl<A, B, I: Iterator<Item = A>, F: FnMut(A) -> B> Iterator for Map<I, F> {
+        type Item = B;
+        fn next(&mut self) -> Option<B> {
+            let item = self.iter.next()?;
+            Some((self.function)(item))
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct FilterMap<I, F> { iter: I, function: F }
+
+    impl<A, B, I: Iterator<Item = A>, F: FnMut(A) -> Option<B>> Iterator for FilterMap<I, F> {
+        type Item = B;
+        fn next(&mut self) -> Option<B> {
+            while let Some(item) = self.iter.next() {
+                if let Some(result) = (self.function)(item) { return Some(result); }
+            }
+            None
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct Enumerate<I> { iter: I, next: usize }
+
+    impl<T, I: Iterator<Item = T>> Iterator for Enumerate<I> {
+        type Item = (usize, T);
+        fn next(&mut self) -> Option<Self::Item> {
+            let item = self.iter.next()?;
+            let at = self.next;
+            self.next += 1;
+            Some((at, item))
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct Skip<I> { iter: I, count: usize }
+
+    impl<T: Drop, I: Iterator<Item = T>> Iterator for Skip<I> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            let count = self.count;
+            self.count = 0;
+            self.iter.nth(count)
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct Take<I> { iter: I, remaining: usize }
+
+    impl<T, I: Iterator<Item = T>> Iterator for Take<I> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            if self.remaining == 0 { return None; }
+            self.remaining -= 1;
+            self.iter.next()
+        }
+    }
+
+    pub trait DoubleEndedIterator: Iterator {
+        fn next_back(&mut self) -> Option<Self::Item>;
+    }
+
+    #[derive(Drop)]
+    pub struct Rev<I> { iter: I }
+
+    impl<T, I: Iterator<Item = T> + DoubleEndedIterator> Iterator for Rev<I> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> { self.iter.next_back() }
+    }
+
+    #[derive(Drop)]
+    pub struct Filter<I, P> { iter: I, predicate: P }
+
+    impl<T: Drop, I: Iterator<Item = T>, P: FnMut(&T) -> bool> Iterator for Filter<I, P> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            while let Some(item) = self.iter.next() {
+                if (self.predicate)(&item) { return Some(item); }
+            }
+            None
+        }
+    }
+
+    #[derive(Drop)]
+    pub struct TakeWhile<I, P> { iter: I, predicate: P, done: bool }
+
+    impl<T: Drop, I: Iterator<Item = T>, P: FnMut(&T) -> bool> Iterator for TakeWhile<I, P> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            if self.done { return None; }
+            let item = self.iter.next()?;
+            if (self.predicate)(&item) { return Some(item); }
+            self.done = true;
+            None
+        }
+    }
+
+    #[lang = "into_iterator"]
+    pub trait IntoIterator {
+        type Item;
+        type IntoIter: Iterator<Item = Self::Item>;
+        fn into_iter(self) -> Self::IntoIter;
+    }
+
+    #[lang = "into_iterator_for_iterator"]
+    impl<T, I: Iterator<Item = T>> IntoIterator for I {
+        type Item = T;
+        type IntoIter = I;
+        fn into_iter(self) -> I { self }
+    }
+
+    // Each yielded value is copied out of the owned array.
+    #[derive(Drop)]
+    pub struct ArrayIter<T: Copy, const N: usize> { items: [T; N], next: usize }
+
+    impl<T: Copy, const N: usize> IntoIterator for [T; N] {
+        type Item = T;
+        type IntoIter = ArrayIter<T, N>;
+        fn into_iter(self) -> Self::IntoIter { ArrayIter { items: self, next: 0 } }
+    }
+
+    impl<T: Copy, const N: usize> Iterator for ArrayIter<T, N> {
+        type Item = T;
+        fn next(&mut self) -> Option<T> {
+            if self.next >= N { return None; }
+            let at = self.next;
+            self.next += 1;
+            Some(self.items[at])
+        }
+    }
+
+    impl crate::Drop for crate::Range<usize> {
+        fn drop(&mut self) {}
+    }
+
+    impl Iterator for crate::Range<usize> {
+        type Item = usize;
+        fn next(&mut self) -> Option<usize> {
+            if self.start >= self.end { return None; }
+            let at = self.start;
+            self.start += 1;
+            Some(at)
+        }
+    }
+
+    impl DoubleEndedIterator for crate::Range<usize> {
+        fn next_back(&mut self) -> Option<usize> {
+            if self.start >= self.end { return None; }
+            self.end -= 1;
+            Some(self.end)
+        }
+    }
+
+    impl<'a, T> DoubleEndedIterator for crate::SliceIter<'a, T> {
+        fn next_back(&mut self) -> Option<&'a T> {
+            if self.next >= self.slice.len() { return None; }
+            let (remaining, last) = self.slice.split_at(self.slice.len() - 1);
+            self.slice = remaining;
+            Some(&last[0])
+        }
+    }
+
+    impl<'a, T> IntoIterator for crate::RefSlice<'a, T> {
+        type Item = &'a T;
+        type IntoIter = crate::SliceIter<'a, T>;
+        fn into_iter(self) -> Self::IntoIter { self.iter() }
+    }
+
+    impl<'a, T> Iterator for crate::SliceIter<'a, T> {
+        type Item = &'a T;
+        fn next(&mut self) -> Option<&'a T> {
+            if self.next >= self.slice.len() { return None; }
+            let at = self.next;
+            self.next += 1;
+            Some(&self.slice[at])
+        }
+    }
+}
+
+impl<A: PartialEq, B: PartialEq> PartialEq for (A, B) {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1 == other.1
+    }
+}
+impl<A: Eq, B: Eq> Eq for (A, B) {}
+
+pub mod num {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub struct TryFromIntError;
+}
+
+pub mod convert {
+    pub fn identity<T>(value: T) -> T { value }
+
+    #[lang = "from"]
+    pub trait From<T> {
+        fn from(value: T) -> Self;
+    }
+
+    #[lang = "try_from"]
+    pub trait TryFrom<T> {
+        type Error;
+        fn try_from(value: T) -> Result<Self, Self::Error>;
+    }
+
+    impl TryFrom<usize> for u32 {
+        type Error = crate::num::TryFromIntError;
+        fn try_from(value: usize) -> Result<u32, Self::Error> {
+            if value > u32::MAX as usize { return Err(crate::num::TryFromIntError); }
+            Ok(value as u32)
+        }
+    }
+}
+
+impl usize {
+    pub fn checked_sub(self, right: usize) -> Option<usize> {
+        if self < right { None } else { Some(self - right) }
+    }
+
+    pub fn div_ceil(self, divisor: usize) -> usize {
+        let quotient = self / divisor;
+        if self % divisor == 0 { quotient } else { quotient + 1 }
+    }
+
+    pub fn saturating_mul(self, right: usize) -> usize {
+        if right != 0 && self > usize::MAX / right { return usize::MAX; }
+        self * right
+    }
+
+    pub fn checked_next_power_of_two(self) -> Option<usize> {
+        if self <= 1 { return Some(1); }
+        let zeros = (self - 1).leading_zeros();
+        if zeros == 0 { return None; }
+        Some(1usize << (64 - zeros))
+    }
+}
+
+impl u64 {
+    pub fn checked_rem(self, divisor: u64) -> Option<u64> {
+        if divisor == 0 { None } else { Some(self % divisor) }
+    }
+}
+
+impl<T: Copy> Copy for Option<T> {}
+
+impl<T: Clone> Clone for Option<T> {
+    fn clone(&self) -> Self {
+        match self { Some(value) => Some(value.clone()), None => None }
+    }
+}
+
+impl<T> Option<T> {
+    pub fn ok_or<E: Drop>(self, error: E) -> Result<T, E> {
+        match self { Some(value) => Ok(value), None => Err(error) }
+    }
+
+    pub fn is_some(&self) -> bool {
+        match self { Some(_) => true, None => false }
+    }
+
+    pub fn as_mut(&mut self) -> Option<&mut T> {
+        match self { Some(value) => Some(value), None => None }
+    }
+
+    pub fn as_ref(&self) -> Option<&T> {
+        match self { Some(value) => Some(value), None => None }
+    }
+}
+
+impl<T: Copy> Option<&T> {
+    pub fn copied(self) -> Option<T> {
+        match self { Some(value) => Some(*value), None => None }
+    }
+}
+
+impl<T: Drop> Option<T> {
+    pub fn filter<F: FnOnce(&T) -> bool + Drop>(self, keep: F) -> Option<T> {
+        let value = self?;
+        if keep(&value) { Some(value) } else { None }
+    }
+}
+
+impl u8 {
+    pub fn to_le_bytes(self) -> [u8; 1] { [self] }
+    pub fn from_le_bytes(bytes: [u8; 1]) -> u8 { bytes[0] }
+}
+
+impl u32 {
+    pub fn to_le_bytes(self) -> [u8; 4] {
+        [(self & 255) as u8, ((self >> 8) & 255) as u8,
+         ((self >> 16) & 255) as u8, (self >> 24) as u8]
+    }
+    pub fn from_le_bytes(bytes: [u8; 4]) -> u32 {
+        (bytes[0] as u32) | ((bytes[1] as u32) << 8)
+            | ((bytes[2] as u32) << 16) | ((bytes[3] as u32) << 24)
+    }
+}
+
+impl usize {
+    pub fn to_le_bytes(self) -> [u8; 8] { (self as u64).to_le_bytes() }
+    pub fn checked_mul(self, right: usize) -> Option<usize> {
+        if right != 0 && self > usize::MAX / right { None } else { Some(self * right) }
+    }
+}
+
+impl u64 {
+    pub fn checked_mul(self, right: u64) -> Option<u64> {
+        if right != 0 && self > u64::MAX / right { None } else { Some(self * right) }
+    }
+
+    pub fn wrapping_shl(self, amount: u32) -> u64 { self << (amount % 64) }
+
+    pub fn count_ones(self) -> u32 {
+        let mut bits = self;
+        let mut count = 0u32;
+        while bits != 0 {
+            bits &= bits - 1;
+            count += 1;
+        }
+        count
+    }
+
+    pub fn rotate_right(self, amount: u32) -> u64 {
+        self.rotate_left(64 - amount % 64)
+    }
+
+    pub fn rotate_left(self, amount: u32) -> u64 {
+        let n = amount % 64;
+        if n == 0 { self } else { (self << n) | (self >> (64 - n)) }
+    }
+}
+
+impl PartialEq for bool {
+    fn eq(&self, other: &Self) -> bool { *self == *other }
+}
+impl Eq for bool {}
+
+impl<T: PartialEq, E: PartialEq> PartialEq for Result<T, E> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Ok(a), Ok(b)) => *a == *b,
+            (Err(a), Err(b)) => *a == *b,
+            _ => false,
+        }
+    }
+}
+impl<T: Eq, E: Eq> Eq for Result<T, E> {}
+
+impl<T: PartialEq> PartialEq for Option<T> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Some(a), Some(b)) => *a == *b,
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+impl<T: Eq> Eq for Option<T> {}
+
+impl<T> Option<T> {
+    pub fn and_then<U, F: FnOnce(T) -> Option<U> + Drop>(self, f: F) -> Option<U> {
+        match self { Some(it) => f(it), None => None }
+    }
+}
+
+impl bool {
+    pub fn then_some<T: Drop>(self, value: T) -> Option<T> {
+        if self { Some(value) } else { None }
+    }
+}

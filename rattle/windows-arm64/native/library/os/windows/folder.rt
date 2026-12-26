@@ -1,0 +1,173 @@
+//! Folders, and what is done to a file by its path. Each path ends in a zero.
+
+use super::calls::{self, FoundEntry};
+use super::error::{self, Code};
+use super::file::{OPEN_EXISTING, OPEN_LINK, READ_ATTRIBUTES, Status, handle_of, joined};
+
+const FILE_NOT_FOUND: Code = Code(2);
+const ACCESS_DENIED: Code = Code(5);
+const NO_MORE_FILES: Code = Code(18);
+const INVALID_PARAMETER: Code = Code(87);
+const NOT_A_LINK: Code = Code(4390);
+
+fn done(is_done: bool) -> Result<(), Code> {
+    if is_done { Ok(()) } else { Err(error::last()) }
+}
+
+fn start_of(path: &[u16]) -> Result<*const u16, Code> {
+    if path.len() == 0 || path[path.len() - 1] != 0 { return Err(INVALID_PARAMETER); }
+    Ok(path.as_ptr())
+}
+
+pub fn create(path: &[u16]) -> Result<(), Code> {
+    done(unsafe { calls::create_directory(start_of(path)?) })
+}
+
+/// An empty folder, or a link that is one.
+pub fn remove(path: &[u16]) -> Result<(), Code> {
+    done(unsafe { calls::remove_directory(start_of(path)?) })
+}
+
+pub fn remove_file(path: &[u16]) -> Result<(), Code> {
+    done(unsafe { calls::delete_file(start_of(path)?) })
+}
+
+/// Only within a volume.
+pub fn rename(from: &[u16], to: &[u16], replaces: bool) -> Result<(), Code> {
+    let (old, new) = (start_of(from)?, start_of(to)?);
+    match done(unsafe { calls::move_file(old, new, if replaces { 1 } else { 0 }) }) {
+        // Perhaps somebody has the file open that is to go. The other way allows that, but not every volume has it.
+        Err(code) if replaces && code == ACCESS_DENIED => if replace_open(old, to) { Ok(()) } else { Err(code) },
+        outcome => outcome,
+    }
+}
+
+/// Whoever has the old file open keeps it, without a name.
+fn replace_open(from: *const u16, to: &[u16]) -> bool {
+    // To read its attributes and to move it.
+    let handle = unsafe { calls::create_file(from, READ_ATTRIBUTES | 0x1_0000, 7, OPEN_EXISTING, OPEN_LINK | 0x200_0000) };
+    if handle == usize::MAX { return false; }
+    // Flags, a folder that is none here, the size in bytes without the zero, and the path from byte 20.
+    let bytes = to.len() * 2;
+    let size = 24 + bytes;
+    let mut is_done = false;
+    unsafe {
+        let information = calls::heap_alloc(size);
+        if !information.is_null() {
+            let words = information as *mut u32;
+            // Replace, by the rules of POSIX.
+            *words = 3;
+            *words.add(1) = 0;
+            *words.add(2) = 0;
+            *words.add(3) = 0;
+            *words.add(4) = (bytes - 2) as u32;
+            let path = information.add(20) as *mut u16;
+            for index in 0..to.len() { *path.add(index) = to[index]; }
+            is_done = calls::set_file_information(handle, 22, information, size as u32);
+            calls::heap_free(information);
+        }
+        calls::close_handle(handle);
+    }
+    is_done
+}
+
+pub fn link(original: &[u16], link: &[u16]) -> Result<(), Code> {
+    done(unsafe { calls::create_hard_link(start_of(link)?, start_of(original)?) })
+}
+
+/// Opens a folder, or a link itself. Until it is closed, nobody can move it, remove it or make a link of it.
+pub fn hold(path: &[u16]) -> Result<u32, Code> {
+    // Listing it. To share only that is what keeps others off. The last flag allows a folder.
+    let handle = unsafe { calls::create_file(start_of(path)?, 0x81, 1, OPEN_EXISTING, OPEN_LINK | 0x200_0000) };
+    if handle == usize::MAX { Err(error::last()) } else { Ok((handle & 0xffff_ffff) as u32) }
+}
+
+/// The number of units without the zero, or the room that it needs with it, if that is more than there is.
+/// The path starts with `\\?\`.
+pub fn final_path(file: u32, out: &mut [u16]) -> Result<usize, Code> {
+    let size = unsafe { calls::get_final_path_name(handle_of(file), out.as_mut_ptr(), out.len() as u32) };
+    if size == 0 { Err(error::last()) } else { Ok(size as usize) }
+}
+
+/// Where in `out` the path is that a link leads to. It starts with `\??\` if it is absolute. 8192 units are enough.
+pub fn link_target(file: u32, out: &mut [u16]) -> Result<(usize, usize), Code> {
+    let mut count = 0u32;
+    done(unsafe { calls::get_reparse_point(handle_of(file), out.as_mut_ptr(), (out.len() * 2) as u32, &mut count) })?;
+    // The tag, two sizes, and then the place and size in bytes of this path and of one to show.
+    // A symbolic link has flags after them.
+    let count = count as usize / 2;
+    if count < 8 { return Err(NOT_A_LINK); }
+    let names = match (out[1], out[0]) {
+        (0xa000, 0x0003) => 8,
+        (0xa000, 0x000c) => 10,
+        _ => return Err(NOT_A_LINK),
+    };
+    let start = names + out[4] as usize / 2;
+    let end = start + out[5] as usize / 2;
+    if end > count { Err(NOT_A_LINK) } else { Ok((start, end)) }
+}
+
+/// The entries of a folder, one at a time, with `.` and `..`.
+pub struct Listing {
+    search: usize,
+    entry: FoundEntry,
+}
+
+impl Listing {
+    /// At the first entry. The pattern is the folder's path with `\*`. Only a drive's root can have none.
+    pub fn first(pattern: &[u16]) -> Result<Option<Listing>, Code> {
+        let start = start_of(pattern)?;
+        let mut entry = FoundEntry {
+            attributes: 0,
+            created: [0; 2],
+            accessed: [0; 2],
+            written: [0; 2],
+            size: [0; 2],
+            tag: 0,
+            reserved: 0,
+            name: [0; 260],
+            short_name: [0; 14],
+        };
+        let search = unsafe { calls::find_first_file(start, &mut entry) };
+        if search != usize::MAX { return Ok(Some(Listing { search, entry })); }
+        let code = error::last();
+        if code == FILE_NOT_FOUND { Ok(None) } else { Err(code) }
+    }
+
+    /// False if there is no other.
+    pub fn next(&mut self) -> Result<bool, Code> {
+        if unsafe { calls::find_next_file(self.search, &mut self.entry) } { return Ok(true); }
+        let code = error::last();
+        if code == NO_MORE_FILES { Ok(false) } else { Err(code) }
+    }
+
+    pub fn name(&self) -> &[u16] {
+        let name = self.entry.name.as_slice();
+        let mut size = 0usize;
+        while size < name.len() && name[size] != 0 { size += 1; }
+        name.split_at(size).0
+    }
+
+    /// Its volume, index and number of links are 0.
+    pub fn status(&self) -> Status {
+        let it = &self.entry;
+        Status {
+            attributes: it.attributes,
+            tag: it.tag,
+            is_disk: true,
+            size: joined(it.size[1], it.size[0]),
+            volume: 0,
+            index: 0,
+            links: 0,
+            created: joined(it.created[0], it.created[1]),
+            accessed: joined(it.accessed[0], it.accessed[1]),
+            written: joined(it.written[0], it.written[1]),
+        }
+    }
+}
+
+impl Drop for Listing {
+    fn drop(&mut self) {
+        unsafe { calls::find_close(self.search) };
+    }
+}

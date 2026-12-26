@@ -1,0 +1,32 @@
+//! Windows's clocks, and waiting for one.
+
+use super::calls;
+
+/// The units of `now`, which are 100 ns, in a second.
+pub const PER_SECOND: u64 = 10_000_000;
+/// From 1601, where `now` starts, to 1970.
+pub const SECONDS_BEFORE_1970: i64 = 11_644_473_600;
+
+const NANOSECONDS: u64 = 1_000_000_000;
+/// The most milliseconds for one call. A few more would mean for ever.
+const MOST: u64 = 0xffff_0000;
+
+/// In units of 100 ns since 1601.
+pub fn now() -> u64 { calls::get_system_time() }
+
+/// Nanoseconds since the machine started. It never goes back.
+pub fn ticks() -> u64 {
+    let (count, rate) = (calls::query_performance_counter(), calls::query_performance_frequency());
+    count / rate * NANOSECONDS + count % rate * NANOSECONDS / rate
+}
+
+/// Not less than that long. Windows itself may wake a thread a little early.
+pub fn sleep(nanoseconds: u64) {
+    let start = ticks();
+    loop {
+        let passed = ticks() - start;
+        if passed >= nanoseconds { return; }
+        let left = (nanoseconds - passed).div_ceil(1_000_000);
+        calls::sleep(if left > MOST { MOST as u32 } else { left as u32 });
+    }
+}

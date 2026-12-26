@@ -1,0 +1,428 @@
+pub mod fs;
+pub mod fmt;
+pub mod sync;
+
+pub use core::{cmp, convert, hash, iter, num};
+
+pub mod error {
+    pub trait Error: crate::fmt::Debug + crate::fmt::Display {}
+}
+
+pub mod str {
+    #[derive(Clone, Copy)]
+    pub struct Utf8Error;
+
+    pub fn from_utf8(bytes: &[u8]) -> Result<&str, Utf8Error> {
+        if !bytes.is_empty() && unsafe { crate::fs::validate_utf8(&raw const bytes[0], bytes.len()) } != 0 {
+            return Err(Utf8Error);
+        }
+        Ok(unsafe { from_utf8_unchecked(bytes) })
+    }
+
+    // The caller guarantees that the byte slice contains valid UTF-8.
+    pub unsafe fn from_utf8_unchecked(bytes: &[u8]) -> &str {
+        unsafe { core::RefStr::from_utf8_unchecked(bytes) }
+    }
+}
+
+pub mod alloc {
+    // The reference front end promotes borrows in generic functions into
+    // process-lifetime storage. Zero-sized values such as &[] need only
+    // a non-null address aligned for any supported element.
+    static EMPTY: u128 = 0;
+
+    #[lang = "allocate"]
+    fn allocate_one<T>() -> *mut T {
+        let bytes = core::ptr::size_of::<T>();
+        if bytes == 0 { return &raw const EMPTY as *mut T; }
+        crate::heap::allocate(bytes) as *mut T
+    }
+
+    pub fn out_of_memory() -> ! { core::abort() }
+}
+
+pub mod marker {
+    #[lang = "phantom_data"]
+    pub struct PhantomData<T>;
+    impl<T> Copy for PhantomData<T> {}
+
+    #[lang = "owns"]
+    pub unsafe trait Owns {}
+
+    // The reference front end erases ghost members before MIR generation.
+    #[lang = "model"]
+    pub trait Model {}
+}
+
+// The vector owns its allocation. Shared access exposes only shared slices.
+unsafe impl<T: core::Send> core::Send for Vec<T> {}
+unsafe impl<T: core::Sync> core::Sync for Vec<T> {}
+
+pub mod boxed {
+    use core::Drop;
+
+    pub struct Box<T> { data: *mut T }
+
+    // Only the owner can mutate or release the allocation.
+    unsafe impl<T: core::Send> core::Send for Box<T> {}
+    unsafe impl<T: core::Sync> core::Sync for Box<T> {}
+
+    impl<T> Box<T> {
+        pub fn as_ref(&self) -> &T { unsafe { &*self.data } }
+        pub fn as_mut(&mut self) -> &mut T { unsafe { &mut *self.data } }
+
+        pub fn new(value: T) -> Self {
+            let data = crate::heap::allocate(core::ptr::size_of::<T>()) as *mut T;
+            unsafe { crate::intrinsics::store(data, value); }
+            Box { data }
+        }
+
+        pub fn into_inner(boxed: Box<T>) -> T {
+            let data = boxed.data;
+            // Move the contents to the caller. Only the storage is released.
+            crate::intrinsics::forget(boxed);
+            unsafe {
+                let value = crate::intrinsics::load(data);
+                let _ = crate::heap::release(data as *mut u8);
+                value
+            }
+        }
+
+        pub fn leak<'a>(boxed: Box<T>) -> &'a mut T {
+            let data = boxed.data;
+            crate::intrinsics::forget(boxed);
+            unsafe { &mut *data }
+        }
+    }
+
+    impl<T: Clone> Clone for Box<T> {
+        fn clone(&self) -> Self { Box::new(self.as_ref().clone()) }
+    }
+
+    impl<T: PartialEq> PartialEq for Box<T> {
+        fn eq(&self, other: &Self) -> bool { self.as_ref().eq(other.as_ref()) }
+    }
+
+    impl<T: Drop> Drop for Box<T> {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = crate::intrinsics::load(self.data);
+                let _ = crate::heap::release(self.data as *mut u8);
+            }
+        }
+    }
+}
+
+pub mod io {
+    pub use crate::streams::{read, write};
+
+    #[derive(Clone, Copy)]
+    pub enum Error { Os(u32), Kind(ErrorKind) }
+
+    #[derive(Clone, Copy)]
+    pub enum ErrorKind {
+        NotFound, AlreadyExists, PermissionDenied, InvalidInput, InvalidData, UnexpectedEof, Other,
+        IsADirectory, NotADirectory,
+    }
+
+    impl ErrorKind {
+        pub fn into(self) -> Error { Error::Kind(self) }
+    }
+
+    impl core::PartialEq for ErrorKind {
+        fn eq(&self, other: &Self) -> bool { (*self as u32) == (*other as u32) }
+    }
+
+    #[derive(Clone, Copy)]
+    pub enum SeekFrom { Start(u64), Current(i64), End(i64) }
+
+    pub trait Seek {
+        fn seek(&mut self, from: SeekFrom) -> Result<u64>;
+    }
+
+    impl Error {
+        pub fn kind(&self) -> ErrorKind {
+            let code = match self {
+                Error::Kind(kind) => return *kind,
+                Error::Os(code) => *code,
+            };
+            match code {
+                267 => ErrorKind::NotADirectory,
+                2 | 3 => ErrorKind::NotFound,
+                80 | 183 => ErrorKind::AlreadyExists,
+                5 => ErrorKind::PermissionDenied,
+                87 | 123 | 131 | 206 => ErrorKind::InvalidInput,
+                1113 => ErrorKind::InvalidData,
+                38 => ErrorKind::UnexpectedEof,
+                _ => ErrorKind::Other,
+            }
+        }
+
+        pub fn raw_os_error(&self) -> Option<i32> {
+            match self { Error::Os(code) => Some(*code as i32), Error::Kind(_) => None }
+        }
+    }
+
+    pub type Result<T> = core::Result<T, Error>;
+
+    pub trait Read {
+        fn read_to_end(&mut self, bytes: &mut crate::Vec<u8>) -> Result<usize>;
+    }
+
+    pub trait Write {
+        fn write_all(&mut self, bytes: &[u8]) -> Result<()>;
+    }
+
+    unsafe extern "Rattle" {
+        fn stderr_write(buffer: *const u8, len: usize) -> u32;
+    }
+
+    pub struct Stderr;
+    pub fn stderr() -> Stderr { Stderr }
+
+    impl Write for Stderr {
+        fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
+            if bytes.is_empty() { return Ok(()); }
+            let code = unsafe { stderr_write(&raw const bytes[0], bytes.len()) };
+            if code == 0 { Ok(()) } else { Err(Error::Os(code)) }
+        }
+    }
+}
+
+pub mod process {
+    #[derive(Clone, Copy)]
+    pub struct ExitCode(u8);
+
+    impl ExitCode {
+        pub const SUCCESS: ExitCode = ExitCode(0);
+        pub const FAILURE: ExitCode = ExitCode(1);
+        pub fn from(status: u8) -> ExitCode { ExitCode(status) }
+        pub fn to_u8(self) -> u8 { self.0 }
+    }
+}
+
+pub mod string {
+    use crate::Vec;
+
+    #[derive(Drop)]
+    pub struct String { bytes: Vec<u8> }
+
+    impl String {
+        pub fn new() -> String { String { bytes: Vec::new() } }
+
+        pub fn with_capacity(size: usize) -> String { String { bytes: Vec::with_capacity(size) } }
+        pub fn is_empty(&self) -> bool { self.bytes.is_empty() }
+        pub fn len(&self) -> usize { self.bytes.len() }
+        pub fn clear(&mut self) { self.bytes.clear(); }
+
+        pub fn to_ascii_lowercase(&self) -> String {
+            let mut out = String::with_capacity(self.len());
+            for &byte in self.as_bytes() {
+                // ASCII case conversion leaves every multibyte sequence intact.
+                out.bytes.push(if byte >= 65 && byte <= 90 { byte + 32 } else { byte });
+            }
+            out
+        }
+
+        // The caller must validate the entire initialized prefix.
+        pub(crate) unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String { String { bytes } }
+
+        pub fn from_utf8(bytes: Vec<u8>) -> Result<String, crate::str::Utf8Error> {
+            crate::str::from_utf8(bytes.as_slice())?;
+            Ok(String { bytes })
+        }
+
+        pub fn from(text: &str) -> String {
+            let mut s = String::new();
+            s.push_str(text);
+            s
+        }
+
+        pub fn push_str(&mut self, text: &str) { self.bytes.extend_from_copies(text.as_bytes()); }
+
+        pub fn as_bytes(&self) -> &[u8] { self.bytes.as_slice() }
+
+        pub fn as_str(&self) -> &str {
+            // Only UTF-8 text can be appended.
+            unsafe { core::RefStr::from_utf8_unchecked(self.as_bytes()) }
+        }
+    }
+
+    impl Clone for String {
+        fn clone(&self) -> Self { String::from(self.as_str()) }
+    }
+
+    impl PartialEq for String {
+        fn eq(&self, other: &Self) -> bool { self.as_str() == other.as_str() }
+    }
+    impl Eq for String {}
+
+    impl core::DerefStr for String {
+        fn deref(&self) -> &str { self.as_str() }
+    }
+}
+
+pub mod env {
+    pub use crate::decimal_arg;
+    use crate::Vec;
+    use crate::string::String;
+
+    unsafe extern "Rattle" {
+        fn arguments(buffer: *mut u8, capacity: u32) -> u32;
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct ArgsError;
+
+    #[derive(Drop)]
+    pub struct Args { bytes: Vec<u8>, start: usize }
+
+    pub fn try_args() -> Result<Args, ArgsError> {
+        let mut bytes: Vec<u8> = Vec::new();
+        let size = unsafe { arguments(bytes.data, 0) };
+        if size == u32::MAX { return Err(ArgsError); }
+        bytes.reserve_total(size as usize);
+        if unsafe { arguments(bytes.data, size) } != size { return Err(ArgsError); }
+        bytes.len = size as usize;
+        Ok(Args { bytes, start: 0 })
+    }
+
+    impl Args {
+        // The host checked UTF-16 and included a NUL after each word.
+        fn next_str(&mut self) -> Option<&str> {
+            let rest = self.bytes.as_slice().split_at(self.start).1;
+            let len = rest.iter().position(|b| *b == 0)?;
+            self.start += len + 1;
+            Some(unsafe { core::RefStr::from_utf8_unchecked(rest.split_at(len).0) })
+        }
+
+        pub fn next(&mut self) -> Option<String> {
+            Some(String::from(self.next_str()?))
+        }
+
+        pub fn skip(mut self, count: usize) -> Args {
+            let mut i: usize = 0;
+            while i < count {
+                if let None = self.next_str() { break; }
+                i += 1;
+            }
+            self
+        }
+
+        pub fn collect(mut self) -> Vec<String> {
+            let mut words = Vec::new();
+            while let Some(word) = self.next() { words.push(word); }
+            words
+        }
+    }
+}
+
+// Move each initialized element out exactly once so its Drop implementation runs.
+unsafe impl<T: core::Drop> vec::Element for T {
+    unsafe fn drop_elements(data: *mut Self, len: usize) {
+        let mut i: usize = 0;
+        while i < len {
+            let at = core::ptr::addr(data) + i * core::ptr::size_of::<Self>();
+            unsafe { let _ = crate::intrinsics::load(core::ptr::with_addr(data, at)); }
+            i += 1;
+        }
+    }
+}
+
+impl<T> Vec<T> {
+    pub fn pop(&mut self) -> Option<T> {
+        if self.len == 0 { return None; }
+        self.len -= 1;
+        let at = core::ptr::addr(self.data) + self.len * core::ptr::size_of::<T>();
+        Some(unsafe { crate::intrinsics::load(core::ptr::with_addr(self.data, at)) })
+    }
+}
+
+impl<T: Clone> Vec<T> {
+    pub fn extend_from_slice(&mut self, source: &[T]) {
+        self.reserve_total(self.len + source.len());
+        for value in source { self.push(value.clone()); }
+    }
+}
+
+impl<T: vec::Element> Vec<T> {
+    pub fn clear(&mut self) { self.truncate(0); }
+
+    pub fn truncate(&mut self, len: usize) {
+        if len >= self.len { return; }
+        let removed = self.len - len;
+        self.len = len;
+        let at = core::ptr::addr(self.data) + len * core::ptr::size_of::<T>();
+        unsafe { T::drop_elements(core::ptr::with_addr(self.data, at), removed); }
+    }
+}
+
+impl<T: Clone> Clone for Vec<T> {
+    fn clone(&self) -> Self {
+        let mut result = Vec::with_capacity(self.len);
+        let mut i = 0usize;
+        while i < self.len {
+            result.push(self[i].clone());
+            i += 1;
+        }
+        result
+    }
+}
+
+impl<T: PartialEq> PartialEq for Vec<T> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.len != other.len { return false; }
+        let mut i = 0usize;
+        while i < self.len {
+            if self[i] != other[i] { return false; }
+            i += 1;
+        }
+        true
+    }
+}
+impl<T: Eq> Eq for Vec<T> {}
+
+impl<T> iter::FromIterator<T> for Vec<T> {
+    fn from_iter<I>(items: I) -> Self
+    where
+        I: iter::IntoIterator<Item = T> + core::Drop,
+        I::IntoIter: core::Drop,
+    {
+        let mut result = Vec::new();
+        for item in items { result.push(item); }
+        result
+    }
+}
+
+pub trait ToVec<T> {
+    fn to_vec(self) -> Vec<T>;
+}
+
+impl<T: Clone> ToVec<T> for core::RefSlice<'_, T> {
+    fn to_vec(self) -> Vec<T> {
+        let mut result = Vec::with_capacity(self.len());
+        result.extend_from_slice(self);
+        result
+    }
+}
+
+pub trait ReplaceText {
+    fn replace(self, from: &str, to: &str) -> string::String;
+}
+
+pub trait ToString {
+    fn to_string(self) -> string::String;
+}
+
+pub mod prelude {
+    pub use crate::{ToVec, ReplaceText, ToString};
+    pub use core::{Drop, Fn, FnMut, FnOnce, Send, Sync};
+    pub fn drop<T: Drop>(_value: T) {}
+    pub use core::cmp::{Ord, PartialOrd};
+    pub use core::convert::{From, TryFrom};
+    pub use core::hash::Hash;
+    pub use core::iter::{Extend, FromIterator, IntoIterator, Iterator};
+    pub use crate::boxed::Box;
+    pub use crate::string::String;
+    pub use crate::{Vec, vec, format, Debug, matches, write, unreachable};
+}

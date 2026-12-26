@@ -1,0 +1,92 @@
+//! What a Windows path may start with: a drive, a share or a device.
+
+use core::hash::Hash;
+use crate::ffi::RefOsStr;
+use crate::fmt::Debug;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Prefix<'a> {
+    /// `\\?\name`. Windows takes what follows `\\?\` as it is.
+    Verbatim(RefOsStr<'a>),
+    /// `\\?\UNC\server\share`
+    VerbatimUnc(RefOsStr<'a>, RefOsStr<'a>),
+    /// `\\?\C:`. The letter is a capital.
+    VerbatimDisk(u8),
+    /// `\\.\name`
+    DeviceNs(RefOsStr<'a>),
+    /// `\\server\share`
+    Unc(RefOsStr<'a>, RefOsStr<'a>),
+    /// `C:`. The letter is a capital.
+    Disk(u8),
+}
+
+impl<'a> Prefix<'a> {
+    pub fn is_verbatim(&self) -> bool {
+        matches!(*self, Prefix::Verbatim(_) | Prefix::VerbatimUnc(_, _) | Prefix::VerbatimDisk(_))
+    }
+
+    pub(super) fn is_drive(&self) -> bool { matches!(*self, Prefix::Disk(_)) }
+
+    /// With its length.
+    pub(super) fn of(path: &'a [u8]) -> Option<(Prefix<'a>, usize)> {
+        if path.len() < 2 { return None; }
+        if !is_separator(path[0]) || !is_separator(path[1]) {
+            return Some((Prefix::Disk(drive(path, 0)?), 2));
+        }
+        if starts_with(path, b"\\\\?\\UNC\\") {
+            let (server, share, end) = pair(path, 8, true);
+            return Some((Prefix::VerbatimUnc(server, share), end));
+        }
+        if starts_with(path, b"\\\\?\\") {
+            if (path.len() == 6 || path.len() > 6 && path[6] == b'\\') && let Some(letter) = drive(path, 4) {
+                return Some((Prefix::VerbatimDisk(letter), 6));
+            }
+            let end = end_of_name(path, 4, true);
+            return Some((Prefix::Verbatim(between(path, 4, end)), end));
+        }
+        if path.len() > 3 && path[2] == b'.' && is_separator(path[3]) {
+            let end = end_of_name(path, 4, false);
+            return Some((Prefix::DeviceNs(between(path, 4, end)), end));
+        }
+        let (server, share, end) = pair(path, 2, false);
+        if server.as_bytes().is_empty() || share.as_bytes().is_empty() { return None; }
+        Some((Prefix::Unc(server, share), end))
+    }
+}
+
+pub(super) fn is_separator(byte: u8) -> bool { byte == b'\\' || byte == b'/' }
+
+/// In a verbatim path a slash is part of a name.
+pub(super) fn separates(byte: u8, is_verbatim: bool) -> bool { byte == b'\\' || !is_verbatim && byte == b'/' }
+
+fn starts_with(path: &[u8], start: &[u8]) -> bool {
+    path.len() >= start.len() && path.split_at(start.len()).0 == start
+}
+
+fn drive(path: &[u8], start: usize) -> Option<u8> {
+    if path.len() < start + 2 || path[start + 1] != b':' { return None; }
+    match path[start] {
+        letter @ b'A'..=b'Z' => Some(letter),
+        letter @ b'a'..=b'z' => Some(letter - 32),
+        _ => None,
+    }
+}
+
+fn end_of_name(path: &[u8], start: usize, is_verbatim: bool) -> usize {
+    let mut end = start;
+    while end < path.len() && !separates(path[end], is_verbatim) { end += 1; }
+    end
+}
+
+fn between(path: &[u8], start: usize, end: usize) -> RefOsStr<'_> {
+    RefOsStr::from_bytes(path.split_at(end).0.split_at(start).1)
+}
+
+/// The server, the share, and where they end.
+fn pair(path: &[u8], start: usize, is_verbatim: bool) -> (RefOsStr<'_>, RefOsStr<'_>, usize) {
+    let middle = end_of_name(path, start, is_verbatim);
+    let server = between(path, start, middle);
+    if middle == path.len() { return (server, RefOsStr::from_bytes(&[]), middle); }
+    let end = end_of_name(path, middle + 1, is_verbatim);
+    (server, between(path, middle + 1, end), if end == middle + 1 { middle } else { end })
+}

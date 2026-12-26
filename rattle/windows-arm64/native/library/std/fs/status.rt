@@ -1,0 +1,90 @@
+//! What Windows knows about a file.
+
+use os::windows::clock::{PER_SECOND, SECONDS_BEFORE_1970};
+use os::windows::file::{FOLDER, READ_ONLY, Status};
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::{FileType, Permissions};
+use crate::io::{self, Error, message};
+use crate::time::SystemTime;
+
+// The kinds, by the numbers that `FileType` has for them.
+pub(super) const REGULAR: u32 = 8;
+pub(super) const DIRECTORY: u32 = 4;
+const DEVICE: u32 = 2;
+pub(super) const SYMBOLIC_LINK: u32 = 10;
+
+#[derive(Clone, Copy)]
+pub struct Metadata {
+    status: Status,
+}
+
+impl Metadata {
+    pub(super) fn of(status: Status) -> Metadata {
+        Metadata { status }
+    }
+
+    pub(super) fn status(&self) -> Status {
+        self.status
+    }
+
+    fn kind(&self) -> u32 {
+        if !self.status.is_disk { return DEVICE; }
+        if self.status.is_link() { return SYMBOLIC_LINK; }
+        if self.status.attributes & FOLDER != 0 { DIRECTORY } else { REGULAR }
+    }
+
+    pub fn is_file(&self) -> bool {
+        self.kind() == REGULAR
+    }
+
+    pub fn is_dir(&self) -> bool {
+        self.kind() == DIRECTORY
+    }
+
+    /// Also for a junction.
+    pub fn is_symlink(&self) -> bool {
+        self.kind() == SYMBOLIC_LINK
+    }
+
+    pub fn len(&self) -> u64 {
+        self.status.size
+    }
+
+    pub fn file_type(&self) -> FileType {
+        FileType(self.kind())
+    }
+
+    pub fn permissions(&self) -> Permissions {
+        Permissions { is_read_only: self.status.attributes & READ_ONLY != 0 }
+    }
+
+    pub fn modified(&self) -> io::Result<SystemTime> {
+        time_of(self.status.written)
+    }
+
+    pub fn accessed(&self) -> io::Result<SystemTime> {
+        time_of(self.status.accessed)
+    }
+
+    pub fn created(&self) -> io::Result<SystemTime> {
+        time_of(self.status.created)
+    }
+}
+
+fn time_of(time: u64) -> io::Result<SystemTime> {
+    if time == 0 {
+        return Err(Error::with_message(message!(Unsupported, "this time is not available for the file")));
+    }
+    Ok(SystemTime::from_unix((time / PER_SECOND).cast_signed() - SECONDS_BEFORE_1970, time % PER_SECOND * 100))
+}
+
+impl Debug for Metadata {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Metadata")
+            .field("file_type", &self.file_type())
+            .field("permissions", &self.permissions())
+            .field("len", &self.status.size)
+            .finish_non_exhaustive()
+    }
+}

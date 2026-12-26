@@ -1,0 +1,467 @@
+#[lang = "copy"] pub trait Copy {}
+#[lang = "sync"] pub unsafe trait Sync {}
+#[lang = "send"] pub unsafe trait Send {}
+#[lang = "clone"] pub trait Clone { fn clone(&self) -> Self; }
+#[lang = "clone_for_copy"]
+impl<T: Copy> Clone for T {
+    fn clone(&self) -> T { *self }
+}
+#[lang = "deref"] pub trait Deref {
+    type Target;
+    fn deref(&self) -> &Self::Target;
+}
+#[lang = "drop"] pub trait Drop<level m> { fn drop(&mut self); }
+#[lang = "drop_for_copy"]
+impl<T: Copy> Drop for T { fn drop(&mut self) {} }
+#[lang = "drop_for_mut"]
+impl<T> Drop for &mut T { fn drop(&mut self) {} }
+
+#[lang = "ref_str"]
+#[derive(Clone, Copy)]
+pub struct RefStr<'a> { bytes: &'a [u8] }
+
+impl<'a> RefStr<'a> {
+    // The caller must guarantee valid UTF-8 for the lifetime of the slice.
+    pub unsafe fn from_utf8_unchecked(bytes: &'a [u8]) -> &'a str { RefStr { bytes } }
+    pub fn as_bytes(self) -> &'a [u8] { self.bytes }
+    pub fn len(self) -> usize { self.bytes.len() }
+    pub fn is_empty(self) -> bool { self.bytes.is_empty() }
+}
+
+impl PartialEq for RefStr<'_> {
+    fn eq(&self, other: &Self) -> bool { self.bytes == other.bytes }
+}
+
+#[lang = "deref_str"]
+pub trait DerefStr {
+    fn deref(&self) -> &str;
+}
+
+#[lang = "ref_slice"]
+pub struct RefSlice<'a, T> { start: *const T, len: usize }
+
+#[lang = "mut_slice"]
+pub struct MutSlice<'a, T> { start: *mut T, len: usize }
+
+impl<T> Copy for RefSlice<'_, T> {}
+unsafe impl<T: Sync> Sync for RefSlice<'_, T> {}
+
+impl<'a, T> RefSlice<'a, T> {
+    pub fn len(&self) -> usize { self.len }
+    pub fn is_empty(&self) -> bool { self.len == 0 }
+
+    pub fn split_at_checked(self, middle: usize) -> Option<(&'a [T], &'a [T])> {
+        if middle > self.len { None } else { Some(self.split_at(middle)) }
+    }
+
+    pub fn iter(self) -> SliceIter<'a, T> { SliceIter { slice: self, next: 0 } }
+
+    pub fn split_at(self, middle: usize) -> (&'a [T], &'a [T]) {
+        // Checked subtraction rejects a split past the end before forming the pointer.
+        let tail = self.len - middle;
+        let address = ptr::addr(self.start) + middle * ptr::size_of::<T>();
+        (
+            RefSlice { start: self.start, len: middle },
+            RefSlice { start: ptr::with_addr(self.start, address), len: tail },
+        )
+    }
+}
+
+impl<'a> RefSlice<'a, u8> {
+    pub fn strip_prefix(self, prefix: &[u8]) -> Option<&'a [u8]> {
+        let (head, rest) = self.split_at_checked(prefix.len())?;
+        if head == prefix { Some(rest) } else { None }
+    }
+}
+
+#[derive(Drop)]
+pub struct SliceIter<'a, T> { slice: &'a [T], next: usize }
+
+impl<'a, T> SliceIter<'a, T> {
+    pub fn position<F: FnMut(&'a T) -> bool>(&mut self, mut test: F) -> Option<usize> {
+        let start = self.next;
+        while self.next < self.slice.len() {
+            let at = self.next;
+            self.next += 1;
+            if test(&self.slice[at]) { return Some(at - start); }
+        }
+        None
+    }
+}
+
+#[lang = "deref_slice"]
+pub trait DerefSlice {
+    type Elem;
+    fn deref(&self) -> &[Self::Elem];
+}
+
+#[lang = "deref_slice_mut"]
+pub trait DerefSliceMut: DerefSlice {
+    fn deref_mut(&mut self) -> &mut [Self::Elem];
+}
+
+// The caller owns a buffer of len elements for the lifetime of the slice.
+pub unsafe fn slice<'a, T>(start: *const T, len: usize) -> &'a [T] {
+    RefSlice { start, len }
+}
+
+pub unsafe fn slice_mut<'a, T>(start: *mut T, len: usize) -> &'a mut [T] {
+    MutSlice { start, len }
+}
+
+impl<'a, T> MutSlice<'a, T> {
+    pub fn len(&self) -> usize { self.len }
+
+    pub fn split_at_mut(self, middle: usize) -> (&'a mut [T], &'a mut [T]) {
+        let MutSlice { start, len } = self;
+        let tail = len - middle;
+        let address = ptr::addr(start) + middle * ptr::size_of::<T>();
+        (
+            MutSlice { start, len: middle },
+            MutSlice { start: ptr::with_addr(start, address), len: tail },
+        )
+    }
+}
+
+#[intrinsic = "abort"]
+pub fn abort() -> !;
+
+impl<'a, T: Copy> MutSlice<'a, T> {
+    pub fn fill(self, value: T) {
+        let mut i: usize = 0;
+        while i < self.len {
+            self[i] = value;
+            i += 1;
+        }
+    }
+
+    pub fn copy_from_slice(self, source: &[T]) {
+        if self.len != source.len { abort(); }
+        let bytes = self.len * ptr::size_of::<T>();
+        if bytes != 0 {
+            unsafe { ptr::copy_nonoverlapping(self.start, source.start, bytes); }
+        }
+    }
+}
+
+impl usize {
+    pub const MAX: usize = 0xffff_ffff_ffff_ffff;
+
+    pub fn checked_add(self, right: usize) -> Option<usize> {
+        if right > usize::MAX - self { None } else { Some(self + right) }
+    }
+
+    pub fn saturating_add(self, right: usize) -> usize {
+        if right > usize::MAX - self { usize::MAX } else { self + right }
+    }
+
+    pub fn saturating_sub(self, other: usize) -> usize {
+        if self < other { 0 } else { self - other }
+    }
+
+    pub fn min(self, other: usize) -> usize {
+        if self < other { self } else { other }
+    }
+}
+
+impl u16 {
+    pub fn leading_zeros(self) -> u32 { leading_zeros(self) as u32 }
+    pub fn wrapping_add(self, right: u16) -> u16 { wrap_add(self, right) }
+
+    pub fn to_le_bytes(self) -> [u8; 2] {
+        [(self & 255) as u8, (self >> 8) as u8]
+    }
+}
+
+#[lang = "result"]
+#[derive(Drop)]
+pub enum Result<T, E> { Ok(T), Err(E) }
+
+#[lang = "option"]
+#[derive(Drop)]
+pub enum Option<T> { None, Some(T) }
+
+#[lang = "prelude"]
+pub mod prelude {
+    pub use crate::Clone;
+    pub use crate::Copy;
+    pub use crate::{Default, Eq, PartialEq};
+    pub use crate::Result;
+    pub use crate::Result::{Ok, Err};
+    pub use crate::Option;
+    pub use crate::Option::{None, Some};
+}
+
+pub mod ptr {
+    #[intrinsic = "addr"]
+    pub fn addr<T>(pointer: *const T) -> usize;
+
+    #[intrinsic = "with_addr"]
+    pub fn with_addr<T>(pointer: *const T, address: usize) -> *mut T;
+
+    #[intrinsic = "size_of"]
+    pub fn size_of<T>() -> usize;
+
+    #[intrinsic = "copy_bytes"]
+    pub unsafe fn copy_bytes<T>(target: *mut T, source: *const T, bytes: usize);
+
+    #[intrinsic = "copy_nonoverlapping"]
+    pub unsafe fn copy_nonoverlapping<T>(target: *mut T, source: *const T, bytes: usize);
+
+    #[intrinsic = "fill_bytes"]
+    pub unsafe fn fill_bytes<T>(target: *mut T, byte: u8, bytes: usize);
+}
+
+#[lang = "fn_once"]
+pub trait FnOnce<level m, A> {
+    type Output;
+    fn call_once(self, args: A) -> Self::Output;
+}
+
+#[lang = "fn_mut"]
+pub trait FnMut<level m, A> {
+    type Output;
+    fn call_mut(&mut self, args: A) -> Self::Output;
+}
+
+#[lang = "fn"]
+pub trait Fn<level m, A> {
+    type Output;
+    fn call(&self, args: A) -> Self::Output;
+}
+
+impl<T, E> Result<T, E> {
+    pub fn map_err<U, F: Fn(E) -> U>(self, convert: F) -> Result<T, U> {
+        match self { Ok(value) => Ok(value), Err(error) => Err(convert(error)) }
+    }
+}
+
+impl<T, E: Copy> Result<T, E> {
+    pub fn is_ok_and<F: Fn(T) -> bool>(self, test: F) -> bool {
+        match self { Ok(value) => test(value), Err(_) => false }
+    }
+
+    pub fn ok(self) -> Option<T> {
+        match self { Ok(value) => Some(value), Err(_) => None }
+    }
+}
+
+impl<T: Drop> Option<T> {
+    pub fn unwrap_or(self, default: T) -> T {
+        match self { Some(value) => value, None => default }
+    }
+}
+
+impl<T: Drop> Option<T> {
+    pub fn map_or<U: Copy, F: Fn(T) -> U>(self, default: U, f: F) -> U {
+        match self { Some(value) => f(value), None => default }
+    }
+
+    pub fn get_or_insert_with<F: Fn() -> T>(&mut self, f: F) -> &mut T {
+        if let None = self { *self = Some(f()); }
+        match self {
+            Some(value) => value,
+            None => abort(),
+        }
+    }
+}
+
+#[lang = "range"]
+pub struct Range<T> { pub start: T, pub end: T }
+#[lang = "range_from"]
+pub struct RangeFrom<T> { pub start: T }
+#[lang = "range_to"]
+pub struct RangeTo<T> { pub end: T }
+
+pub trait SliceRange {
+    fn bounds(self, len: usize) -> (usize, usize);
+}
+
+impl SliceRange for Range<usize> {
+    fn bounds(self, len: usize) -> (usize, usize) { (self.start, self.end) }
+}
+
+impl SliceRange for RangeTo<usize> {
+    fn bounds(self, len: usize) -> (usize, usize) { (0, self.end) }
+}
+
+impl SliceRange for RangeFrom<usize> {
+    fn bounds(self, len: usize) -> (usize, usize) { (self.start, len) }
+}
+
+#[lang = "subslice"]
+pub trait SliceIndex<S> {
+    fn index(self, slice: S) -> S;
+}
+
+#[lang = "checked_subslice"]
+pub fn checked_subslice<I: SliceIndex<S>, S>(range: I, slice: S) -> S {
+    range.index(slice)
+}
+
+impl<'a, T> SliceIndex<&'a [T]> for Range<usize> {
+    fn index(self, slice: &'a [T]) -> &'a [T] {
+        slice.split_at(self.end).0.split_at(self.start).1
+    }
+}
+
+impl<'a, T> SliceIndex<&'a [T]> for RangeTo<usize> {
+    fn index(self, slice: &'a [T]) -> &'a [T] {
+        slice.split_at(self.end).0
+    }
+}
+
+impl<'a, T> SliceIndex<&'a [T]> for RangeFrom<usize> {
+    fn index(self, slice: &'a [T]) -> &'a [T] {
+        slice.split_at(self.start).1
+    }
+}
+
+impl<'a, T> SliceIndex<&'a mut [T]> for Range<usize> {
+    fn index(self, slice: &'a mut [T]) -> &'a mut [T] {
+        slice.split_at_mut(self.end).0.split_at_mut(self.start).1
+    }
+}
+
+impl<'a, T> SliceIndex<&'a mut [T]> for RangeTo<usize> {
+    fn index(self, slice: &'a mut [T]) -> &'a mut [T] {
+        slice.split_at_mut(self.end).0
+    }
+}
+
+impl<'a, T> SliceIndex<&'a mut [T]> for RangeFrom<usize> {
+    fn index(self, slice: &'a mut [T]) -> &'a mut [T] {
+        slice.split_at_mut(self.start).1
+    }
+}
+
+impl<T, const N: usize> [T; N] {
+    pub fn as_slice(&self) -> &[T] { self }
+}
+
+#[lang = "partial_eq"]
+pub trait PartialEq {
+    fn eq(&self, other: &Self) -> bool;
+    final fn ne(&self, other: &Self) -> bool { !self.eq(other) }
+}
+
+#[lang = "eq"]
+pub trait Eq: PartialEq {}
+
+#[lang = "default"]
+pub trait Default {
+    fn default() -> Self;
+}
+
+impl PartialEq for u8 {
+    fn eq(&self, other: &Self) -> bool { *self == *other }
+}
+
+impl<T: PartialEq> PartialEq for RefSlice<'_, T> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.len != other.len { return false; }
+        let mut i: usize = 0;
+        while i < self.len {
+            if self[i] != other[i] { return false; }
+            i += 1;
+        }
+        true
+    }
+}
+
+impl u32 {
+    pub const MAX: u32 = 0xffff_ffff;
+    pub fn trailing_zeros(self) -> u32 { trailing_zeros(self) }
+
+    pub fn saturating_sub(self, right: u32) -> u32 {
+        if self < right { 0 } else { self - right }
+    }
+
+    pub fn to_be_bytes(self) -> [u8; 4] {
+        [(self >> 24) as u8, ((self >> 16) & 255) as u8,
+         ((self >> 8) & 255) as u8, (self & 255) as u8]
+    }
+}
+
+#[intrinsic = "wrapping_add"]
+fn wrap_add<T>(left: T, right: T) -> T;
+#[intrinsic = "wrapping_sub"]
+fn wrap_sub<T>(left: T, right: T) -> T;
+#[intrinsic = "wrapping_mul"]
+fn wrap_mul<T>(left: T, right: T) -> T;
+
+impl usize {
+    pub fn wrapping_add(self, right: usize) -> usize { wrap_add(self, right) }
+    pub fn wrapping_sub(self, right: usize) -> usize { wrap_sub(self, right) }
+    pub fn wrapping_mul(self, right: usize) -> usize { wrap_mul(self, right) }
+    pub fn max(self, other: usize) -> usize { if self > other { self } else { other } }
+}
+
+impl u32 {
+    pub fn wrapping_add(self, right: u32) -> u32 { wrap_add(self, right) }
+    pub fn wrapping_sub(self, right: u32) -> u32 { wrap_sub(self, right) }
+    pub fn wrapping_mul(self, right: u32) -> u32 { wrap_mul(self, right) }
+    pub fn max(self, other: u32) -> u32 { if self > other { self } else { other } }
+    pub fn min(self, other: u32) -> u32 { if self < other { self } else { other } }
+}
+
+impl u64 {
+    pub const MAX: u64 = 0xffff_ffff_ffff_ffff;
+
+    pub fn checked_sub(self, right: u64) -> Option<u64> {
+        if self < right { None } else { Some(self - right) }
+    }
+
+    pub fn abs_diff(self, right: u64) -> u64 {
+        if self < right { right - self } else { self - right }
+    }
+
+    pub fn from_le_bytes(bytes: [u8; 8]) -> u64 {
+        let mut value: u64 = 0;
+        let mut i: usize = 0;
+        while i < 8 {
+            value |= (bytes[i] as u64) << (8 * i);
+            i += 1;
+        }
+        value
+    }
+
+    pub fn to_le_bytes(self) -> [u8; 8] {
+        let mut bytes = [0u8; 8];
+        let mut i: usize = 0;
+        while i < 8 {
+            bytes[i] = ((self >> (8 * i)) & 255) as u8;
+            i += 1;
+        }
+        bytes
+    }
+
+    pub fn wrapping_add(self, right: u64) -> u64 { wrap_add(self, right) }
+    pub fn wrapping_sub(self, right: u64) -> u64 { wrap_sub(self, right) }
+    pub fn wrapping_mul(self, right: u64) -> u64 { wrap_mul(self, right) }
+    pub fn max(self, other: u64) -> u64 { if self > other { self } else { other } }
+    pub fn min(self, other: u64) -> u64 { if self < other { self } else { other } }
+}
+
+pub mod marker {
+    #[lang = "model"]
+    pub trait Model {}
+}
+
+#[intrinsic = "bit_cast"]
+fn bit_cast<From, To>(value: From) -> To;
+
+impl f32 {
+    pub fn to_bits(self) -> u32 { bit_cast(self) }
+}
+
+#[intrinsic = "leading_zeros"]
+#[lang = "leading_zeros"]
+fn leading_zeros<T>(value: T) -> T;
+
+impl usize {
+    pub fn leading_zeros(self) -> u32 { leading_zeros(self) as u32 }
+}
+
+#[intrinsic = "trailing_zeros"]
+fn trailing_zeros<T>(value: T) -> T;

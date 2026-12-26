@@ -1,0 +1,49 @@
+#![targets("aarch64-windows")]
+use stack::{Machine, Stack, Step};
+use std::sync::Arc;
+
+struct Depth { resumed: usize }
+
+impl Machine<usize> for Depth {
+    type Frame = usize;
+    type Value = usize;
+
+    fn start(&mut self, n: usize) -> Step<usize, usize, usize> {
+        if n == 0 { return Step::Done(0); }
+        if n % 2 == 0 { return Step::Tail(n - 1); }
+        Step::Call(n - 1, n)
+    }
+
+    fn resume(&mut self, frame: usize, value: usize) -> Step<usize, usize, usize> {
+        self.resumed += 1;
+        Step::Done(value + frame)
+    }
+}
+
+fn main() -> u8 {
+    // The bottom frame lives in an Option. The others move through a growing vector.
+    let owner = Arc::new(42u8);
+    {
+        let mut frames = Stack::new();
+        if !frames.is_empty() || frames.pop().is_some() { return 1; }
+        for i in 0..1024usize { frames.push((i, owner.clone())); }
+        if Arc::strong_count(&owner) != 1025 { return 2; }
+        for i in 0..1024usize {
+            let Some((n, value)) = frames.pop() else { return 3; };
+            if n != 1023 - i || *value != 42 { return 4; }
+        }
+        if !frames.is_empty() { return 5; }
+        frames.push((0, owner.clone()));
+        frames.push((1, owner.clone()));
+    }
+    if Arc::strong_count(&owner) != 1 { return 6; }
+
+    // The first n odd integers sum to n squared. A native recursive call
+    // per step would exhaust the Windows stack at this depth.
+    let mut machine = Depth { resumed: 0 };
+    if stack::run(&mut machine, 100000usize) != 2500000000usize { return 7; }
+    if machine.resumed != 50000 { return 8; }
+    if stack::run_total(&mut machine, 100usize) != 2500 { return 9; }
+    if machine.resumed != 50050 { return 10; }
+    42
+}

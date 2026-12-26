@@ -1,0 +1,63 @@
+//! Changing a file's times.
+
+use os::windows::clock::{PER_SECOND, SECONDS_BEFORE_1970};
+use os::windows::file;
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::File;
+use crate::io::{self, Error, message};
+use crate::os::windows::error_of;
+use crate::time::SystemTime;
+
+/// The times to change.
+#[derive(Clone, Copy, Default)]
+pub struct FileTimes {
+    accessed: Option<SystemTime>,
+    modified: Option<SystemTime>,
+}
+
+impl FileTimes {
+    pub fn new() -> FileTimes {
+        FileTimes { accessed: None, modified: None }
+    }
+
+    pub fn set_accessed(self, time: SystemTime) -> FileTimes {
+        FileTimes { accessed: Some(time), ..self }
+    }
+
+    pub fn set_modified(self, time: SystemTime) -> FileTimes {
+        FileTimes { modified: Some(time), ..self }
+    }
+}
+
+impl Debug for FileTimes {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileTimes").field("accessed", &self.accessed).field("modified", &self.modified).finish()
+    }
+}
+
+impl File {
+    /// In steps of 100 ns. The file has to be open for writing.
+    #[partial]
+    #[unconfined]
+    pub fn set_times(&self, times: FileTimes) -> io::Result<()> {
+        file::set_times(self.descriptor(), encode(times.accessed)?, encode(times.modified)?).map_err(error_of)
+    }
+
+    #[partial]
+    #[unconfined]
+    pub fn set_modified(&self, time: SystemTime) -> io::Result<()> {
+        self.set_times(FileTimes::new().set_modified(time))
+    }
+}
+
+/// Windows counts from 1601. A 0 would mean no change, and more than an `i64` something else.
+fn encode(time: Option<SystemTime>) -> io::Result<Option<u64>> {
+    let Some(time) = time else { return Ok(None) };
+    let (seconds, nanoseconds) = time.to_unix();
+    let most = i64::MAX / PER_SECOND.cast_signed() - 1 - SECONDS_BEFORE_1970;
+    if seconds < -SECONDS_BEFORE_1970 || seconds > most {
+        return Err(Error::with_message(message!(InvalidInput, "Windows has no such time for a file")));
+    }
+    let units = (seconds + SECONDS_BEFORE_1970).cast_unsigned() * PER_SECOND + nanoseconds as u64 / 100;
+    Ok(Some(if units == 0 { 1 } else { units }))
+}

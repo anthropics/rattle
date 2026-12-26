@@ -1,0 +1,285 @@
+//! Eager display formatting for bootstrap diagnostics. The reference macro
+//! expander parses the template and borrows the arguments before these calls.
+use crate::string::String;
+use crate::io::ErrorKind;
+
+#[macro_export]
+macro_rules! eager_args {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # format_args $crate::fmt::eager };
+}
+
+#[macro_export]
+macro_rules! format {
+    ($($input:tt)*) => {{
+        let text = $crate::fmt::eager::format($crate::eager_args!($($input)*));
+        text
+    }};
+}
+
+#[macro_export]
+macro_rules! unreachable {
+    () => { core::abort() };
+}
+
+#[macro_export]
+macro_rules! matches {
+    ($value:expr, $pattern:pat $(if $guard:expr)? $(,)?) => {
+        match $value { $pattern $(if $guard)? => true, _ => false }
+    };
+}
+
+#[macro_export]
+macro_rules! write {
+    ($f:expr, $($input:tt)*) => {{
+        let text = $crate::format!($($input)*);
+        $f.write_str(text.as_str())
+    }};
+}
+
+#[macro_export]
+macro_rules! Debug {
+    derive() ($item:item) => { builtin # derive_debug $crate::fmt };
+}
+
+#[derive(Clone, Copy)]
+pub struct Error;
+pub type Result = core::Result<(), Error>;
+
+pub struct Formatter<'a> { out: &'a mut String }
+
+impl Formatter<'_> {
+    pub fn write_str(&mut self, text: &str) -> Result {
+        self.out.push_str(text);
+        Ok(())
+    }
+}
+
+pub trait Debug {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+
+impl<A: Debug, B: Debug> Debug for (A, B) {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("(")?;
+        self.0.fmt(f)?;
+        f.write_str(", ")?;
+        self.1.fmt(f)?;
+        f.write_str(")")
+    }
+}
+
+impl<T: Debug> Debug for crate::Vec<T> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("[")?;
+        let mut i = 0usize;
+        while i < self.len() {
+            if i != 0 { f.write_str(", ")?; }
+            self[i].fmt(f)?;
+            i += 1;
+        }
+        f.write_str("]")
+    }
+}
+
+// The reference derive emits these calls for named and tuple fields.
+pub mod derived {
+    use super::{Debug, Formatter, Result};
+
+    fn field<T: Debug>(f: &mut Formatter<'_>, label: &str, value: &T) -> Result {
+        if !label.is_empty() {
+            f.write_str(label)?;
+            f.write_str(": ")?;
+        }
+        value.fmt(f)
+    }
+
+    pub fn first<T: Debug>(f: &mut Formatter<'_>, name: &str, label: &str, value: &T) -> Result {
+        f.write_str(name)?;
+        f.write_str(if label.is_empty() { "(" } else { " { " })?;
+        field(f, label, value)
+    }
+
+    pub fn next<T: Debug>(previous: Result, f: &mut Formatter<'_>, label: &str, value: &T) -> Result {
+        previous?;
+        f.write_str(", ")?;
+        field(f, label, value)
+    }
+
+    pub fn last(previous: Result, f: &mut Formatter<'_>, named: bool) -> Result {
+        previous?;
+        f.write_str(if named { " }" } else { ")" })
+    }
+}
+
+pub mod eager {
+    use crate::string::String;
+    use super::{Debug, Display, Formatter};
+
+    #[derive(Drop)]
+    pub struct Arguments { shown: String }
+
+    impl Arguments {
+        pub fn new(start: &str) -> Arguments { Arguments { shown: String::from(start) } }
+
+        pub fn debug<T: Debug>(mut self, value: &T, after: &str) -> Self {
+            let mut f = Formatter { out: &mut self.shown };
+            if let Err(_) = value.fmt(&mut f) { core::abort(); }
+            self.shown.push_str(after);
+            self
+        }
+
+        pub fn display<T: Display>(mut self, value: &T, after: &str) -> Self {
+            let mut f = Formatter { out: &mut self.shown };
+            if let Err(_) = Display::fmt(value, &mut f) { core::abort(); }
+            self.shown.push_str(after);
+            self
+        }
+    }
+
+    pub fn format(arguments: Arguments) -> String { arguments.shown }
+}
+
+pub trait Display {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+
+// Copy UTF-8 runs intact. ASCII escapes always start and end at character boundaries.
+impl Debug for core::RefStr<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        let bytes = self.as_bytes();
+        let mut start = 0usize;
+        let mut i = 0usize;
+        f.write_str("\"")?;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b == 34 || b == 92 || b < 32 || b == 127 {
+                f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&bytes[start..i]) })?;
+                match b {
+                    34 => f.write_str("\\\"")?,
+                    92 => f.write_str("\\\\")?,
+                    9 => f.write_str("\\t")?,
+                    10 => f.write_str("\\n")?,
+                    13 => f.write_str("\\r")?,
+                    0 => f.write_str("\\0")?,
+                    _ => {
+                        let hex: &[u8] = b"0123456789abcdef";
+                        let digits = [hex[(b >> 4) as usize], hex[(b & 15) as usize]];
+                        let first = if b < 16 { 1usize } else { 0usize };
+                        f.write_str("\\u{")?;
+                        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&digits[first..]) })?;
+                        f.write_str("}")?;
+                    }
+                }
+                start = i + 1;
+            }
+            i += 1;
+        }
+        f.write_str(unsafe { core::RefStr::from_utf8_unchecked(&bytes[start..]) })?;
+        f.write_str("\"")
+    }
+}
+
+impl Display for core::RefStr<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_str(*self) }
+}
+
+impl Debug for String {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Debug::fmt(&self.as_str(), f) }
+}
+
+impl Display for String {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_str(self.as_str()) }
+}
+
+impl<T: Display> Display for &T {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Display::fmt(*self, f) }
+}
+
+impl Display for crate::io::Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        let message = match self.kind() {
+            ErrorKind::NotFound => "file or path not found",
+            ErrorKind::AlreadyExists => "file already exists",
+            ErrorKind::PermissionDenied => "access denied",
+            ErrorKind::InvalidInput => "invalid input",
+            ErrorKind::InvalidData => "invalid data",
+            ErrorKind::UnexpectedEof => "unexpected end of file",
+            ErrorKind::IsADirectory => "is a directory",
+            ErrorKind::NotADirectory => "not a directory",
+            ErrorKind::Other => "I/O failure",
+        };
+        let out = &mut *f.out;
+        out.push_str(message);
+        if let Some(code) = self.raw_os_error() {
+            out.push_str(" (Windows error ");
+            decimal(code as u32 as u64, out);
+            out.push_str(")");
+        }
+        Ok(())
+    }
+}
+
+fn decimal(mut value: u64, out: &mut String) {
+    let mut digits = [0u8; 20];
+    let mut start: usize = 20;
+    loop {
+        start -= 1;
+        digits[start] = 48 + (value % 10) as u8;
+        value /= 10;
+        if value == 0 { break; }
+    }
+    // Only ASCII decimal digits were stored in the suffix.
+    let bytes: &[u8] = &digits;
+    out.push_str(unsafe { core::RefStr::from_utf8_unchecked(bytes.split_at(start).1) });
+}
+
+macro_rules! unsigned {
+    ($ty:ty) => {
+        impl Debug for $ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                Display::fmt(self, f)
+            }
+        }
+        impl Display for $ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                decimal(*self as u64, f.out);
+                Ok(())
+            }
+        }
+    };
+}
+
+macro_rules! signed {
+    ($ty:ty) => {
+        impl Debug for $ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                Display::fmt(self, f)
+            }
+        }
+        impl Display for $ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                let out = &mut *f.out;
+                let value = *self as i64;
+                if value < 0 {
+                    out.push_str("-");
+                    // The magnitude of i64::MIN fits only after conversion to u64.
+                    decimal((-(value + 1)) as u64 + 1, out);
+                } else {
+                    decimal(value as u64, out);
+                }
+                Ok(())
+            }
+        }
+    };
+}
+
+unsigned!(u8);
+unsigned!(u16);
+unsigned!(u32);
+unsigned!(u64);
+unsigned!(usize);
+signed!(i8);
+signed!(i16);
+signed!(i32);
+signed!(i64);
+signed!(isize);

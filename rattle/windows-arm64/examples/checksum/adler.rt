@@ -1,0 +1,14 @@
+// Update a packed Adler-32 checksum. The initial value is 1.
+// The caller supplies length readable bytes.
+pub unsafe fn update(state: u32, data: *mut u8, length: u32) -> u32 {
+    let mut a: u32 = state & 65535;
+    let mut b: u32 = state >> 16;
+    let mut i: u32 = 0;
+    while i < length {
+        let byte = unsafe { *std::heap::at(data, i as usize) };
+        a = (a + (byte as u32)) % 65521;
+        b = (b + a) % 65521;
+        i = i + 1;
+    }
+    (b << 16) | a
+}

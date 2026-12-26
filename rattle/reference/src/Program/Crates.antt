@@ -7,6 +7,7 @@ from Rattle.syntax.specs.Characters use has_forbidden
 from RattleDenotation.Platform use SystemCall
 from RattleDenotation.Program use Program
 from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Target use Platform, x64_linux
 use RattleLanguage.Syntax as Mir
 from RattleReference.Checks.Layouts use check_layouts
 from RattleReference.Names.Crates use Crate, add_crate, main_of
@@ -16,7 +17,7 @@ from RattleReference.Prelude use
     List, Option, Result, String, [], for_each, invalid, is_empty, none, not, pure, require,
     try_flat_map, ◌&&◌, ◌++◌, ◌>>=◌, ◌>>◌, ◌∷◌
 from RattleReference.Program.Definitions use define
-from RattleReference.Program.Linking use Compiled, link, no_crates
+from RattleReference.Program.Linking use Compiled, link, no_crates_for
 from RattleReference.Traits use normalize_fully, param_env
 from RattleReference.Types use leaf, of_scalar, same
 
@@ -50,11 +51,19 @@ compile_all earlier [] = pure earlier
 compile_all earlier (first ∷ rest) = do compile_all (← compile_crate earlier first) rest
 
 -- Each crate comes after those that it uses. The first is core, and the last has `main`.
+abbrev pub compile_for :
+    Platform
+    → CompilationConfig
+    → EffortConfig
+    → (system_calls : String → Option SystemCall) → List Crate
+    → Result (Program × Mir.FunctionId)
+compile_for platform limits effort system_calls sources = do
+  crates ← compile_all (no_crates_for platform limits effort) sources
+  pure (link system_calls crates, (← main_id crates))
+
 abbrev pub compile :
     CompilationConfig
     → EffortConfig
     → (system_calls : String → Option SystemCall) → List Crate
     → Result (Program × Mir.FunctionId)
-compile limits effort system_calls sources = do
-  crates ← compile_all (no_crates limits effort) sources
-  pure (link system_calls crates, (← main_id crates))
+compile = compile_for x64_linux

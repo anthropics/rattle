@@ -1,0 +1,13 @@
+//= Borrows(UseOfMoved
+#[derive(Drop)]
+struct Name {
+    text: String,
+}
+
+fn take(name: Name) {}
+
+fn main() {
+    let name = Name { text: String::from("x") };
+    take(name);
+    take(name);
+}

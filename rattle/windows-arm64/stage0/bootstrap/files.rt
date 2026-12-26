@@ -1,0 +1,59 @@
+#![targets("aarch64-windows")]
+
+use file_header::{Header, push_versions, split_versions};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let Ok(args) = std::env::try_args() else { return ExitCode::FAILURE; };
+    let words: Vec<String> = args.skip(1).collect();
+    ExitCode::from(run(&words))
+}
+
+fn run(words: &[String]) -> u8 {
+    if words.len() != 2 { return 1; }
+    let input = words[0].as_str();
+    let output = words[1].as_str();
+    let Ok(source) = fs::read_to_string(input) else { return 2; };
+
+    // An embedded NUL must not turn a different name into this existing path.
+    let mut invalid = String::from(input);
+    invalid.push_str("\0ignored");
+    let Err(error) = File::open(invalid.as_str()) else { return 3; };
+    let Some(123) = error.raw_os_error() else { return 3; }; // ERROR_INVALID_NAME
+
+    // Use the compiler's framing with a synthetic version block and source payload.
+    let compiler: &[u8] = b"stage0";
+    let kind: &[u8] = b"source";
+    let versions: &[u8] = b"\x00\xff\x01";
+    let mut head = Header { compiler, kind }.to_bytes();
+    push_versions(&mut head, versions);
+    {
+        let Ok(mut file) = File::create_new(output) else { return 4; };
+        if let Err(_) = file.write_all(head.as_slice()) { return 5; }
+        if let Err(_) = file.write_all(source.as_bytes()) { return 6; }
+    }
+
+    let Ok(bytes) = fs::read(output) else { return 7; };
+    let Some((header, rest)) = Header::split(bytes.as_slice()) else { return 8; };
+    if header.compiler != compiler || header.kind != kind { return 9; }
+    let Some((saved, payload)) = split_versions(rest) else { return 10; };
+    if saved != versions || payload != source.as_bytes() { return 11; }
+
+    // Read again into a nonempty vector. A second read at EOF appends nothing.
+    let Ok(mut reader) = File::open(output) else { return 12; };
+    let mut copy = vec![37u8; 1];
+    let Ok(count) = reader.read_to_end(&mut copy) else { return 13; };
+    if count != bytes.len() || copy.as_slice()[0] != 37 { return 14; }
+    let Ok(end) = reader.read_to_end(&mut copy) else { return 15; };
+    if end != 0 || copy.as_slice().split_at(1).1 != bytes.as_slice() { return 16; }
+    if let Err(_) = reader.close() { return 17; }
+
+    // Exercise truncation only on the file this test created.
+    if let Err(_) = fs::write(output, b"") { return 18; }
+    let Ok(empty) = fs::read(output) else { return 19; };
+    if empty.len() != 0 { return 20; }
+    if let Err(_) = fs::write(output, bytes.as_slice()) { return 21; }
+    42
+}

@@ -1,0 +1,7 @@
+// The CLI uses ASCII separators and ASCII identifiers. Keep values and
+// paths as UTF-8 slices of the original command line.
+pub fn digit(byte: u8) -> bool { byte >= 48 && byte <= 57 }
+
+pub fn identifier_byte(byte: u8) -> bool {
+    digit(byte) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95
+}

@@ -1,0 +1,15 @@
+#![targets("aarch64-windows")]
+
+fn add(a: u8, b: u8) -> u8 {
+    a + b
+}
+
+fn main() -> u8 {
+    let mut total: u8 = 0;
+    let mut i: u8 = 1;
+    while i <= 6 {
+        total = add(total, i);
+        i = i + 1;
+    }
+    if total == 21 { total * 2 } else { 0 }
+}

@@ -26,9 +26,17 @@ pub struct TestBelow {
     pub has_io: bool,
 }
 
+/// Selected by the build. A list of supported targets does not select one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    X64Linux,
+    Arm64Windows,
+}
+
 /// What a build chooses for one crate.
 #[derive(Clone, Drop)]
 pub struct Configuration {
+    pub platform: Platform,
     pub tests: Tests,
     /// Each value for which `feature = ".."` holds.
     pub features: Vec<String>,
@@ -45,6 +53,7 @@ impl Configuration {
 
     pub fn without_features(tests: Tests) -> Self {
         Configuration {
+            platform: Platform::X64Linux,
             tests,
             features: Vec::new(),
             has_debug_assertions: true,
@@ -134,24 +143,28 @@ impl Conditions<'_> {
         Ok(match name {
             "test" => self.configuration.tests == Tests::Kept,
             "debug_assertions" => self.has_debug_assertions(),
-            "true" | "unix" => true,
+            "true" => true,
+            "unix" => self.configuration.platform == Platform::X64Linux,
+            "windows" => self.configuration.platform == Platform::Arm64Windows,
             _ => false,
         })
     }
 }
 
 fn has_value(configuration: &Configuration, name: &str, value: &str) -> bool {
+    let windows = configuration.platform == Platform::Arm64Windows;
     match name {
         "feature" => configuration.has_feature(value),
         "panic" => value == "abort",
-        "target_abi" | "target_env" => value.is_empty(),
-        "target_arch" => value == "x86_64",
+        "target_abi" => value == if windows { "llvm" } else { "" },
+        "target_env" => value == if windows { "gnu" } else { "" },
+        "target_arch" => value == if windows { "aarch64" } else { "x86_64" },
         "target_endian" => value == "little",
-        "target_family" => value == "unix",
+        "target_family" => value == if windows { "windows" } else { "unix" },
         "target_has_atomic" => matches!(value, "8" | "16" | "32" | "64" | "ptr"),
-        "target_os" => value == "linux",
+        "target_os" => value == if windows { "windows" } else { "linux" },
         "target_pointer_width" => value == "64",
-        "target_vendor" => value == "unknown",
+        "target_vendor" => value == if windows { "pc" } else { "unknown" },
         _ => false,
     }
 }

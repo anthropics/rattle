@@ -1,0 +1,43 @@
+//! What this process has and where it runs.
+
+use super::calls;
+use super::error::{self, Code};
+
+/// The number of units that `out` got, without the zero, or the room that it needs, if that is more than there is.
+pub fn current_folder(out: &mut [u16]) -> Result<usize, Code> {
+    found(unsafe { calls::get_current_directory(out.len() as u32, out.as_mut_ptr()) })
+}
+
+/// The path ends in a zero. Windows allows about 258 units, as one that starts with `\\?\` too.
+pub fn set_current_folder(path: &[u16]) -> Result<(), Code> {
+    if path.len() == 0 || path[path.len() - 1] != 0 { return Err(Code(87)); }
+    if unsafe { calls::set_current_directory(path.as_ptr()) } { Ok(()) } else { Err(error::last()) }
+}
+
+/// As `current_folder`, but if there is too little room it only says that it needs more than there is.
+pub fn executable(out: &mut [u16]) -> Result<usize, Code> {
+    let size = found(unsafe { calls::get_module_file_name(out.as_mut_ptr(), out.len() as u32) })?;
+    Ok(if size < out.len() { size } else { out.len() + 1 })
+}
+
+/// As `current_folder`. It ends in a backslash.
+pub fn temporary_folder(out: &mut [u16]) -> Result<usize, Code> {
+    found(unsafe { calls::get_temp_path(out.len() as u32, out.as_mut_ptr()) })
+}
+
+fn found(size: u32) -> Result<usize, Code> {
+    if size == 0 { Err(error::last()) } else { Ok(size as usize) }
+}
+
+/// Fills it with bytes that nobody can guess.
+pub fn random(out: &mut [u8]) -> Result<(), Code> {
+    if out.len() > 0x7fff_ffff { return Err(Code(87)); }
+    let status = unsafe { calls::generate_random(out.as_mut_ptr(), out.len() as u32) };
+    if status == 0 { Ok(()) } else { Err(Code(status)) }
+}
+
+/// How many this process may run on. Of a machine with more than 64, those of one group.
+pub fn processors() -> u32 {
+    let count = calls::get_process_affinity().count_ones();
+    if count == 0 { 1 } else { count }
+}

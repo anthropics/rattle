@@ -1,0 +1,78 @@
+#![targets("aarch64-windows")]
+// Check source syntax with the compiler's own file and body parsers.
+// This pass does not expand macros, resolve imports or check types.
+use std::io::{self, Write};
+use syntax::{Item, ItemKind, List, Scratch, parse_body_text, parse_file};
+
+fn add<'a>(pending: &mut Vec<Item<'a>>, items: List<'a, Item<'a>>) {
+    let mut i = items.len();
+    while i != 0 {
+        i -= 1;
+        pending.push(items.element(i));
+    }
+}
+
+fn check(text: &str) -> Result<(), String> {
+    let file = parse_file(text);
+    if let Some((span, _)) = file.errors().first() {
+        let start = span.start();
+        return Err(format!("invalid item at byte {start}"));
+    }
+    let mut pending = Vec::new();
+    add(&mut pending, file.items());
+    let mut scratch = Scratch::new();
+    while let Some(item) = pending.pop() {
+        match item.kind() {
+            ItemKind::Module { items: Some(items), .. } | ItemKind::Extern { items, .. } => {
+                add(&mut pending, items);
+            }
+            ItemKind::Impl(owner) => add(&mut pending, owner.members()),
+            ItemKind::Trait(owner) => add(&mut pending, owner.members()),
+            ItemKind::Function(function) => {
+                if let Some(source) = function.body() {
+                    match parse_body_text(source, &mut scratch) {
+                        Ok(body) => body.recycle(&mut scratch),
+                        Err((span, _)) => {
+                            let name = function.name().as_str();
+                            let start = span.start();
+                            return Err(format!("invalid body of {name} at body byte {start}"));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn report(message: &str) {
+    let _ = io::stderr().write_all(message.as_bytes());
+}
+
+fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 2; };
+    let mut paths = args.skip(1);
+    let mut empty = true;
+    let mut result = 0u8;
+    while let Some(path) = paths.next() {
+        empty = false;
+        match std::fs::read_to_string(path.as_str()) {
+            Ok(text) => {
+                if let Err(message) = check(text.as_str()) {
+                    report(&format!("{path}  {message}\n"));
+                    if result == 0 { result = 1; }
+                }
+            }
+            Err(error) => {
+                report(&format!("{path}  {error}\n"));
+                result = 2;
+            }
+        }
+    }
+    if empty {
+        report("usage  rattle-parse file.rt [file.rt ...]\n");
+        return 2;
+    }
+    result
+}

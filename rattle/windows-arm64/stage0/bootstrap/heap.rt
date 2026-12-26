@@ -1,0 +1,36 @@
+// The held solver needs a max-heap to process the last queued verdict
+// first. Elements move through swaps and are removed exactly once.
+#[derive(Drop)]
+pub struct BinaryHeap<T> { values: Vec<T> }
+
+impl<T: Ord> BinaryHeap<T> {
+    pub fn new() -> Self { BinaryHeap { values: Vec::new() } }
+
+    pub fn push(&mut self, value: T) {
+        let mut i = self.values.len();
+        self.values.push(value);
+        while i != 0 {
+            let parent = (i - 1) / 2;
+            if self.values[parent] >= self.values[i] { break; }
+            self.values.swap(i, parent);
+            i = parent;
+        }
+    }
+
+    pub fn pop(&mut self) -> Option<T> {
+        let last = self.values.len().checked_sub(1)?;
+        self.values.swap(0, last);
+        let greatest = self.values.pop()?;
+        let mut i = 0usize;
+        while i < last / 2 {
+            let mut child = 2 * i + 1;
+            if child + 1 < last && self.values[child] < self.values[child + 1] {
+                child += 1;
+            }
+            if self.values[i] >= self.values[child] { break; }
+            self.values.swap(i, child);
+            i = child;
+        }
+        Some(greatest)
+    }
+}

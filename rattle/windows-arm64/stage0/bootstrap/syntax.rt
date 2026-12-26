@@ -1,0 +1,22 @@
+#![targets("aarch64-windows")]
+use syntax::{ItemKind, Scratch, parse_body, parse_body_text, parse_file};
+
+fn main() -> u8 {
+    // Parse the file headers, then re-enter a skipped function body.
+    let text = "fn answer(x: u8) -> u8 { /* } */ let y = x + 1; if y > 42 { 42 } else { y } }\nfn main() -> u8 { answer(41) }";
+    let file = parse_file(text);
+    if !file.errors().is_empty() || file.items().len() != 2 { return 1; }
+    let ItemKind::Function(function) = file.items().element(0).kind() else { return 2; };
+    if function.name().as_str() != "answer" { return 3; }
+    let Some(source) = function.body() else { return 4; };
+    let mut scratch = Scratch::new();
+    let Ok(body) = parse_body_text(source, &mut scratch) else { return 5; };
+    if body.block().statements().len() != 2 { return 6; }
+    body.recycle(&mut scratch);
+    if parse_body("{ let x = ; }").is_ok() { return 7; }
+    if parse_file("fn bad( {").errors().is_empty() { return 8; }
+    let Some(value) = syntax::escapes::string_of("\"a\\u{1f30d}\\n\"") else { return 9; };
+    if value.as_str() != "a🌍\n" { return 10; }
+    if syntax::escapes::character(b"\\u{d800}").is_some() { return 11; }
+    42
+}

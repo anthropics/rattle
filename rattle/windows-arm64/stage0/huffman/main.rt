@@ -1,0 +1,55 @@
+// The test driver supplies one 288-byte alphabet in a single pipe write.
+// Return the canonical reversed codes as little-endian u16 values.
+mod codes;
+use common::tables;
+
+// Every match length and distance must fit in the interval described
+// by its symbol, including the two different distance lookup regions.
+fn check_tables() -> bool {
+    let mut length: usize = 3;
+    while length <= 258 {
+        let symbol = tables::length_symbol(length);
+        let base = tables::length_base(symbol);
+        if length < base || length - base >= (1usize << tables::length_extra(symbol)) {
+            return false;
+        }
+        length += 1;
+    }
+    let mut distance: usize = 1;
+    while distance <= 32768 {
+        let symbol = tables::distance_symbol(distance);
+        let base = tables::distance_base(symbol);
+        if distance < base || distance - base >= (1usize << tables::distance_extra(symbol)) {
+            return false;
+        }
+        distance += 1;
+    }
+    true
+}
+
+fn main() -> u8 {
+    let mut lengths = [0u8; 288];
+    let mut words = [0u16; 288];
+    unsafe {
+        if std::io::read(&raw mut lengths[0], 288) != 288 { return 2; }
+    }
+    if !codes::assign(&lengths, &mut words) { return 1; }
+
+    if !check_tables() { return 6; }
+    let mut decoder = common::Code::new();
+    decoder.set(&lengths);
+    if !decoder.is_whole() { return 3; }
+    // Every 15-bit prefix must select a symbol whose canonical code
+    // matches the low bits. The host checks all codes independently.
+    let mut prefix: u64 = 0;
+    while prefix < 32768 {
+        let (symbol, length) = decoder.find(prefix);
+        if length == 0 || length != lengths[symbol] as usize { return 4; }
+        if (prefix & ((1u64 << length) - 1)) != words[symbol] as u64 { return 5; }
+        prefix += 1;
+    }
+    unsafe {
+        let _ = std::io::write((&raw const words[0]) as *const u8, 576);
+    }
+    0
+}

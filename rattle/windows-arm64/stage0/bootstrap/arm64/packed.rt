@@ -1,0 +1,200 @@
+// The Direct profile of WinStage0.select, operating on the compiler's
+// packed MIR. The caller supplies a closed, well-typed program. Decoding
+// checks the framing and shapes. It cannot establish MIR safety.
+use base::ItemId;
+use mir::{
+    BinaryOp, Body, Entry, FunctionRef, IntTy, Mode, Operand, PackedFunction, Place, Rvalue,
+    Statement, Ty,
+};
+use crate::selection::Op;
+
+fn scalar(ty: Ty) -> bool {
+    matches!(ty, Ty::Int(IntTy::U8) | Ty::Bool | Ty::Unit)
+}
+
+fn binary(op: BinaryOp) -> Option<&'static [u8]> {
+    match op {
+        BinaryOp::Add(Mode::Strict) => Some(b"add"),
+        BinaryOp::Sub(Mode::Strict) => Some(b"sub"),
+        BinaryOp::Mul(Mode::Strict) => Some(b"mul"),
+        BinaryOp::Eq => Some(b"eq"),
+        BinaryOp::Ne => Some(b"ne"),
+        BinaryOp::Lt => Some(b"lo"),
+        BinaryOp::Le => Some(b"ls"),
+        BinaryOp::Gt => Some(b"hi"),
+        BinaryOp::Ge => Some(b"hs"),
+        _ => None,
+    }
+}
+
+#[derive(Drop)]
+struct Selector {
+    out: Vec<Op>,
+    locals: Vec<Ty>,
+    cells: Vec<(u32, Ty)>,
+}
+
+#[derive(Drop)]
+enum Task<'a> {
+    More(Body<'a>),
+    Close,
+    Tag(&'static [u8]),
+}
+
+impl Selector {
+    fn local(&self, n: u32) -> Option<Ty> {
+        self.locals.get(n as usize).copied()
+    }
+
+    fn read(&mut self, reg: usize, x: Operand) -> Option<Ty> {
+        match x {
+            Operand::Constant(ty, bits) if scalar(ty) && bits < 256 => {
+                self.out.push((b"imm", reg, bits as usize));
+                Some(ty)
+            }
+            Operand::Copy(n) => {
+                let ty = self.local(n)?;
+                if !scalar(ty) { return None; }
+                self.out.push((b"load", reg, n as usize));
+                Some(ty)
+            }
+            _ => None,
+        }
+    }
+
+    fn cell(&mut self, tag: &'static [u8], place: Place<'_>) -> Option<Ty> {
+        let Operand::Copy(n) = place.pointer else { return None; };
+        if place.projections.len() != 0 || !self.cells.iter().any(|&(slot, ty)| n == slot && ty == place.ty) {
+            return None;
+        }
+        self.out.push((tag, 0, n as usize));
+        Some(place.ty)
+    }
+
+    fn compute(&mut self, value: Rvalue<'_>) -> Option<Ty> {
+        let byte = Ty::Int(IntTy::U8);
+        match value {
+            Rvalue::Operand(x) => self.read(0, x),
+            Rvalue::Load(p) => self.cell(b"load", p),
+            Rvalue::Binary(op, ty, x, y) if ty == byte => {
+                if self.read(1, x)? != byte || self.read(0, y)? != byte { return None; }
+                self.out.push((binary(op)?, 0, 0));
+                if matches!(op, BinaryOp::Add(_) | BinaryOp::Mul(_) | BinaryOp::Sub(_)) {
+                    Some(byte)
+                } else {
+                    Some(Ty::Bool)
+                }
+            }
+            _ => None,
+        }
+    }
+
+    // Walk nested bodies explicitly. A storage pointer denotes a frame
+    // slot only for its lexical lifetime and may never be read as a value.
+    fn body(&mut self, body: Body<'_>, result: Ty) -> Option<()> {
+        let mut work = vec![Task::More(body)];
+        while let Some(task) = work.pop() {
+            let mut list = match task {
+                Task::More(list) => list,
+                Task::Tag(op) => {
+                    self.out.push((op, 0, 0));
+                    continue;
+                }
+                Task::Close => {
+                    self.cells.pop()?;
+                    continue;
+                }
+            };
+            let Some(statement) = list.next() else { continue; };
+            if !list.is_empty() { work.push(Task::More(list)); }
+            match statement {
+                Statement::Assign(n, value) => {
+                    if self.compute(value)? != self.local(n)? { return None; }
+                    self.out.push((b"save", 0, n as usize));
+                }
+                Statement::Store(p, x) => {
+                    if self.read(0, x)? != self.cell(b"save", p)? { return None; }
+                }
+                Statement::WithStorage(n, ty, inner) => {
+                    if !scalar(ty) || !matches!(self.local(n)?, Ty::NonNull | Ty::RawPointer)
+                        || self.cells.iter().any(|&(slot, _)| slot == n) { return None; }
+                    self.cells.push((n, ty));
+                    work.push(Task::Close);
+                    work.push(Task::More(inner));
+                }
+                Statement::Call(n, FunctionRef::Function(id, params), args) => {
+                    if params.len() != 0 || args.len() > 8 || !scalar(self.local(n)?) { return None; }
+                    let mut reg = 0usize;
+                    for x in args {
+                        self.read(reg, x)?;
+                        reg += 1;
+                    }
+                    self.out.push((b"call", id.to_bits() as usize, reg));
+                    self.out.push((b"save", 0, n as usize));
+                }
+                Statement::Cond(x, yes, no) => {
+                    if self.read(0, x)? != Ty::Bool { return None; }
+                    self.out.push((b"if", 0, 0));
+                    work.push(Task::Tag(b"fi"));
+                    work.push(Task::More(no));
+                    work.push(Task::Tag(b"else"));
+                    work.push(Task::More(yes));
+                }
+                Statement::Block(inner) => {
+                    self.out.push((b"block", 0, 0));
+                    work.push(Task::Tag(b"end"));
+                    work.push(Task::More(inner));
+                }
+                Statement::Loop(inner) => {
+                    self.out.push((b"loop", 0, 0));
+                    work.push(Task::Tag(b"repeat"));
+                    work.push(Task::More(inner));
+                }
+                Statement::Exit(depth) => self.out.push((b"exit", depth as usize, 0)),
+                Statement::Return(x) => {
+                    if self.read(0, x)? != result { return None; }
+                    self.out.push((b"return", 0, 0));
+                }
+                Statement::Unreachable => self.out.push((b"trap", 0, 0)),
+                _ => return None,
+            }
+        }
+        Some(())
+    }
+}
+
+pub fn select(bytes: &[u8]) -> Option<Vec<Op>> {
+    let (version, (entry, functions)) =
+        encoding::from_bytes::<(u64, (ItemId, base::IdVec<(), (ItemId, PackedFunction)>))>(bytes).ok()?;
+    if version != 0x524d4901 { return None; }
+    let mut s = Selector {
+        out: Vec::new(), locals: Vec::new(), cells: Vec::new(),
+    };
+    s.out.push((b"entry", entry.to_bits() as usize, 0));
+    for (id, packed) in functions.as_slice() {
+        let f = packed.get();
+        let arity = f.parameters.len();
+        if !matches!(f.entry, Entry::Start) || f.generics.parameter_count != 0 ||
+            !scalar(f.result) || arity > 8 || f.variables.len() + arity > 120 { return None; }
+        if *id == entry && (arity != 0 || f.result != Ty::Int(IntTy::U8)) { return None; }
+        s.locals.clear();
+        for ty in f.parameters {
+            if !scalar(ty) { return None; }
+            s.locals.push(ty);
+        }
+        for ty in f.variables {
+            // lower::emitter::add_local_types appends scratch locals even
+            // when unused. Keep their slot numbers. No Direct operation
+            // may consume or produce a u32 or usize value.
+            if !scalar(ty) && !matches!(ty, Ty::NonNull | Ty::RawPointer | Ty::Usize | Ty::Int(IntTy::U32)) {
+                return None;
+            }
+            s.locals.push(ty);
+        }
+        s.out.push((b"function", id.to_bits() as usize, arity));
+        s.out.push((b"frame", s.locals.len(), 0));
+        s.body(f.body, f.result)?;
+        s.out.push((b"finish", 0, 0));
+    }
+    Some(s.out)
+}

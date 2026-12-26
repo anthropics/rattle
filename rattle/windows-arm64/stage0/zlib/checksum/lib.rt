@@ -1,0 +1,71 @@
+// Modified by Anthropic, 2026-12-13
+
+//! Adler-32 by blocks, whose sums are taken with no modulus.
+
+#![total]
+
+// Windows ARM64 uses the portable body of block.
+const MODULUS: u64 = 65521;
+
+/// With blocks this long, no sum passes 32 bits.
+const BLOCK: usize = 4096;
+
+/// The sums of eight rows of `width` bytes, added column by column so that the loop runs in vectors.
+fn rows(bytes: &[u8], width: usize) -> (u32, u32)
+    requires { (width ≤ 512) × (8 * width ≤ length bytes.now) }
+    ensures first { result.0 ≡ specs.first (specs.byte bytes.now) (8 * width) }
+    ensures second { result.1 ≡ specs.second (specs.byte bytes.now) (8 * width) }
+    ensures small { (result.0 ≤ 255 * (8 * width)) × (result.1 ≤ 255 * 4096 * (8 * width)) }
+{
+    // A byte counts once in `all`, in `above` once for each row below it,
+    // and in `left` once for each column from its own on.
+    let (mut all, mut above, mut left) = (0, 0, 0);
+    let mut i = 0;
+    while i < width {
+        let s0 = bytes[i] as u32;
+        let s1 = s0 + bytes[width + i] as u32;
+        let s2 = s1 + bytes[2 * width + i] as u32;
+        let s3 = s2 + bytes[3 * width + i] as u32;
+        let s4 = s3 + bytes[4 * width + i] as u32;
+        let s5 = s4 + bytes[5 * width + i] as u32;
+        let s6 = s5 + bytes[6 * width + i] as u32;
+        let s7 = s6 + bytes[7 * width + i] as u32;
+        all += s7;
+        above += s0 + s1 + s2 + s3 + s4 + s5 + s6;
+        left += s7 * (width - i) as u32;
+        i += 1;
+    }
+    (all, width as u32 * above + left)
+}
+
+/// What the first `count` bytes add to each sum, where both were 0. The second sum is the high half.
+fn block(bytes: &[u8], count: usize) -> u64
+    requires short { count ≤ 4096 }
+    requires within { count ≤ length bytes.now }
+    ensures first { result % 2 ^ 32 ≡ specs.first (specs.byte bytes.now) count }
+    ensures second { result / 2 ^ 32 ≡ specs.second (specs.byte bytes.now) count }
+{
+    let (a, b) = rows(bytes, count / 8);
+    let (mut a, mut b, mut i) = (a as u64, b as u64, 8 * (count / 8));
+    while i < count {
+        a += bytes[i] as u64;
+        b += a;
+        i += 1;
+    }
+    b * (1 << 32) + a
+}
+
+pub fn adler32(bytes: &[u8]) -> u32
+    ensures { result ≡ specs.adler32 bytes.now }
+{
+    let (mut a, mut b) = (1, 0);
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let count = rest.len().min(BLOCK);
+        let sums = block(rest, count);
+        b = (b + count as u64 * a + sums / (1 << 32)) % MODULUS;
+        a = (a + sums % (1 << 32)) % MODULUS;
+        rest = &rest[count..];
+    }
+    (b * 65536 + a) as u32
+}

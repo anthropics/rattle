@@ -1,0 +1,17 @@
+//= exit 139
+#![dialect(Rust)]
+
+// Each frame has an array that the next one reads, so none can be left out.
+#[inline(never)]
+fn depth(n: usize, above: &[usize; 64]) -> usize {
+    if n == usize::MAX { return 0; }
+    let mut own = [n; 64];
+    own[n % 64] = above[(n + 1) % 64];
+    depth(n + 1, &own) + own[above[n % 64] % 64]
+}
+
+fn main() {
+    println!("start");
+    let it = std::thread::spawn(|| depth(1, &[0; 64]));
+    println!("{}", it.join().unwrap());
+}

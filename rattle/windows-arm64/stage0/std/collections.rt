@@ -1,0 +1,763 @@
+use core::Drop;
+use core::cmp::{Ord, PartialOrd};
+use core::iter::Iterator;
+use crate::{Vec, vec, cmp, iter};
+
+use core::mem;
+
+impl<T> Default for Vec<T> {
+    fn default() -> Self { Vec::new() }
+}
+
+// Match the compiler library's two Extend implementations. Extension
+// moves owned elements and copies borrowed ones.
+impl<T: Drop> iter::Extend<T> for Vec<T> {
+    fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator<Item = T> + Drop,
+        I::IntoIter: Drop,
+    {
+        for item in items { self.push(item); }
+    }
+}
+
+impl<'a, T: Copy + 'a> iter::Extend<&'a T> for Vec<T> {
+    fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator<Item = &'a T> + Drop,
+        I::IntoIter: Drop,
+    {
+        for &item in items { self.push(item); }
+    }
+}
+
+impl<T: Hash + Drop> iter::Extend<T> for HashSet<T> {
+    fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator<Item = T> + Drop,
+        I::IntoIter: Drop,
+    {
+        for item in items { self.insert(item); }
+    }
+}
+
+impl<'a, T: Hash + Copy + 'a> iter::Extend<&'a T> for HashSet<T> {
+    fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator<Item = &'a T> + Drop,
+        I::IntoIter: Drop,
+    {
+        for &item in items { self.insert(item); }
+    }
+}
+
+impl<T> Vec<T> {
+    pub fn swap(&mut self, a: usize, b: usize) {
+        if a >= self.len || b >= self.len { core::abort(); }
+        self.exchange(a, b);
+    }
+
+    pub fn remove(&mut self, mut at: usize) -> T {
+        if at >= self.len { core::abort(); }
+        while at + 1 < self.len {
+            self.exchange(at, at + 1);
+            at += 1;
+        }
+        match self.pop() { Some(value) => value, None => core::abort() }
+    }
+
+    pub fn insert(&mut self, at: usize, value: T) {
+        if at > self.len { core::abort(); }
+        let mut i = self.len;
+        self.push(value);
+        while i > at {
+            self.exchange(i, i - 1);
+            i -= 1;
+        }
+    }
+
+    pub fn reserve(&mut self, additional: usize) {
+        self.reserve_total(self.len + additional);
+    }
+
+    pub fn shrink_to_fit(&mut self) {
+        if self.len == self.capacity { return; }
+        let exact = self.split_off(0);
+        mem::replace(self, exact).destroy_empty();
+    }
+
+    // An empty allocation can be released without a Drop bound on T.
+    pub fn destroy_empty(self) {
+        if !self.is_empty() { core::abort(); }
+        let Vec { data, len: _, capacity: _ } = self;
+        unsafe { let _ = crate::heap::release(data as *mut u8); }
+    }
+
+    pub fn split_off(&mut self, at: usize) -> Self {
+        let count = self.len - at;
+        let mut tail = Vec::with_capacity(count);
+        if count != 0 {
+            let width = core::ptr::size_of::<T>();
+            let start = core::ptr::addr(self.data) + at * width;
+            // Each buffer owns only its initialized portion after the move.
+            unsafe {
+                core::ptr::copy_nonoverlapping(tail.data, core::ptr::with_addr(self.data, start), count * width);
+            }
+            self.len = at;
+            tail.len = count;
+        }
+        tail
+    }
+
+    pub fn get_mut<'a, U, I: core::SliceGetMut<'a, T, U>>(&'a mut self, index: I) -> Option<U> {
+        self.as_mut_slice().get_mut(index)
+    }
+
+    pub fn first_mut(&mut self) -> Option<&mut T> { self.get_mut(0usize) }
+
+    pub fn iter_mut(&mut self) -> core::SliceIterMut<'_, T> { self.into_iter() }
+
+    // Merge original indices, keeping the left element on ties. The
+    // comparator sees the original values until the permutation is ready.
+    pub fn sort_by<F: core::FnMut(&T, &T) -> cmp::Ordering + Drop>(&mut self, mut compare: F) {
+        let n = self.len;
+        if n < 2 { return; }
+        let mut order = Vec::with_capacity(n);
+        for i in 0..n { order.push(i); }
+        let mut work = Vec::with_capacity(n);
+        let mut width = 1usize;
+        while width < n {
+            let mut start = 0usize;
+            while start < n {
+                let middle = start.saturating_add(width).min(n);
+                let end = middle.saturating_add(width).min(n);
+                let (mut a, mut b) = (start, middle);
+                while a < middle || b < end {
+                    if b == end || (a < middle &&
+                        compare(&self[order[a]], &self[order[b]]) != cmp::Ordering::Greater) {
+                        work.push(order[a]);
+                        a += 1;
+                    } else {
+                        work.push(order[b]);
+                        b += 1;
+                    }
+                }
+                start = end;
+            }
+            mem::swap(&mut order, &mut work);
+            work.clear();
+            width = width.saturating_mul(2);
+        }
+        for start in 0..n {
+            let mut here = start;
+            while order[here] != start {
+                let next = order[here];
+                self.exchange(here, next);
+                order[here] = here;
+                here = next;
+            }
+            order[here] = here;
+        }
+    }
+
+    pub fn last_mut(&mut self) -> Option<&mut T> {
+        let last = self.len.checked_sub(1)?;
+        self.get_mut(last)
+    }
+
+    pub fn append(&mut self, other: &mut Self) {
+        let end = self.len + other.len;
+        self.reserve_total(end);
+        let width = core::ptr::size_of::<T>();
+        let at = core::ptr::addr(self.data) + self.len * width;
+        // Transfer the initialized prefix without dropping the moved values.
+        unsafe {
+            core::ptr::copy_nonoverlapping(core::ptr::with_addr(self.data, at), other.data, other.len * width);
+        }
+        self.len = end;
+        other.len = 0;
+    }
+
+    pub fn reverse(&mut self) {
+        for i in 0..(self.len / 2) { self.exchange(i, self.len - 1 - i); }
+    }
+
+    fn exchange(&mut self, a: usize, b: usize) {
+        if a == b { return; }
+        let (left, right) = self.as_mut_slice().split_at_mut(a.max(b));
+        mem::swap(&mut left[a.min(b)], &mut right[0]);
+    }
+
+    pub fn sort_unstable_by_key<K: Ord + Drop, F: core::FnMut(&T) -> K + Drop>(&mut self, key: F) {
+        self.sort_by_key(key);
+    }
+
+    // Sort (key, original position) pairs to keep equal keys in input order.
+    pub fn sort_by_key<K: Ord + Drop, F: core::FnMut(&T) -> K + Drop>(&mut self, mut key: F) {
+        let mut order = Vec::with_capacity(self.len);
+        for i in 0..self.len { order.push((key(&self[i]), i)); }
+        order.sort_unstable();
+        // Follow each cycle, marking completed destinations with their own index.
+        for start in 0..self.len {
+            let mut here = start;
+            while order[here].1 != start {
+                let next = order[here].1;
+                self.exchange(here, next);
+                order[here].1 = here;
+                here = next;
+            }
+            order[here].1 = here;
+        }
+    }
+}
+
+impl<T: Clone + Drop> Vec<T> {
+    pub fn resize(&mut self, len: usize, value: T) {
+        if len <= self.len {
+            self.truncate(len);
+            return;
+        }
+        self.reserve_total(len);
+        while self.len + 1 < len { self.push(value.clone()); }
+        self.push(value);
+    }
+}
+
+impl<T: Copy> Vec<T> {
+    pub fn resize_with_copies(&mut self, len: usize, value: T) {
+        self.reserve_total(len);
+        while self.len < len { self.push(value); }
+        self.len = len;
+    }
+}
+
+impl<T: Drop> Vec<T> {
+    pub fn retain<F: core::FnMut(&T) -> bool + Drop>(&mut self, mut keep: F) {
+        let mut count = 0usize;
+        for i in 0..self.len {
+            if keep(&self[i]) {
+                self.exchange(count, i);
+                count += 1;
+            }
+        }
+        self.truncate(count);
+    }
+}
+
+impl<T: Drop + PartialEq> Vec<T> {
+    pub fn dedup(&mut self) {
+        let mut count = 0usize;
+        for i in 0..self.len {
+            if count == 0 || self[count - 1] != self[i] {
+                self.exchange(count, i);
+                count += 1;
+            }
+        }
+        self.truncate(count);
+    }
+}
+
+impl<T: Ord> PartialOrd for Vec<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl<T: Ord> Ord for Vec<T> {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        self.as_slice().cmp(&other.as_slice())
+    }
+}
+
+impl<T: Ord> Vec<T> {
+    pub fn binary_search(&self, value: &T) -> Result<usize, usize> {
+        self.as_slice().binary_search(value)
+    }
+
+    fn sift_down(&mut self, mut root: usize, end: usize) {
+        while root < end / 2 {
+            let mut child = root * 2 + 1;
+            if child + 1 < end && self[child] < self[child + 1] { child += 1; }
+            if self[root] >= self[child] { break; }
+            self.exchange(root, child);
+            root = child;
+        }
+    }
+
+    pub fn sort(&mut self) { self.sort_by(|left, right| left.cmp(right)); }
+
+    pub fn sort_unstable(&mut self) {
+        let len = self.len;
+        for i in (0usize..len / 2).rev() { self.sift_down(i, len); }
+        for end in (1usize..len).rev() {
+            self.exchange(0, end);
+            self.sift_down(0, end);
+        }
+    }
+}
+
+impl<'a, T> iter::IntoIterator for &'a Vec<T> {
+    type Item = &'a T;
+    type IntoIter = core::SliceIter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter { self.as_slice().iter() }
+}
+
+impl<'a, T> iter::IntoIterator for &'a mut Vec<T> {
+    type Item = &'a mut T;
+    type IntoIter = core::SliceIterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter { self.as_mut_slice().iter_mut() }
+}
+
+// The iterator owns the original buffer. Only front..end remains initialized.
+pub struct VecIter<T> { data: *mut T, front: usize, end: usize }
+
+impl<T> VecIter<T> {
+    fn pointer(&self, i: usize) -> *mut T {
+        let at = core::ptr::addr(self.data) + i * core::ptr::size_of::<T>();
+        core::ptr::with_addr(self.data, at)
+    }
+}
+
+impl<T> iter::IntoIterator for Vec<T> {
+    type Item = T;
+    type IntoIter = VecIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        let Vec { data, len, capacity: _ } = self;
+        VecIter { data, front: 0, end: len }
+    }
+}
+
+impl<T> iter::Iterator for VecIter<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        if self.front == self.end { return None; }
+        let at = self.front;
+        self.front += 1;
+        Some(unsafe { crate::intrinsics::load(self.pointer(at)) })
+    }
+}
+
+impl<T> iter::DoubleEndedIterator for VecIter<T> {
+    fn next_back(&mut self) -> Option<T> {
+        if self.front == self.end { return None; }
+        self.end -= 1;
+        Some(unsafe { crate::intrinsics::load(self.pointer(self.end)) })
+    }
+}
+
+impl<T: vec::Element> Drop for VecIter<T> {
+    fn drop(&mut self) {
+        unsafe {
+            T::drop_elements(self.pointer(self.front), self.end - self.front);
+            let _ = crate::heap::release(self.data as *mut u8);
+        }
+    }
+}
+
+// Compiler type walks need ordered-set insertion. This bootstrap profile
+// keeps the keys sorted in a vector and uses binary search for membership.
+#[derive(Drop)]
+pub struct BTreeSet<T> { keys: Vec<T> }
+
+impl<T: Ord + Drop> BTreeSet<T> {
+    pub fn new() -> Self { BTreeSet { keys: Vec::new() } }
+
+    fn lower_bound(&self, key: &T) -> usize {
+        self.keys.as_slice().partition_point(|it| *it < *key)
+    }
+
+    pub fn contains(&self, key: &T) -> bool {
+        let i = self.lower_bound(key);
+        i < self.keys.len() && self.keys[i] == *key
+    }
+
+    pub fn insert(&mut self, key: T) -> bool {
+        let at = self.lower_bound(&key);
+        if at < self.keys.len() && self.keys[at] == key { return false; }
+        self.keys.insert(at, key);
+        true
+    }
+
+    pub fn remove(&mut self, key: &T) -> bool {
+        let at = self.lower_bound(key);
+        if at == self.keys.len() || self.keys[at] != *key { return false; }
+        self.keys.remove(at);
+        true
+    }
+
+    pub fn range(&self, bounds: core::RangeFrom<T>) -> core::SliceIter<'_, T> {
+        let core::RangeFrom { start } = bounds;
+        let at = self.lower_bound(&start);
+        self.keys.as_slice()[at..].iter()
+    }
+}
+
+// Constant blocks are visited by source offset. Maintain the same sorted
+// representation as BTreeSet and borrow a suffix for each range query.
+#[derive(Drop)]
+pub struct BTreeMap<K, V> { entries: Vec<(K, V)> }
+
+#[derive(Drop)]
+pub struct MapRange<'a, K, V> { rest: core::SliceIter<'a, (K, V)> }
+
+impl<'a, K, V> Iterator for MapRange<'a, K, V> {
+    type Item = (&'a K, &'a V);
+    fn next(&mut self) -> Option<Self::Item> {
+        let pair = self.rest.next()?;
+        Some((&pair.0, &pair.1))
+    }
+}
+
+impl<K: Ord + Drop, V> BTreeMap<K, V> {
+    pub fn new() -> Self { BTreeMap { entries: Vec::new() } }
+    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+
+    fn lower_bound(&self, key: &K) -> usize {
+        self.entries.as_slice().partition_point(|it| it.0 < *key)
+    }
+
+    pub fn first_key_value(&self) -> Option<(&K, &V)> {
+        let pair = self.entries.get(0)?;
+        Some((&pair.0, &pair.1))
+    }
+
+    pub fn range(&self, bounds: core::RangeFrom<K>) -> MapRange<'_, K, V> {
+        let core::RangeFrom { start } = bounds;
+        let at = self.lower_bound(&start);
+        MapRange { rest: self.entries.as_slice()[at..].iter() }
+    }
+
+    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        let at = self.lower_bound(&key);
+        if at < self.entries.len() && self.entries[at].0 == key {
+            return Some(mem::replace(&mut self.entries[at].1, value));
+        }
+        self.entries.insert(at, (key, value));
+        None
+    }
+
+    pub fn remove(&mut self, key: &K) -> Option<V> {
+        let at = self.lower_bound(key);
+        if at == self.entries.len() || self.entries[at].0 != *key { return None; }
+        let (_, value) = self.entries.remove(at);
+        Some(value)
+    }
+}
+
+// Open addressing with one-based indices into an owned, dense entry list.
+// Removing an entry repairs the rest of its probe cluster, so zero always
+// ends a search.
+use core::hash::{Hash, Hasher};
+use core::iter::IntoIterator;
+
+struct Fingerprint(u64);
+impl Hasher for Fingerprint {
+    fn finish(&self) -> u64 { self.0 }
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ *byte as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+}
+
+impl Hash for Vec<usize> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.len().hash(state);
+        for index in self { index.hash(state); }
+    }
+}
+
+impl Hash for Vec<u8> {
+    fn hash<H: Hasher>(&self, state: &mut H) { state.write(self.as_slice()); }
+}
+
+impl Hash for crate::string::String {
+    fn hash<H: Hasher>(&self, state: &mut H) { state.write(self.as_bytes()); }
+}
+
+// Borrowing a path for a file lookup must hash exactly the same bytes
+// as inserting the owned String. Both lookup forms borrow the map.
+pub trait Lookup<K>: Copy {
+    fn start(self, size: usize) -> usize;
+    fn agrees(self, key: &K) -> bool;
+}
+
+impl<K: Hash> Lookup<K> for &K {
+    fn start(self, size: usize) -> usize { bucket(self, size) }
+    fn agrees(self, key: &K) -> bool { *self == *key }
+}
+
+impl Lookup<crate::string::String> for &str {
+    fn start(self, size: usize) -> usize {
+        let mut state = Fingerprint(0xcbf2_9ce4_8422_2325);
+        state.write(self.as_bytes());
+        state.finish() as usize % size
+    }
+    fn agrees(self, key: &crate::string::String) -> bool { self == key.as_str() }
+}
+
+fn bucket<K: Hash>(key: &K, size: usize) -> usize {
+    let mut state = Fingerprint(0xcbf2_9ce4_8422_2325);
+    key.hash(&mut state);
+    state.finish() as usize % size
+}
+
+#[derive(Clone, Drop)]
+pub struct HashMap<K, V> {
+    slots: Vec<usize>,
+    entries: Vec<(K, V)>,
+}
+
+#[derive(Drop)]
+pub struct Entry<'a, K, V> { map: &'a mut HashMap<K, V>, key: K }
+
+impl<K: Hash, V: PartialEq> PartialEq for HashMap<K, V> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.len() != other.len() { return false; }
+        for (key, value) in self {
+            let Some(found) = other.get(key) else { return false; };
+            if *found != *value { return false; }
+        }
+        true
+    }
+}
+impl<K: Hash, V: Eq> Eq for HashMap<K, V> {}
+
+impl<K: Hash, V> HashMap<K, V> {
+    pub fn new() -> Self { Self::with_capacity(0) }
+
+    pub fn with_capacity(capacity: usize) -> Self {
+        HashMap {
+            slots: crate::from_elem(0, (capacity * 2).max(8)),
+            entries: Vec::with_capacity(capacity),
+        }
+    }
+
+    pub fn reserve(&mut self, additional: usize) {
+        let needed = self.entries.len() + additional;
+        self.entries.reserve(additional);
+        while needed > self.slots.len() / 2 { self.grow(); }
+    }
+
+    pub fn insert(&mut self, key: K, value: V) -> Option<V>
+    where
+        K: Drop,
+    {
+        if self.entries.len() >= self.slots.len() / 2 { self.grow(); }
+        let at = self.locate(&key);
+        let slot = self.slots[at];
+        if slot != 0 {
+            return Some(mem::replace(&mut self.entries[slot - 1].1, value));
+        }
+        self.entries.push((key, value));
+        self.slots[at] = self.entries.len();
+        None
+    }
+
+    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+
+    pub fn clear(&mut self)
+    where
+        K: Drop,
+        V: Drop,
+    {
+        self.entries.clear();
+        self.slots.as_mut_slice().fill(0);
+    }
+
+    fn locate<Q: Lookup<K>>(&self, key: Q) -> usize {
+        let size = self.slots.len();
+        let mut at = key.start(size);
+        loop {
+            let item = self.slots[at];
+            if item == 0 || key.agrees(&self.entries[item - 1].0) { return at; }
+            at = (at + 1) % size;
+        }
+    }
+
+    pub fn contains_key<Q: Lookup<K>>(&self, key: Q) -> bool { self.get(key).is_some() }
+
+    pub fn get<Q: Lookup<K>>(&self, key: Q) -> Option<&V> {
+        let index = self.slots[self.locate(key)].checked_sub(1)?;
+        Some(&self.entries[index].1)
+    }
+
+    pub fn remove<Q: Lookup<K>>(&mut self, key: Q) -> Option<V>
+    where
+        K: Drop,
+    {
+        let at = self.locate(key);
+        let index = self.slots[at].checked_sub(1)?;
+        let last = self.entries.len() - 1;
+        if index != last {
+            let moved = self.locate(&self.entries[last].0);
+            self.entries.exchange(index, last);
+            self.slots[moved] = index + 1;
+        }
+        let (_, value) = self.entries.pop()?;
+        self.slots[at] = 0;
+        // Reinsert up to the next vacant slot. The table is at most
+        // half full, so a wrapping cluster always has an end.
+        let size = self.slots.len();
+        let mut next = (at + 1) % size;
+        while self.slots[next] != 0 {
+            let entry = self.slots[next];
+            self.slots[next] = 0;
+            let position = self.locate(&self.entries[entry - 1].0);
+            self.slots[position] = entry;
+            next = (next + 1) % size;
+        }
+        Some(value)
+    }
+
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
+        Entry { map: self, key }
+    }
+
+    fn grow(&mut self) {
+        let size = self.slots.len() * 2;
+        let mut slots = crate::from_elem(0usize, size);
+        for i in 0..self.entries.len() {
+            let mut at = bucket(&self.entries[i].0, size);
+            while slots[at] != 0 { at = (at + 1) % size; }
+            slots[at] = i + 1;
+        }
+        self.slots = slots;
+    }
+}
+
+impl<'a, K: Hash + Drop, V: Drop> Entry<'a, K, V> {
+    pub fn or_insert(self, value: V) -> &'a mut V {
+        let Entry { map, key } = self;
+        if map.entries.len() >= map.slots.len() / 2 { map.grow(); }
+        let at = map.locate(&key);
+        if map.slots[at] == 0 {
+            map.entries.push((key, value));
+            map.slots[at] = map.entries.len();
+        }
+        let index = map.slots[at] - 1;
+        &mut map.entries[index].1
+    }
+}
+
+impl<'a, K: Hash + Drop, V: Default> Entry<'a, K, V> {
+    pub fn or_default(self) -> &'a mut V {
+        let Entry { map, key } = self;
+        if map.entries.len() >= map.slots.len() / 2 { map.grow(); }
+        let at = map.locate(&key);
+        if map.slots[at] == 0 {
+            map.entries.push((key, V::default()));
+            map.slots[at] = map.entries.len();
+        }
+        let index = map.slots[at] - 1;
+        &mut map.entries[index].1
+    }
+}
+
+#[derive(Clone, Drop)]
+pub struct HashSet<T> { map: HashMap<T, ()> }
+
+impl<T: Hash + Drop> HashSet<T> {
+    pub fn new() -> Self { HashSet { map: HashMap::new() } }
+
+    pub fn len(&self) -> usize { self.map.entries.len() }
+
+    pub fn is_empty(&self) -> bool { self.map.is_empty() }
+
+    pub fn contains<Q: Lookup<T>>(&self, key: Q) -> bool { self.map.get(key).is_some() }
+
+    pub fn insert(&mut self, key: T) -> bool {
+        self.map.insert(key, ()).is_none()
+    }
+}
+
+impl<K, V> IntoIterator for HashMap<K, V> {
+    type Item = (K, V);
+    type IntoIter = VecIter<(K, V)>;
+    fn into_iter(self) -> Self::IntoIter { self.entries.into_iter() }
+}
+
+// Iteration borrows the dense entries. The slot table is used for
+// lookup only, so empty slots never participate in a traversal.
+#[derive(Drop)]
+pub struct Keys<'a, K, V> { pairs: MapRange<'a, K, V> }
+#[derive(Drop)]
+pub struct Values<'a, K, V> { pairs: MapRange<'a, K, V> }
+#[derive(Drop)]
+pub struct CopiedKeys<'a, K, V> { keys: Keys<'a, K, V> }
+#[derive(Drop)]
+pub struct SetIter<T> { pairs: VecIter<(T, ())> }
+
+impl<'a, K, V> Iterator for Keys<'a, K, V> {
+    type Item = &'a K;
+    fn next(&mut self) -> Option<&'a K> { Some(self.pairs.next()?.0) }
+}
+
+impl<'a, K: Copy, V> Keys<'a, K, V> {
+    pub fn copied(self) -> CopiedKeys<'a, K, V> { CopiedKeys { keys: self } }
+}
+
+impl<K: Copy, V> Iterator for CopiedKeys<'_, K, V> {
+    type Item = K;
+    fn next(&mut self) -> Option<K> { self.keys.next().copied() }
+}
+
+impl<'a, K, V> Iterator for Values<'a, K, V> {
+    type Item = &'a V;
+    fn next(&mut self) -> Option<&'a V> { Some(self.pairs.next()?.1) }
+}
+
+impl<K, V> HashMap<K, V> {
+    pub fn len(&self) -> usize { self.entries.len() }
+    pub fn iter(&self) -> MapRange<'_, K, V> { MapRange { rest: self.entries.as_slice().iter() } }
+    pub fn keys(&self) -> Keys<'_, K, V> { Keys { pairs: self.iter() } }
+    pub fn values(&self) -> Values<'_, K, V> { Values { pairs: self.iter() } }
+}
+
+impl<'a, K, V> IntoIterator for &'a HashMap<K, V> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = MapRange<'a, K, V>;
+    fn into_iter(self) -> Self::IntoIter { self.iter() }
+}
+
+impl<K: Hash, V> HashMap<K, V> {
+    pub fn get_mut<Q: Lookup<K>>(&mut self, key: Q) -> Option<&mut V> {
+        let index = self.slots[self.locate(key)].checked_sub(1)?;
+        Some(&mut self.entries[index].1)
+    }
+}
+
+impl<T: Hash + Drop> HashSet<T> {
+    pub fn with_capacity(capacity: usize) -> Self {
+        HashSet { map: HashMap::with_capacity(capacity) }
+    }
+    pub fn remove<Q: Lookup<T>>(&mut self, key: Q) -> bool { self.map.remove(key).is_some() }
+    pub fn clear(&mut self) { self.map.clear(); }
+    pub fn iter(&self) -> Keys<'_, T, ()> { self.map.keys() }
+}
+
+impl<T: Hash + Drop> iter::FromIterator<T> for HashSet<T> {
+    fn from_iter<I>(items: I) -> Self
+    where
+        I: IntoIterator<Item = T> + Drop,
+        I::IntoIter: Drop,
+    {
+        let mut set = HashSet::new();
+        for item in items { set.insert(item); }
+        set
+    }
+}
+
+impl<T: Hash + Drop> IntoIterator for HashSet<T> {
+    type Item = T;
+    type IntoIter = SetIter<T>;
+    fn into_iter(self) -> Self::IntoIter { SetIter { pairs: self.map.into_iter() } }
+}
+
+impl<T> Iterator for SetIter<T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { Some(self.pairs.next()?.0) }
+}
+
+impl<'a, T: Hash + Drop> IntoIterator for &'a HashSet<T> {
+    type Item = &'a T;
+    type IntoIter = Keys<'a, T, ()>;
+    fn into_iter(self) -> Self::IntoIter { self.iter() }
+}

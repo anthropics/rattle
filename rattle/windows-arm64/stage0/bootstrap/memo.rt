@@ -1,0 +1,57 @@
+#![targets("aarch64-windows")]
+
+use memo::{Memo, Suits};
+use std::sync::KeyedOnce;
+use core::sync::SetOnce;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release, SeqCst};
+
+#[derive(Drop)]
+struct Value { text: String }
+
+impl Suits<u32> for Value {
+    ghost suits = { λ _ _. ⊤ };
+}
+
+fn value(text: &str) -> Value { Value { text: String::from(text) } }
+
+fn main() -> u8 {
+    // Exercise normal Box cleanup as well as the owned strings in the cells.
+    let _ = Box::new(value("boxed"));
+    let key = 7u32;
+    let cell: KeyedOnce<u32, Value> = KeyedOnce::new(&key);
+    if let Some(_) = cell.get() { return 1; }
+    let Ok(first) = cell.set(value("first")) else { return 2; };
+    let Err(spare) = cell.set(value("spare")) else { return 3; };
+    let Some(found) = cell.get() else { return 4; };
+    if first.text.as_str() != "first" || found.text.as_str() != "first" { return 5; }
+    if spare.text.as_str() != "spare" { return 6; }
+
+    let memo: Memo<u32, Value> = Memo::new(&key);
+    if let Some(_) = memo.get() { return 7; }
+    let a = memo.fill(value("answer"));
+    let b = memo.fill(value("discard"));
+    let Some(c) = memo.get() else { return 8; };
+    if a.text.as_str() != "answer" || b.text.as_str() != "answer" || c.text.as_str() != "answer" { return 9; }
+    let address = core::ptr::addr(&raw const *a);
+    if core::ptr::addr(&raw const *b) != address || core::ptr::addr(&raw const *c) != address { return 10; }
+    let once = SetOnce::new();
+    if let Some(_) = once.get() { return 11; }
+    let Ok(()) = once.set(value("held")) else { return 12; };
+    let Err(back) = once.set(value("unused")) else { return 13; };
+    if back.text.as_str() != "unused" { return 14; }
+    let Some(held) = once.get() else { return 15; };
+    if held.text.as_str() != "held" { return 16; }
+
+    let mut words = Vec::new();
+    words.push(AtomicU64::new(0));
+    words.push(AtomicU64::new(11));
+    words[0].store(0x8000000000000000, Release);
+    if words[0].fetch_or(3, Relaxed) != 0x8000000000000000 { return 17; }
+    if words[0].load(Acquire) != 0x8000000000000003 || words[1].load(Relaxed) != 11 { return 18; }
+    let start = AtomicUsize::new(0);
+    start.store(usize::MAX, SeqCst);
+    if start.fetch_add(2, SeqCst) != usize::MAX { return 19; }
+    if start.fetch_or(4, SeqCst) != 1 || start.load(SeqCst) != 5 { return 20; }
+    42
+}

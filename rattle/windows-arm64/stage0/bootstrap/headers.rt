@@ -1,0 +1,38 @@
+#![targets("aarch64-windows")]
+mod disk;
+mod header;
+mod source_hash;
+
+use header::Kind;
+use link_versions::Versions;
+
+fn main() -> u8 {
+    let mut versions = Versions::none();
+    versions.add_checksum("base", 17);
+    versions.add_checksum("encoding", 42);
+    let mut file = header::new(Kind::Mir, versions);
+    let end = file.len();
+    file.extend_from_slice(b"payload");
+    let Ok((read, rest)) = header::check("app", &file, Kind::Mir) else { return 1; };
+    let checksums = read.checksums();
+    if checksums.len() != 2 || checksums[0] != 17 || checksums[1] != 42 { return 2; }
+    if rest != b"payload" { return 3; }
+    let Err(wrong) = header::check("app", &file, Kind::Object) else { return 4; };
+    if wrong.as_str() != "error: app is the wrong kind of file: expected `object`, found `mir`" {
+        return 5;
+    }
+    let Err(short) = header::check("app", &file[..end - 1], Kind::Mir) else { return 6; };
+    if short.as_str() != disk::damaged("app").as_str() { return 7; }
+
+    let saved = file[7];
+    file[7] = b'x';
+    let Err(stale) = header::check("app", &file, Kind::Mir) else { return 8; };
+    if stale.as_str() != "error: app was written by another version of the compiler; build it again" {
+        return 9;
+    }
+    file[7] = saved;
+    file[end - 1] ^= 1;
+    let Err(damaged) = header::check("app", &file, Kind::Mir) else { return 10; };
+    if damaged.as_str() != disk::damaged("app").as_str() { return 11; }
+    42
+}

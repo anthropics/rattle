@@ -1,0 +1,211 @@
+-- Prefix encoding of the typed subset consumed by llvm.rs. Keep the MIR
+-- constructors here so changes in the reference syntax are checked by AnTT.
+use RattleLanguage.Syntax as M
+from RattleIeee.Float use binary32
+from RattleLanguage.Target use Platform, arm64_windows, x64_linux
+from RattleReference.Encoding.BuiltIn use Definition, of_code, of_type, of_static, of_impl
+from RattleReference.Encoding.Numbering use never_type, tuples
+from RattleReference.Prelude use if◌then◌else◌, ◌==◌, List, String, ℕ, [], ◌∷◌, ◌++◌, length, flat_map, none, zero, suc, nested
+
+abbrev Code : Type 0
+Code = List (String × ℕ × ℕ)
+
+abbrev ty : M.Ty → Code
+ty M.unit = [ ("unit", 0, 0) ]
+ty M.bool = [ ("bool", 0, 0) ]
+ty M.usize = [ ("uint", 64, 0) ]
+ty M.isize = [ ("sint", 64, 0) ]
+ty (M.int M.u8) = [ ("uint", 8, 0) ]
+ty (M.int M.u16) = [ ("uint", 16, 0) ]
+ty (M.int M.u32) = [ ("uint", 32, 0) ]
+ty (M.int M.u64) = [ ("uint", 64, 0) ]
+ty (M.int M.u128) = [ ("uint", 128, 0) ]
+ty (M.int M.i8) = [ ("sint", 8, 0) ]
+ty (M.int M.i16) = [ ("sint", 16, 0) ]
+ty (M.int M.i32) = [ ("sint", 32, 0) ]
+ty (M.int M.i64) = [ ("sint", 64, 0) ]
+ty (M.int M.i128) = [ ("sint", 128, 0) ]
+ty (M.float binary32) = [ ("f32", 0, 0) ]
+ty M.raw_pointer = [ ("ptr", 0, 0) ]
+ty M.non_null = [ ("ptr", 0, 0) ]
+ty (M.array t n) = ("array", n, 0) ∷ ty t
+ty (M.generic n) = [ ("term", n, 0) ]
+-- Unused locals for divergent expressions have the built-in empty type.
+ty (M.named id) = if id == never_type then [ ("never", 0, 0) ] else [ ("named", id, 0) ]
+ty _ = [ ("bad_type", 0, 0) ]
+
+abbrev index : ℕ → Code
+index i = [ ("index", i, 0) ]
+
+abbrev term : M.Term → Code
+term (M.type_term t) = ty t
+term (M.named_term id []) = ty (M.named id)
+-- Tuple IDs are nested twice and need more than a machine word.
+term (M.named_term id args) =
+    if id == nested tuples (length args) then ("tuple", length args, 0) ∷ flat_map index args
+    else ("apply", id, length args) ∷ flat_map index args
+term (M.const_term n) = [ ("number", n, 0) ]
+term (M.array_term t n) = [ ("array_term", t, n) ]
+term (M.impl_term id args) = ("witness", id, length args) ∷ flat_map index args
+term (M.part_term witness slot) = [ ("part", witness, slot) ]
+term _ = [ ("bad_term", 0, 0) ]
+
+abbrev terms : M.Generics → Code
+terms g = ("terms", length g.terms, g.parameter_count) ∷ flat_map term g.terms
+
+abbrev operand : M.Operand → Code
+operand (M.copy n) = [ ("copy", n, 0) ]
+operand (M.constant t n) = ("constant", n, 0) ∷ ty t
+
+abbrev place : M.Place → Code
+place (M.deref x t) = [ ("deref", 0, 0) ] ++ ty t ++ operand x
+place (M.field_of p v i) = ("field", i, v) ∷ place p
+place (M.element_of p x) = [ ("element", 0, 0) ] ++ place p ++ operand x
+place (M.further p x) = [ ("further", 0, 0) ] ++ place p ++ operand x
+place (M.unaligned p) = place p
+
+abbrev binary : M.BinaryOp → Code
+binary (M.add M.strict) = [ ("add", 0, 0) ]
+binary (M.add M.wrapping) = [ ("add", 1, 0) ]
+binary (M.sub M.strict) = [ ("sub", 0, 0) ]
+binary (M.sub M.wrapping) = [ ("sub", 1, 0) ]
+binary (M.mul M.strict) = [ ("mul", 0, 0) ]
+binary (M.mul M.wrapping) = [ ("mul", 1, 0) ]
+binary (M.div M.strict) = [ ("div", 0, 0) ]
+binary (M.rem M.strict) = [ ("rem", 0, 0) ]
+binary (M.shl M.strict) = [ ("shl", 0, 0) ]
+binary (M.shl M.wrapping) = [ ("shl", 1, 0) ]
+binary (M.shr M.strict) = [ ("shr", 0, 0) ]
+binary (M.shr M.wrapping) = [ ("shr", 1, 0) ]
+binary M.bit_and = [ ("and", 0, 0) ]
+binary M.bit_or = [ ("or", 0, 0) ]
+binary M.bit_xor = [ ("xor", 0, 0) ]
+binary M.eq = [ ("eq", 0, 0) ]
+binary M.ne = [ ("ne", 0, 0) ]
+binary M.lt = [ ("lt", 0, 0) ]
+binary M.le = [ ("le", 0, 0) ]
+binary M.gt = [ ("gt", 0, 0) ]
+binary M.ge = [ ("ge", 0, 0) ]
+binary _ = [ ("bad_operator", 0, 0) ]
+
+abbrev ordering : M.Ordering → ℕ
+ordering M.acquire_release = 0
+ordering M.seq_cst = 1
+
+abbrev argument : M.GenericArg → Code
+argument (M.known i) = index i
+argument _ = [ ("bad_argument", 0, 0) ]
+
+abbrev value : M.Rvalue → Code
+value (M.function_pointer (M.function id args)) =
+    [ ("fn_addr", 0, id), ("params", length args, 0) ] ++ flat_map argument args
+value (M.operand x) = operand x
+value (M.static_pointer id) = [ ("static_pointer", id, 0) ]
+value (M.intrinsic M.addr (x ∷ [])) = ("addr", 0, 0) ∷ operand x
+value (M.intrinsic M.with_addr (x ∷ y ∷ [])) = [ ("with_addr", 0, 0) ] ++ operand x ++ operand y
+value (M.intrinsic (M.atomic_load order t) (p ∷ [])) =
+    [ ("atomic_load", ordering order, 0) ] ++ ty t ++ operand p
+value (M.intrinsic (M.atomic_store order t) (p ∷ x ∷ [])) =
+    [ ("atomic_store", ordering order, 0) ] ++ ty t ++ operand p ++ operand x
+value (M.intrinsic (M.fetch (M.add M.wrapping) order t) (p ∷ x ∷ [])) =
+    [ ("fetch_add", ordering order, 0) ] ++ ty t ++ operand p ++ operand x
+value (M.intrinsic (M.compare_exchange order t) (p ∷ x ∷ y ∷ [])) =
+    [ ("compare_exchange", ordering order, 0) ] ++ ty t ++ operand p ++ operand x ++ operand y
+value (M.load p) = ("load", 0, 0) ∷ place p
+value (M.address_of p) = ("address", 0, 0) ∷ place p
+value (M.unary M.neg t x) = [ ("neg", 0, 0) ] ++ ty t ++ operand x
+value (M.unary M.not t x) = [ ("not", 0, 0) ] ++ ty t ++ operand x
+value (M.binary op t x y) = binary op ++ ty t ++ operand x ++ operand y
+value (M.bit_cast t u x) = [ ("bit_cast", 0, 0) ] ++ ty t ++ ty u ++ operand x
+value (M.unary M.leading_zeros t x) = [ ("leading_zeros", 0, 0) ] ++ ty t ++ operand x
+value (M.unary M.trailing_zeros t x) = [ ("trailing_zeros", 0, 0) ] ++ ty t ++ operand x
+value (M.cast t u x) = [ ("cast", 0, 0) ] ++ ty t ++ ty u ++ operand x
+value (M.truncating_cast t u x) = [ ("cast", 1, 0) ] ++ ty t ++ ty u ++ operand x
+value (M.intrinsic (M.repeat t) (x ∷ [])) = [ ("repeat_array", 0, 0) ] ++ ty t ++ operand x
+value (M.const_value n) = [ ("const_value", n, 0) ]
+value (M.variant_of x) = ("variant_of", 0, 0) ∷ operand x
+value (M.variant_at p) = ("variant_at", 0, 0) ∷ place p
+value (M.construct t v xs) = [ ("construct", length xs, v) ] ++ ty t ++ flat_map operand xs
+value (M.extract x v i) = ("extract", i, v) ∷ operand x
+value (M.size_of t) = ("size", 0, 0) ∷ ty t
+value (M.align_of t) = ("align", 0, 0) ∷ ty t
+value _ = [ ("bad_rvalue", 0, 0) ]
+
+abbrev bulk : M.BulkOp → Code
+bulk M.copy_bytes = [ ("move_bytes", 0, 0) ]
+bulk M.copy_nonoverlapping = [ ("copy_bytes", 0, 0) ]
+bulk M.fill_bytes = [ ("fill_bytes", 0, 0) ]
+bulk _ = [ ("bad_bulk", 0, 0) ]
+
+abbrev mutual
+  body : M.Body → Code
+  body M.skip = [ ("end", 0, 0) ]
+  body (M.seq (M.assign n v) rest) = [ ("assign", n, 0) ] ++ value v ++ body rest
+  body (M.seq (M.store p x) rest) = [ ("store", 0, 0) ] ++ place p ++ operand x ++ body rest
+  body (M.seq (M.with_storage n t inner) rest) =
+      [ ("storage", n, 0) ] ++ ty t ++ body inner ++ body rest
+  body (M.seq (M.call n (M.indirect pointer) xs) rest) =
+      ("indirect", n, length xs) ∷ (operand pointer ++ flat_map operand xs ++ body rest)
+  body (M.seq (M.call n (M.function id args) xs) rest) =
+      [ ("call", n, id), ("params", length args, 0) ] ++ flat_map argument args ++
+      [ ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
+  body (M.seq (M.call n (M.method (M.known w) trait slot args) xs) rest) =
+      [ ("method", n, w), ("slot", trait, slot), ("params", length args, 0) ] ++
+      flat_map argument args ++ [ ("args", length xs, 0) ] ++ flat_map operand xs ++ body rest
+  body (M.seq (M.bulk n op xs) rest) =
+      [ ("bulk", n, length xs) ] ++ bulk op ++ flat_map operand xs ++ body rest
+  body (M.seq (M.switch x arms) rest) =
+      [ ("switch", 0, 0) ] ++ operand x ++ cases arms ++ body rest
+  body (M.seq (M.cond c a b) rest) =
+      [ ("if", 0, 0) ] ++ operand c ++ body a ++ body b ++ body rest
+  body (M.seq (M.block inner) rest) = [ ("block", 0, 0) ] ++ body inner ++ body rest
+  body (M.seq (M.loop inner) rest) = [ ("loop", 0, 0) ] ++ body inner ++ body rest
+  body (M.seq (M.exit depth) rest) = ("exit", depth, 0) ∷ body rest
+  body (M.seq (M.return x) rest) = [ ("return", 0, 0) ] ++ operand x ++ body rest
+  body (M.seq (M.abort M.user_abort) rest) = ("trap", 0, 0) ∷ body rest
+  body (M.seq M.unreachable rest) = ("trap", 0, 0) ∷ body rest
+  body (M.seq _ rest) = ("bad_statement", 0, 0) ∷ body rest
+
+  cases : M.Arms → Code
+  cases (M.arm keys inner rest) =
+      [ ("arm", length keys, 0) ] ++ flat_map (λ key. [ ("key", key, 0) ]) keys ++ body inner ++ cases rest
+  cases (M.otherwise inner) = ("otherwise", 0, 0) ∷ body inner
+
+abbrev fields : List M.Ty → Code
+fields xs = ("variant", length xs, 0) ∷ flat_map ty xs
+
+abbrev structure : ℕ → M.Generics → List (List M.Ty) → M.Repr → Code
+structure id g variants (record { orders = []; discriminants = []; tag = none; align = suc zero; valid = none }) =
+    [ ("struct", id, length variants) ] ++ terms g ++ flat_map fields variants
+structure id _ _ _ = [ ("bad_layout", id, 0) ]
+
+abbrev mutual
+  initial : M.Constant → Code
+  initial (M.scalar_constant t n) = ("constant", n, 0) ∷ ty t
+  initial (M.aggregate_constant t v xs) = [ ("aggregate", v, 0) ] ++ ty t ++ elements xs
+  initial (M.repeat_constant t n x) = [ ("repeated", n, 0) ] ++ ty t ++ initial x
+  initial (M.static_constant id offset) = [ ("static_pointer", id, offset) ]
+  initial _ = [ ("bad_initializer", 0, 0) ]
+
+  elements : M.Constants → Code
+  elements M.no_constants = [ ("end_fields", 0, 0) ]
+  elements (M.next_constant x xs) = initial x ++ elements xs
+
+abbrev select : Definition → Code
+select (of_code id f) =
+    [ ("fn", id, length f.parameters) ] ++ terms f.generics ++ ty f.result ++
+    [ ("locals", length (M.local_types f), 0) ] ++ flat_map ty (M.local_types f) ++ body f.body
+select (of_static s) =
+    [ ("static", s.id, if s.writable then 1 else 0), ("terms", length s.terms, 0) ] ++
+    flat_map term s.terms ++ ty s.type ++ initial s.initial
+select (of_type id d) = structure id d.generics d.variants d.repr
+-- Method targets select arguments from the instantiated implementation.
+select (of_impl id (record { trait = t; generics = g; parts = parts; constants = []; methods = methods })) =
+    [ ("impl", id, t) ] ++ terms g ++
+    [ ("parts", length parts, 0) ] ++ flat_map index parts ++ [ ("methods", length methods, 0) ] ++
+    flat_map (λ it. ("target", it.0, length it.1) ∷ flat_map index it.1) methods
+select _ = [ ("bad_definition", 0, 0) ]
+
+abbrev pub selected : Platform → List Definition → Code
+selected arm64_windows ds = flat_map select ds
+selected x64_linux _ = []

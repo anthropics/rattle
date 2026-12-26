@@ -1,0 +1,137 @@
+//! Non-blocking, one-time publication for compiler memoization.
+use crate::intrinsics;
+
+pub trait Suits<K> {
+    ghost suits: { K → Self → Type 0 };
+}
+
+pub use core::sync::{Mutex, MutexGuard, SetOnce, atomic};
+
+#[derive(Drop)]
+#[keyed_by(Suits)]
+pub struct KeyedOnce<K, T: Suits<K>> { cell: SetOnce<T> }
+
+unsafe impl<K, T: Suits<K> + core::Send> core::Send for KeyedOnce<K, T> {}
+unsafe impl<K, T: Suits<K> + core::Send + core::Sync> core::Sync for KeyedOnce<K, T> {}
+
+impl<K, T: Suits<K>> KeyedOnce<K, T> {
+    pub const fn new(_key: &K) -> Self { KeyedOnce { cell: SetOnce::new() } }
+
+    pub fn get(&self) -> Option<&T> { self.cell.get() }
+
+    pub fn set(&self, value: T) -> Result<&T, T> {
+        self.cell.set(value)?;
+        match self.cell.get() {
+            Some(first) => Ok(first),
+            None => core::abort(),
+        }
+    }
+}
+
+// Strong references only. The last owner takes or drops the value and
+// releases the allocation. There is no weak pointer that could revive it.
+struct Shared<T> { owners: usize, value: T }
+pub struct Arc<T> { inner: *mut Shared<T> }
+
+unsafe impl<T: core::Send + core::Sync> core::Send for Arc<T> {}
+unsafe impl<T: core::Send + core::Sync> core::Sync for Arc<T> {}
+
+impl<T> Arc<T> {
+    pub fn new(value: T) -> Self {
+        let data = crate::heap::allocate(core::ptr::size_of::<Shared<T>>());
+        let inner = data as *mut Shared<T>;
+        unsafe { intrinsics::store(inner, Shared { owners: 1, value }); }
+        Arc { inner }
+    }
+
+    pub fn as_ref(&self) -> &T { unsafe { &(*self.inner).value } }
+
+    pub fn ptr_eq(this: &Self, other: &Self) -> bool {
+        core::ptr::addr(this.inner) == core::ptr::addr(other.inner)
+    }
+
+    pub fn strong_count(this: &Self) -> usize {
+        unsafe { intrinsics::atomic_load_seq_cst(&raw const (*this.inner).owners) }
+    }
+
+    pub fn get_mut(this: &mut Self) -> Option<&mut T> {
+        // Exclusive access to the only strong handle rules out new clones.
+        if Self::strong_count(this) == 1 { Some(unsafe { &mut (*this.inner).value }) }
+        else { None }
+    }
+
+    // Only the thread that transitioned the count to zero may call this.
+    unsafe fn take_last(inner: *mut Shared<T>) -> T {
+        unsafe {
+            let value = intrinsics::load(&raw const (*inner).value);
+            let _ = crate::heap::release(inner as *mut u8);
+            value
+        }
+    }
+
+    pub fn try_unwrap(this: Self) -> Result<T, Self> {
+        let inner = this.inner;
+        unsafe {
+            if intrinsics::compare_exchange_seq_cst(&raw mut (*inner).owners, 1, 0) != 1 {
+                return Err(this);
+            }
+            intrinsics::forget(this);
+            Ok(Self::take_last(inner))
+        }
+    }
+
+    pub fn into_inner(this: Self) -> Option<T> {
+        let inner = this.inner;
+        intrinsics::forget(this);
+        unsafe {
+            if intrinsics::fetch_add_seq_cst(&raw mut (*inner).owners, !0usize) == 1 {
+                Some(Self::take_last(inner))
+            } else { None }
+        }
+    }
+}
+
+impl<T: Clone + core::Drop> Arc<T> {
+    pub fn make_mut(this: &mut Self) -> &mut T {
+        if Self::strong_count(this) != 1 {
+            *this = Self::new(this.as_ref().clone());
+        }
+        // No weak references exist. Exclusive access to the sole owner
+        // prevents another handle being created while the borrow lives.
+        unsafe { &mut (*this.inner).value }
+    }
+}
+
+impl<T: PartialEq> PartialEq for Arc<T> {
+    fn eq(&self, other: &Self) -> bool { *self.as_ref() == *other.as_ref() }
+}
+
+impl<T: Eq> Eq for Arc<T> {}
+
+impl<T> core::Deref for Arc<T> {
+    type Target = T;
+    fn deref(&self) -> &T { self.as_ref() }
+}
+
+impl<T> Clone for Arc<T> {
+    fn clone(&self) -> Self {
+        let owners = unsafe { &raw mut (*self.inner).owners };
+        let mut count = Self::strong_count(self);
+        loop {
+            if count >= 0x7fff_ffff_ffff_ffff { core::abort(); }
+            let old = unsafe { intrinsics::compare_exchange_seq_cst(owners, count, count + 1) };
+            if old == count { return Arc { inner: self.inner }; }
+            count = old;
+        }
+    }
+}
+
+impl<T: core::Drop> core::Drop for Arc<T> {
+    fn drop(&mut self) {
+        unsafe {
+            if intrinsics::fetch_add_seq_cst(&raw mut (*self.inner).owners, !0usize) == 1 {
+                let _ = Self::take_last(self.inner);
+            }
+        }
+    }
+}

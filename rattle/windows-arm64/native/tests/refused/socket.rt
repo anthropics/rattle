@@ -1,0 +1,8 @@
+//= error: std::os::linux::socket calls socket, which Windows doesn't have
+//= error: std::os::linux::connect calls connect, which Windows doesn't have
+//! Nothing here has sockets yet.
+
+fn main() {
+    let result = std::net::TcpStream::connect("127.0.0.1:80");
+    println!("{}", result.is_err());
+}

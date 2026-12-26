@@ -1,0 +1,43 @@
+#![targets("aarch64-windows")]
+use base::Name;
+use field_order::{SimpleTypes, choose, footprint};
+use types::{
+    Definition, Field, Form, FullName, Generics, Head, IntTy, Interner, Item, ItemKind, Items,
+    Origin, ProofView, Scalar, Variant, Visibility,
+};
+
+// A private byte on either side of a u64 leaves eight bytes of padding
+// in declaration order. A representation promise must preserve that order.
+fn record(repr: bool) -> Option<Item> {
+    let path = FullName::root("app");
+    let hidden = Visibility::Within(path.id());
+    let mut table = Interner::new(0);
+    let byte = table.add(Head::Scalar(Scalar::Int(IntTy::U8)), &[], &[]);
+    let wide = table.add(Head::Scalar(Scalar::Int(IntTy::U64)), &[], &[]);
+    let fields = vec![
+        Field::new(Name::new("x"), 0, hidden, false, byte),
+        Field::new(Name::new("y"), 1, Visibility::Public, false, wide),
+        Field::new(Name::new("z"), 2, hidden, false, byte),
+    ];
+    let variant = Variant::new(Name::new("Record"), Form::Braces, fields, false);
+    let definition = Definition::new(
+        Origin::Written, ProofView::Plain, false, false, None, Vec::new(), Vec::new(), vec![variant]
+    ).with_repr(repr, false);
+    let generics = Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0);
+    Item::try_new(path.child("Record"), Visibility::Public, None, table.finish(), generics,
+        ItemKind::Type(definition))
+}
+
+fn main() -> u8 {
+    let items = Items::new();
+    let Some(free) = record(false) else { return 1; };
+    let Some(fixed) = record(true) else { return 2; };
+    if choose(&items, &free, &mut SimpleTypes::new()).is_none() { return 3; }
+    if choose(&items, &fixed, &mut SimpleTypes::new()).is_some() { return 4; }
+    if footprint(&items, &free, false).is_some() { return 5; }
+    let Some(compact) = footprint(&items, &free, true) else { return 6; };
+    let Some(declared) = footprint(&items, &fixed, false) else { return 7; };
+    if compact.size != 16 || compact.align != 8 { return 8; }
+    if declared.size != 24 || declared.align != 8 { return 9; }
+    42
+}

@@ -1,0 +1,158 @@
+#![targets("aarch64-windows")]
+
+pub mod intrinsics;
+
+pub mod heap {
+    unsafe extern "Rattle" {
+        pub safe fn allocate(bytes: usize) -> *mut u8;
+        pub fn release(buffer: *mut u8) -> u32;
+    }
+
+    pub fn at(buffer: *mut u8, index: usize) -> *mut u8 {
+        crate::intrinsics::with_addr(buffer, crate::intrinsics::addr(buffer) + index)
+    }
+}
+
+unsafe extern "Rattle" {
+    // One optional decimal argument. Invalid command lines return u32::MAX.
+    pub safe fn decimal_arg(fallback: u32) -> u32;
+}
+
+mod streams {
+    unsafe extern "Rattle" {
+        pub fn read(buffer: *mut u8, capacity: u32) -> u32;
+        pub fn write(buffer: *const u8, length: u32) -> u32;
+    }
+}
+
+pub mod vec {
+    // Drop the initialized prefix before freeing a vector's allocation.
+    pub unsafe trait Element {
+        unsafe fn drop_elements(data: *mut Self, len: usize);
+    }
+
+    // A zero-filled element must be a valid T.
+    pub unsafe trait Zeroable {}
+    unsafe impl Zeroable for u8 {}
+    unsafe impl Zeroable for u16 {}
+    unsafe impl Zeroable for u32 {}
+    unsafe impl Zeroable for u64 {}
+}
+
+impl<T: vec::Zeroable + core::Copy> Vec<T> {
+    pub fn extend_zeroed(&mut self, additional: usize) {
+        if additional == 0 { return; }
+        let end = self.len + additional;
+        self.reserve_total(end);
+        let width = core::ptr::size_of::<T>();
+        let at = core::ptr::addr(self.data) + self.len * width;
+        // A truncated vector may still have nonzero bytes in the spare capacity.
+        unsafe {
+            core::ptr::fill_bytes(core::ptr::with_addr(self.data, at), 0, additional * width);
+        }
+        self.len = end;
+    }
+}
+
+// Own a heap buffer. Only the initialized prefix is exposed as a slice.
+pub struct Vec<T> {
+    data: *mut T,
+    len: usize,
+    capacity: usize,
+}
+
+impl<T> Vec<T> {
+    pub fn len(&self) -> usize { self.len }
+    pub fn is_empty(&self) -> bool { self.len == 0 }
+
+    pub fn as_slice(&self) -> &[T] {
+        unsafe { core::slice(self.data, self.len) }
+    }
+
+    pub fn as_mut_slice(&mut self) -> &mut [T] {
+        unsafe { core::slice_mut(self.data, self.len) }
+    }
+
+    pub fn new() -> Vec<T> { Vec::with_capacity(0) }
+
+    pub fn with_capacity(capacity: usize) -> Vec<T> {
+        let data = crate::heap::allocate(capacity * core::ptr::size_of::<T>()) as *mut T;
+        Vec { data, len: 0, capacity }
+    }
+
+    fn reserve_total(&mut self, needed: usize) {
+        if needed <= self.capacity { return; }
+        let capacity = needed.max(self.capacity * 2);
+        let width = core::ptr::size_of::<T>();
+        let next = crate::heap::allocate(capacity * width) as *mut T;
+        unsafe {
+            core::ptr::copy_nonoverlapping(next, self.data, self.len * width);
+            let _ = crate::heap::release(self.data as *mut u8);
+        }
+        self.data = next;
+        self.capacity = capacity;
+    }
+
+    pub fn push(&mut self, value: T) {
+        self.reserve_total(self.len + 1);
+        let at = core::ptr::addr(self.data) + self.len * core::ptr::size_of::<T>();
+        unsafe { crate::intrinsics::store(core::ptr::with_addr(self.data, at), value); }
+        self.len += 1;
+    }
+}
+
+impl<T: core::Copy> Vec<T> {
+    pub fn extend_from_copies(&mut self, source: &[T]) {
+        if source.is_empty() { return; }
+        let end = self.len + source.len();
+        self.reserve_total(end);
+        let width = core::ptr::size_of::<T>();
+        let at = core::ptr::addr(self.data) + self.len * width;
+        unsafe {
+            core::ptr::copy_nonoverlapping(core::ptr::with_addr(self.data, at),
+                &raw const source[0], source.len() * width);
+        }
+        self.len = end;
+    }
+}
+
+impl<T> core::DerefSlice for Vec<T> {
+    type Elem = T;
+    fn deref(&self) -> &[T] { self.as_slice() }
+}
+
+impl<T> core::DerefSliceMut for Vec<T> {
+    fn deref_mut(&mut self) -> &mut [T] { self.as_mut_slice() }
+}
+
+impl<T: vec::Element> core::Drop for Vec<T> {
+    fn drop(&mut self) {
+        unsafe { T::drop_elements(self.data, self.len); }
+        unsafe { let _ = crate::heap::release(self.data as *mut u8); }
+    }
+}
+
+pub fn from_elem<T: core::Copy>(value: T, len: usize) -> Vec<T> {
+    let bytes = len * core::ptr::size_of::<T>();
+    let data = crate::heap::allocate(bytes) as *mut T;
+    let mut result = Vec { data, len, capacity: len };
+    let mut i: usize = 0;
+    while i < len {
+        result.as_mut_slice()[i] = value;
+        i += 1;
+    }
+    result
+}
+
+mod macros {
+    #[macro_export]
+    macro_rules! vec {
+        ($value:expr; $len:expr) => { $crate::from_elem($value, $len) };
+        () => { $crate::Vec::new() };
+        ($($value:expr),+ $(,)?) => {{
+            let mut values = $crate::Vec::new();
+            $(values.push($value);)+
+            values
+        }};
+    }
+}

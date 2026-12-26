@@ -1,0 +1,176 @@
+// The Direct selector uses byte values and up to eight register arguments.
+// All branch targets are word offsets. The entry jumps to main without
+// touching LR, so returning from main also returns to the Windows loader.
+use crate::selection::Reader;
+
+#[derive(Drop)]
+struct Program {
+    words: Vec<u32>,
+    unwind: Vec<u8>,
+    functions: Vec<(usize, usize, usize)>,
+    calls: Vec<(usize, usize, usize)>,
+}
+
+#[derive(Drop)]
+struct Labels {
+    targets: Vec<usize>,
+    branches: Vec<(usize, usize)>,
+    blocks: Vec<(usize, bool)>,
+    choices: Vec<(usize, bool)>,
+}
+
+impl Labels {
+    fn new_label(&mut self) -> usize {
+        let id = self.targets.len();
+        self.targets.push(0);
+        id
+    }
+
+    fn branch(&mut self, words: &mut Vec<u32>, opcode: u32, label: usize) {
+        self.branches.push((words.len(), label));
+        words.push(opcode);
+    }
+}
+
+fn bytes(out: &mut Vec<u8>, word: u32) {
+    out.extend_from_slice(&word.to_le_bytes());
+}
+
+fn condition(op: &[u8]) -> Option<u32> {
+    if op == b"eq" { return Some(0); }
+    if op == b"ne" { return Some(1); }
+    if op == b"hs" { return Some(2); }
+    if op == b"lo" { return Some(3); }
+    if op == b"hi" { return Some(8); }
+    if op == b"ls" { return Some(9); }
+    None
+}
+
+fn function(input: &mut Reader<'_>, program: &mut Program) -> Option<()> {
+    let (begin, id, arity) = input.next()?;
+    let (frame, slots, unused) = input.next()?;
+    if begin != b"function" || arity > 8 || frame != b"frame" ||
+        slots < arity || slots > 120 || unused != 0 { return None; }
+    for &(other, _, _) in &program.functions {
+        if other == id { return None; }
+    }
+    let words = &mut program.words;
+    let start = words.len();
+    program.functions.push((id, arity, start));
+    let units = (slots as u32 + 3) / 4 + 1;
+    words.push(0xa9807bfd | ((128 - 2 * units) << 15)); // stp fp, lr, [sp, #-size]!
+    words.push(0x910003fd); // mov fp, sp
+    for i in 0..arity {
+        words.push(0xb90013e0 + (i as u32 * 1025));
+    }
+    let mut labels = Labels {
+        targets: Vec::new(), branches: Vec::new(), blocks: Vec::new(), choices: Vec::new(),
+    };
+    let fault = labels.new_label();
+    let ret = labels.new_label();
+    loop {
+        let (op, a, b) = input.next()?;
+        if op == b"finish" {
+            if !labels.blocks.is_empty() || !labels.choices.is_empty() { return None; }
+            break;
+        } else if op == b"imm" {
+            if a >= 8 || b > 255 { return None; }
+            words.push(0x52800000 | ((b as u32) << 5) | a as u32);
+        } else if op == b"load" || op == b"save" {
+            if a >= 8 || b >= slots { return None; }
+            let base = if op == b"load" { 0xb94013e0u32 } else { 0xb90013e0u32 };
+            words.push(base + ((b as u32) << 10) + a as u32);
+        } else if op == b"add" || op == b"sub" || op == b"mul" {
+            if op == b"add" { words.push(0x0b000020); }
+            else if op == b"sub" { words.push(0x4b000020); }
+            else { words.push(0x1b007c20); }
+            words.push(0x7103fc1f); // cmp w0, #255
+            labels.branch(words, 0x54000008, fault);
+        } else if let Some(cc) = condition(op) {
+            words.push(0x6b00003f); // cmp w1, w0
+            words.push(0x52800020);
+            words.push(0x54000040 | cc);
+            words.push(0x52800000);
+        } else if op == b"call" {
+            program.calls.push((a, b, words.len()));
+            words.push(0x94000000);
+        } else if op == b"if" {
+            let otherwise = labels.new_label();
+            labels.choices.push((otherwise, false));
+            labels.branch(words, 0x34000000, otherwise);
+        } else if op == b"else" {
+            let (otherwise, seen) = labels.choices.pop()?;
+            if seen { return None; }
+            let done = labels.new_label();
+            labels.choices.push((done, true));
+            labels.branch(words, 0x14000000, done);
+            labels.targets[otherwise] = words.len();
+        } else if op == b"fi" {
+            let (done, seen) = labels.choices.pop()?;
+            if !seen { return None; }
+            labels.targets[done] = words.len();
+        } else if op == b"block" || op == b"loop" {
+            let label = labels.new_label();
+            let repeat = op == b"loop";
+            labels.blocks.push((label, repeat));
+            if repeat { labels.targets[label] = words.len(); }
+        } else if op == b"exit" {
+            let depth = labels.blocks.len();
+            if a >= depth { return None; }
+            let target = labels.blocks[depth - 1 - a].0;
+            labels.branch(words, 0x14000000, target);
+        } else if op == b"repeat" || op == b"end" {
+            let (label, repeat) = labels.blocks.pop()?;
+            if repeat != (op == b"repeat") { return None; }
+            if repeat { labels.branch(words, 0x14000000, label); }
+            else { labels.targets[label] = words.len(); }
+        } else if op == b"return" {
+            labels.branch(words, 0x14000000, ret);
+        } else if op == b"trap" {
+            words.push(0xd4200020);
+        } else { return None; }
+    }
+    labels.targets[fault] = words.len();
+    words.push(0xd4200020);
+    labels.targets[ret] = words.len();
+    words.push(0xa8c07bfd | (units << 16)); // ldp fp, lr, [sp], #size
+    words.push(0xd65f03c0);
+    // Packed Windows ARM64 unwind record, chained frame with saved FP/LR.
+    // The eleven-bit length also bounds every conditional branch distance.
+    let length = words.len() - start;
+    if length > 2047 || words.len() > 0x02000000 { return None; }
+    bytes(&mut program.unwind, 4096 + 4 * start as u32);
+    bytes(&mut program.unwind, (units << 23) | 0x00600001 | ((length as u32) << 2));
+    for &(at, label) in &labels.branches {
+        let delta = (labels.targets[label] as u32).wrapping_sub(at as u32);
+        if words[at] == 0x14000000 { words[at] |= delta & 0x03ffffff; }
+        else { words[at] |= (delta & 0x7ffff) << 5; }
+    }
+    Some(())
+}
+
+pub fn compile(mut input: Reader<'_>) -> Option<(Vec<u8>, Vec<u8>)> {
+    let (entry, main_id, unused) = input.next()?;
+    if entry != b"entry" || unused != 0 { return None; }
+    let mut program = Program {
+        words: Vec::new(), unwind: Vec::new(), functions: Vec::new(), calls: Vec::new(),
+    };
+    program.calls.push((main_id, 0, 0));
+    program.words.push(0x14000000);
+    while !input.done() { function(&mut input, &mut program)?; }
+    for &(id, arity, at) in &program.calls {
+        let mut found = false;
+        for &(target, count, offset) in &program.functions {
+            if id == target && arity == count {
+                let delta = (offset as u32).wrapping_sub(at as u32);
+                program.words[at] |= delta & 0x03ffffff;
+                found = true;
+                break;
+            }
+        }
+        if !found { return None; }
+    }
+    let mut code = Vec::with_capacity(program.words.len() * 4);
+    for &word in &program.words { bytes(&mut code, word); }
+    Some((code, program.unwind))
+}

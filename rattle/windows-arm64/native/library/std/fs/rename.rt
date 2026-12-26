@@ -1,0 +1,23 @@
+//! Giving a file or a folder another name.
+
+use os::windows::folder;
+use crate::fs::{AsPath, File};
+use crate::io;
+use crate::os::windows::{error_of, wide};
+
+/// A file that has the new name goes. Another volume is an error.
+#[partial]
+#[unconfined]
+pub fn rename<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<()> {
+    let from = wide::of_path(from.as_ref().bytes())?;
+    let to = wide::of_path(to.as_ref().bytes())?;
+    folder::rename(from.as_slice(), to.as_slice(), true).map_err(error_of)
+}
+
+impl File {
+    #[partial]
+    #[unconfined]
+    pub fn rename<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<()> {
+        rename(from, to)
+    }
+}
